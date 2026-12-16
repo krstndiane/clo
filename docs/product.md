@@ -62,4 +62,4 @@ Can wait: social sharing, shopping, cross-device sync, outfit calendar.
 ## Prototype status (2026-12-16)
 
 - `prototypes/wardrobe-prototype-2026-12-16.html`: all screens above plus a Product vision view. 28 Chromium checks pass, offline. Weather and outfit logic are simulated. Safari and real phones untested.
-- Mobile-first redesign: in progress.
+- `prototypes/mobile-prototype-2026-12-16.html`: phone-first redesign (current). Welcome, Today with Shuffle/Wear above bottom tabs, keep/swap sheets, closet shelves, camera/library Add, Saved; Product vision moved to settings. 104 Chromium + WebKit checks pass at 360–430 px widths, offline. Real camera, notched devices and real weather still untested.
