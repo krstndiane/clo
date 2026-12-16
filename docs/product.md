@@ -1,0 +1,65 @@
+# CLO product
+
+## Vision
+
+Open your closet. Know what to wear. CLO turns the clothes you already own into a calm, quick morning decision.
+
+## Target user (proposed)
+
+Filipino college students who:
+
+- deal with heat and sudden rain,
+- commute (jeepney, train, walking),
+- follow campus dress codes on some days.
+
+Not validated. Run interviews before building for this group alone.
+
+## Core loop
+
+1. **Add** clothes once: photo, background removed, tagged (category, colour, warmth).
+2. **Open** CLO in the morning: Today shows an outfit on the wardrobe rail with a short reason ("Rain later. Closed shoes may help.").
+3. **Adjust**: keep one piece and shuffle the rest, or tap a piece to swap it.
+4. **Wear** it (with Undo) or save the look.
+5. CLO learns what you wear and rotates what you skip.
+
+## Screens
+
+| Screen | Purpose |
+|---|---|
+| Welcome | One-line promise. Start with a sample closet or add your own 3 pieces. |
+| Today | Weather + day context, suggested outfit in the lit wardrobe, Keep / Shuffle / Swap / Wear. |
+| My closet | All items by category with filters; edit or delete. |
+| Add an item | Camera-first capture, background removal, editable tags. |
+| Saved looks | Outfits the user liked; revisit or remove. |
+
+Navigation: bottom tab bar (Today, Closet, Add, Saved).
+
+## Hypotheses to test
+
+- **First outfit fast**: users who get an outfit in their first session return. Test sample closet vs "add your own 3".
+- **Keep my jeans**: keeping one piece and shuffling the rest drives repeat use.
+- **Messaging**: A "Decide what to wear in a minute." vs B "Get more outfits from what you own."
+- **Weather trust**: the smallest weather hint students act on.
+
+## Roadmap (priority order)
+
+1. Effortless first outfit (onboarding).
+2. Fast clothing capture: photo, background removal, auto tags with easy correction.
+3. Context: weather, commute, campus dress-code days.
+4. A reason to come back each morning.
+
+Can wait: social sharing, shopping, cross-device sync, outfit calendar.
+
+## Open questions
+
+- Sample-first or own-three onboarding?
+- Which campus-rule inputs are needed, and how are they entered?
+- How long should a kept piece stay kept?
+- Manual weather fallback when offline or location is off?
+- Privacy: where photos live, and how deletion works.
+- Rights to the garment cutouts used in mockups.
+
+## Prototype status (2026-12-16)
+
+- `prototypes/wardrobe-prototype-2026-12-16.html`: all screens above plus a Product vision view. 28 Chromium checks pass, offline. Weather and outfit logic are simulated. Safari and real phones untested.
+- Mobile-first redesign: in progress.

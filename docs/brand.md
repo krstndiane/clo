@@ -1,0 +1,49 @@
+# CLO brand
+
+Source: `design/brand/CLO-Branding-Plan-2026-12.pdf` (December 2026). This is the current direction.
+
+## Personality
+
+Simple, minimal, professional, focused. Feels calm, clear, capable, easy to trust.
+Look: a warm wooden wardrobe with soft light from above.
+
+## Colours
+
+| Name | Hex | Use |
+|---|---|---|
+| Walnut | `#4A2F1F` | Main buttons, headings |
+| Dark text | `#3B2418` | Body text |
+| Oak | `#8B5E3C` | Outlines, active states |
+| Tan | `#C9A67A` | Chips, dividers |
+| Beige | `#E8DCC8` | Panels |
+| Cream | `#F7F1E7` | Main background |
+| Warm light | `#FFD68C` | Glow only, never text |
+| Sage | `#7C8466` | Small accent, never small text |
+
+Contrast on cream: dark text 12.9:1, Oak 5.0:1, Sage 3.5:1 (not for small text).
+
+## Type and logo
+
+- Logo: "CLO" in light, widely spaced capitals. No icon yet.
+- Type: DM Sans for headings; DM Sans or Inter in the app. Sentence case.
+
+## Lighting, wood, photos
+
+- One warm light strip at the top of each wardrobe space, fading down, soft shadows under clothes.
+- Wood only where clothes are displayed. Text and controls stay on plain cream.
+- Real clothes, natural light, plain background, no heavy filters.
+
+## Voice
+
+Short, friendly, direct. Help the person decide. Never judge style or push shopping.
+
+| Say | Avoid |
+|---|---|
+| Here is an idea for today. | Your outfit needs an upgrade. |
+| Rain later. Closed shoes may help. | Perfect outfit, guaranteed. |
+| You can delete this anytime. | Long or vague privacy wording. |
+
+## Superseded looks
+
+- v1 (pastel stickers, Bricolage + Inter + Space Mono): dropped as generic.
+- v2 "Forecast + Hang tag" (2026-12-05): weather picks one accent, hang-tag cards. Replaced by the wooden wardrobe plan above. The weather-as-context idea carries over into the product.
