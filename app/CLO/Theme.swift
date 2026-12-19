@@ -4,14 +4,6 @@ extension Color {
     init(hex: UInt32) {
         self.init(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
     }
-    static let walnut = Color(hex: 0x4A2F1F)
-    static let ink = Color(hex: 0x3B2418)
-    static let oak = Color(hex: 0x8B5E3C)
-    static let tan = Color(hex: 0xC9A67A)
-    static let beige = Color(hex: 0xE8DCC8)
-    static let cream = Color(hex: 0xF7F1E7)
-    static let warmLight = Color(hex: 0xFFD68C)
-    static let sage = Color(hex: 0x7C8466)
 }
 
 extension Font {
@@ -38,9 +30,8 @@ enum Theme {
 struct Wood: View {
     var body: some View {
         Canvas { ctx, size in
-            let stops = [0x5A3A25, 0x6B4528, 0x553521, 0x6E4829, 0x4E311F].map { Color(hex: UInt32($0)) }
             ctx.fill(Path(CGRect(origin: .zero, size: size)),
-                     with: .linearGradient(Gradient(colors: stops), startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0)))
+                     with: .linearGradient(Gradient(colors: WoodTone.grain), startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0)))
             var rng = SplitMix(seed: 7)
             for i in 0..<Int(size.width / 3) {
                 let x0 = CGFloat(i) * 3 + rng.next(in: -1...1)
@@ -50,7 +41,7 @@ struct Wood: View {
                 for y in stride(from: 0, through: size.height + 8, by: 8) {
                     p.addLine(to: CGPoint(x: x0 + amp * sin(y * freq + phase), y: y))
                 }
-                let tone = rng.next(in: 0...1) > 0.5 ? Color.black : Color(hex: 0xC08A5A)
+                let tone = rng.next(in: 0...1) > 0.5 ? Color.black : WoodTone.grainLight
                 ctx.stroke(p, with: .color(tone.opacity(rng.next(in: 0.04...0.14))), lineWidth: rng.next(in: 0.5...2.2))
             }
         }
@@ -65,7 +56,7 @@ struct LightStrip: View {
             LinearGradient(colors: [Color.warmLight.opacity(0.32), .clear], startPoint: .top, endPoint: .bottom)
                 .frame(height: 150)
             Capsule()
-                .fill(Color(hex: 0xFFE9BE))
+                .fill(WoodTone.lightCore)
                 .frame(height: 3)
                 .padding(.horizontal, inset)
                 .padding(.top, 8)
@@ -78,7 +69,7 @@ struct LightStrip: View {
 
 /// Lit wooden frame. Wood only appears where clothes are shown.
 struct Cabinet<Content: View>: View {
-    var radius: CGFloat = 18
+    var radius: CGFloat = Radius.cabinet
     @ViewBuilder var content: Content
     var body: some View {
         content
@@ -87,7 +78,7 @@ struct Cabinet<Content: View>: View {
             .overlay(alignment: .top) { LightStrip() }
             .overlay {
                 RoundedRectangle(cornerRadius: radius)
-                    .strokeBorder(LinearGradient(colors: [Color(hex: 0x2E1C12), Color(hex: 0x4A2F1F)], startPoint: .top, endPoint: .bottom), lineWidth: 5)
+                    .strokeBorder(LinearGradient(colors: WoodTone.frame, startPoint: .top, endPoint: .bottom), lineWidth: 5)
             }
             .clipShape(RoundedRectangle(cornerRadius: radius))
             .shadow(color: Color.walnut.opacity(0.3), radius: 14, y: 8)
@@ -97,7 +88,7 @@ struct Cabinet<Content: View>: View {
 struct Rail: View {
     var body: some View {
         Capsule()
-            .fill(LinearGradient(colors: [Color(hex: 0xE2C38C), Color(hex: 0xB08A52), Color(hex: 0x8A6A3A)], startPoint: .top, endPoint: .bottom))
+            .fill(LinearGradient(colors: WoodTone.rail, startPoint: .top, endPoint: .bottom))
             .frame(height: 7)
             .shadow(color: .black.opacity(0.35), radius: 3, y: 3)
     }
@@ -106,7 +97,7 @@ struct Rail: View {
 struct Shelf: View {
     var body: some View {
         Rectangle()
-            .fill(LinearGradient(colors: [Color(hex: 0xB4875B), Color(hex: 0x8A5F3B), Color(hex: 0x6A4529)], startPoint: .top, endPoint: .bottom))
+            .fill(LinearGradient(colors: WoodTone.shelf, startPoint: .top, endPoint: .bottom))
             .frame(height: 12)
             .shadow(color: .black.opacity(0.4), radius: 4, y: 3)
     }
@@ -130,7 +121,7 @@ nonisolated struct HangerShape: Shape {
 struct Hanger: View {
     var body: some View {
         HangerShape()
-            .stroke(LinearGradient(colors: [Color(hex: 0xE2C38C), Color(hex: 0xA57E4C)], startPoint: .top, endPoint: .bottom),
+            .stroke(LinearGradient(colors: WoodTone.hanger, startPoint: .top, endPoint: .bottom),
                     style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
             .shadow(color: .black.opacity(0.3), radius: 2, y: 2)
     }
@@ -168,10 +159,10 @@ struct FilledButton: ButtonStyle {
     var light = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.dm(16, .semibold))
-            .frame(maxWidth: .infinity, minHeight: 52)
+            .font(.cloButton)
+            .frame(maxWidth: .infinity, minHeight: Height.button)
             .foregroundStyle(light ? Color.walnut : Color.cream)
-            .background(light ? Color.cream : Color.walnut, in: RoundedRectangle(cornerRadius: 14))
+            .background(light ? Color.cream : Color.walnut, in: RoundedRectangle(cornerRadius: Radius.button))
             .opacity(configuration.isPressed ? 0.85 : 1)
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
     }
@@ -181,11 +172,11 @@ struct OutlineButton: ButtonStyle {
     var onWood = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.dm(16, .semibold))
-            .frame(maxWidth: .infinity, minHeight: 52)
+            .font(.cloButton)
+            .frame(maxWidth: .infinity, minHeight: Height.button)
             .foregroundStyle(onWood ? Color.cream : Color.walnut)
-            .background(onWood ? Color.clear : Color.cream, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(onWood ? Color.cream.opacity(0.6) : Color.tan, lineWidth: 1.5))
+            .background(onWood ? Color.clear : Color.cream, in: RoundedRectangle(cornerRadius: Radius.button))
+            .overlay(RoundedRectangle(cornerRadius: Radius.button).strokeBorder(onWood ? Color.cream.opacity(0.6) : Color.tan, lineWidth: 1.5))
             .opacity(configuration.isPressed ? 0.75 : 1)
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
     }
@@ -220,7 +211,7 @@ struct RoundIcon: View {
             image
                 .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(Color.walnut)
-                .frame(width: 44, height: 44)
+                .frame(width: Height.tap, height: Height.tap)
                 .background(Color.beige.opacity(0.6), in: Circle())
         }
         .accessibilityLabel(label)
@@ -234,9 +225,9 @@ struct Chip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.dm(14, .medium))
+                .font(.cloLabel)
                 .padding(.horizontal, 14)
-                .frame(minHeight: 36)
+                .frame(minHeight: Height.chip)
                 .foregroundStyle(selected ? Color.cream : Color.ink)
                 .background(selected ? Color.walnut : Color.cream, in: Capsule())
                 .overlay(Capsule().strokeBorder(selected ? Color.clear : Color.tan, lineWidth: 1))
@@ -252,7 +243,7 @@ struct ScreenHeader<Trailing: View>: View {
     var body: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.dm(32, .bold, relativeTo: .largeTitle)).foregroundStyle(Color.walnut)
+                Text(title).font(.cloTitle).foregroundStyle(Color.walnut)
                 if let subtitle { Text(subtitle).font(.dm(14)).foregroundStyle(Color.oak) }
             }
             Spacer()
@@ -287,9 +278,9 @@ struct ToastView: View {
                 }
             }
             .padding(.horizontal, 18)
-            .frame(minHeight: 50)
+            .frame(minHeight: Height.toast)
             .foregroundStyle(Color.cream)
-            .background(Color.walnut, in: RoundedRectangle(cornerRadius: 14))
+            .background(Color.walnut, in: RoundedRectangle(cornerRadius: Radius.button))
             .padding(.horizontal, 20)
             .padding(.bottom, 8)
             .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -303,4 +294,24 @@ struct ToastView: View {
 
 extension String {
     var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
+}
+
+#Preview("Kit") {
+    @Previewable @State var picked = true
+    ScrollView {
+        VStack(alignment: .leading, spacing: Space.l) {
+            ScreenHeader(title: "Today", subtitle: "Rain later. Closed shoes may help.")
+            HStack { ForEach([Color.walnut, .ink, .oak, .tan, .beige, .sage, .warmLight], id: \.self) { Circle().fill($0).frame(width: 32) } }
+            Cabinet {
+                VStack(spacing: 60) { Rail(); Hanger().frame(width: 60, height: 40); Shelf() }.padding(.top, 40)
+            }
+            .frame(height: 260)
+            Button("Wear this") {}.buttonStyle(.filled)
+            Button("Shuffle") {}.buttonStyle(.outline)
+            HStack { Chip(title: "Tops", selected: picked) { picked.toggle() }; Chip(title: "Shoes", selected: !picked) { picked.toggle() } }
+            RoundIcon(systemName: "shuffle", label: "Shuffle") {}
+        }
+        .padding(Space.screen)
+    }
+    .background(Color.cream)
 }

@@ -27,11 +27,12 @@ Without it the app works offline; Community and sign-in show a setup note.
 
 `CLO/Products.storekit` has test products. They load only when run from Xcode. On a phone installed another way, use You > Premium (testing).
 
-Tests: `xcodebuild -project CLO.xcodeproj -scheme CLO -destination 'platform=iOS Simulator,name=iPhone 17 Pro' test`
+Build and test from the repo root: `make ios`, `make ios-test`.
 
 | File | What |
 |---|---|
-| `CLO/Theme.swift` | Brand colours, DM Sans, wood, light strip, rail, hanger, buttons |
+| `CLO/Tokens.swift` | Generated from `../kit/tokens.json` by `make tokens`. Do not edit |
+| `CLO/Theme.swift` | Design kit: DM Sans, wood, light strip, cabinet, rail, shelf, hanger, buttons, chip, toast. `Kit` preview at the end |
 | `CLO/Models.swift` | `Item`, `Look`, kept pieces, sample closet |
 | `CLO/Stylist.swift` | Outfit picking and the one-line reason |
 | `CLO/Weather.swift` | Open-Meteo weather, optional location, manual override |
