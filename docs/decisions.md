@@ -2,6 +2,16 @@
 
 Newest first. One line each, with the date.
 
+- 2026-12-18 CLO uses rounded, single-stroke template icons for its five tabs and recurring outfit, photo, and weather actions.
+- 2026-12-18 The iOS welcome screen uses an original editorial wardrobe image with feminine and unisex pieces, the CLO tagline, and walnut controls on cream. The three setup steps share its type, spacing, palette, and rounded panels. The weather step shows a rainy-day footwear example beside the location choices.
+- 2026-12-17 Build everything in the plan now, including community (overrides the plans.md suggestion to wait). Backend: Supabase (email code sign-in, closet backup, posts). Free: 30 pieces, can like and share. Premium: unlimited pieces and posting; StoreKit test-only for now.
+- 2026-12-17 Like counts are hidden in the community feed so posts don't read as a style score. Report, block, and auto-hide after 3 reports.
+- 2026-12-17 Tabs: Today, Closet (Pieces/Looks), Add, Community, You. Planner lives on Today as a week strip. Campus dress code is set per weekday (Free dress, Campus rules, Uniform).
+- 2026-12-17 Onboarding: pick starter pieces like yours (one top, bottom, shoes), set campus week, then ask for location with a Manila fallback.
+- 2026-12-17 Native iOS app started in SwiftUI + SwiftData (`app/`), iOS 18+, on-device storage only. Weather from Open-Meteo (Manila default, location opt-in, manual Hot/Rainy/Mild override).
+- 2026-12-17 UX from Mobbin refs (Alta, Whering): "add more pieces" nudge on Today, batch photo import with per-item review and an original/cutout toggle, counts on closet filter chips.
+- 2026-12-17 Swapping a piece also keeps it; kept pieces and shuffle reset each day.
+- 2026-12-17 Free/premium split drafted in `docs/plans.md`. Proposed only; target launch 2027-01-27 (to confirm).
 - 2026-12-16 Dedicated repo created at `~/Documents/clo`; docs here are the agent context.
 - 2026-12-16 Mobile first: CLO is a phone app; prototypes target 390 × 844 with bottom navigation.
 - 2026-12-16 First interactive HTML prototype built from the December branding plan.

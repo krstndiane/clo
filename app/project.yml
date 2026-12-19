@@ -1,0 +1,57 @@
+name: CLO
+options:
+  bundleIdPrefix: app.clo
+  deploymentTarget:
+    iOS: "18.0"
+packages:
+  Supabase:
+    url: https://github.com/supabase/supabase-swift
+    from: 2.0.0
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    TARGETED_DEVICE_FAMILY: "1"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  CLO:
+    type: application
+    platform: iOS
+    sources: [CLO]
+    configFiles:
+      Debug: Config.xcconfig
+      Release: Config.xcconfig
+    dependencies:
+      - package: Supabase
+        product: Supabase
+    info:
+      path: CLO/Info.plist
+      properties:
+        CFBundleDisplayName: CLO
+        UILaunchScreen:
+          UIColorName: Cream
+        UIAppFonts: [DMSans.ttf]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIUserInterfaceStyle: Light
+        SupabaseURL: $(SUPABASE_URL)
+        SupabaseAnonKey: $(SUPABASE_ANON_KEY)
+        NSCameraUsageDescription: Take a photo of a piece to add it to your closet.
+        NSLocationWhenInUseUsageDescription: Your area's weather helps CLO suggest what to wear. Only a rough location is used.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.clo.CLO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    scheme:
+      testTargets: [CLOTests]
+      storeKitConfiguration: CLO/Products.storekit
+  CLOTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [CLOTests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: CLO

@@ -63,3 +63,16 @@ Can wait: social sharing, shopping, cross-device sync, outfit calendar.
 
 - `prototypes/wardrobe-prototype-2026-12-16.html`: all screens above plus a Product vision view. 28 Chromium checks pass, offline. Weather and outfit logic are simulated. Safari and real phones untested.
 - `prototypes/mobile-prototype-2026-12-16.html`: phone-first redesign (current). Welcome, Today with Shuffle/Wear above bottom tabs, keep/swap sheets, closet shelves, camera/library Add, Saved; Product vision moved to settings. 104 Chromium + WebKit checks pass at 360–430 px widths, offline. Real camera, notched devices and real weather still untested.
+
+## App status (2026-12-17)
+
+- `app/`: SwiftUI iOS app, 5 tabs.
+  - Onboarding: pick starter pieces, campus week, weather permission with Manila fallback. Sign in to restore.
+  - Today: week strip planner, live weather and 7-day forecast, dress-code line, uniform days, keep/swap, shuffle with undo, save, wear with undo, progress banner under 9 pieces.
+  - Closet: Pieces (lit shelves, filters, edit, "OK for campus") and Looks (share as image, plan for a day, post).
+  - Add: camera or up to 20 photos, reviewed on one list with Retry, category check and "Add all". On-device background removal and tag guesses.
+  - Community: feed, like (no counts), share, report, block, delete own post, composer from a saved look. Needs Supabase.
+  - You: email-code sign-in, username, backup and restore, delete account, premium, campus week, weather.
+- 8 unit tests pass. Walked through in the iPhone 17 Pro Simulator.
+- "AI" means Apple's on-device Vision only: background removal, a clothing-type guess and a colour name. Outfit picks are rules (weather, dress code, rotation), not learning.
+- Not done: Supabase project not connected yet; real-device check of background removal; App Store Connect products for real purchases; moderation review tool for reported posts.

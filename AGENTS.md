@@ -17,7 +17,7 @@ Filipino students deciding what to wear around heat, rain, commuting and campus 
 
 ## Platform
 
-Mobile first (phone). Current work is interactive HTML prototypes, not production code. No stack is chosen yet.
+Mobile first (phone). Native iOS app in SwiftUI (`app/`), iOS 18+. HTML prototypes in `prototypes/` stay as references.
 
 ## Where things are
 
@@ -25,9 +25,12 @@ Mobile first (phone). Current work is interactive HTML prototypes, not productio
 |---|---|
 | `docs/product.md` | Vision, users, core loop, screens, hypotheses, roadmap, open questions |
 | `docs/brand.md` | Current visual identity and voice (Dec 2026 branding plan) |
+| `docs/plans.md` | Proposed free vs premium split and its assessment (not decided) |
 | `docs/decisions.md` | Dated decision log, newest first |
 | `design/brand/CLO-Branding-Plan-2026-12.pdf` | Current branding plan with 4 mock screens |
 | `design/CLO-App-Design-board-v1.html` | Older v1 design board (superseded look; source of garment cutouts) |
+| `app/` | SwiftUI iOS app (XcodeGen). See `app/README.md` |
+| `supabase/schema.sql` | Database, storage and security rules for accounts, backup and community |
 | `prototypes/` | Interactive HTML prototypes, their QA reports and screenshots |
 
 ## Rules for agents

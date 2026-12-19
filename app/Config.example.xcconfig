@@ -1,0 +1,4 @@
+// Copy to Config.xcconfig and fill in from Supabase > Project Settings > API.
+// The `/$()/` keeps xcconfig from reading `//` as a comment.
+SUPABASE_URL = https:/$()/YOUR-PROJECT.supabase.co
+SUPABASE_ANON_KEY = YOUR-ANON-KEY
