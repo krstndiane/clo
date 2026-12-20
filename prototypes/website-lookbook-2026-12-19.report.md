@@ -1,0 +1,1 @@
+Chrome at 360, 390, 430 and 1200 px loaded the embedded assets without horizontal overflow. Opened references, selected Tuesday and cycled through all three outfits. Reviewed 390 and 1200 px screenshots. Safari and real devices remain untested.

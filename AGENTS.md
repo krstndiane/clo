@@ -19,7 +19,7 @@ Filipino students deciding what to wear around heat, rain, commuting and campus 
 
 - **iOS**: the app. SwiftUI, iOS 18+, in `app/`.
 - **Android**: design kit and gallery only, Jetpack Compose, in `android/`. No product screens yet.
-- **Web**: HTML prototypes in `prototypes/` and the design system page `kit/index.html`. References only.
+- **Web**: marketing site in `website/`. HTML prototypes in `prototypes/` and the design system page `kit/index.html`. References only.
 
 ## Where things are
 
@@ -33,6 +33,7 @@ Filipino students deciding what to wear around heat, rain, commuting and campus 
 | `app/` | SwiftUI iOS app (XcodeGen). See `app/README.md` |
 | `android/` | Compose kit and gallery app. See `android/README.md` |
 | `supabase/schema.sql` | Database, storage and security rules |
+| `website/` | Static marketing site. Run `make website` to build `dist/` |
 | `prototypes/` | Interactive HTML prototypes, QA reports, screenshots |
 | `design/` | Branding plan PDF and the superseded v1 board |
 

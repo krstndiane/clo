@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CLO logo concepts</title>
+<style>
+@font-face { font-family: 'DM Sans'; src: url('../kit/DMSans.ttf'); font-weight: 100 1000; }
+:root {
+  --walnut: #4A2F1F; --ink: #3B2418; --oak: #8B5E3C; --tan: #C9A67A;
+  --beige: #E8DCC8; --cream: #F7F1E7; --warm-light: #FFD68C;
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 20px; background: var(--cream); color: var(--ink); font: 400 15px/1.4 'DM Sans', system-ui, sans-serif; }
+h1 { font-size: 28px; margin: 0 0 4px; }
+.lead { margin: 0 0 24px; color: var(--oak); }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
+.card { background: #fff8ee; border: 1px solid var(--beige); border-radius: 18px; padding: 16px; }
+.card.pick { border: 2px solid var(--oak); }
+.card h2 { font-size: 18px; margin: 0 0 2px; }
+.card p { margin: 0 0 12px; font-size: 14px; }
+.tag { font-size: 12px; color: var(--oak); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; }
+.row { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--beige); flex-wrap: wrap; }
+.hero { width: 96px; height: 96px; color: var(--walnut); }
+.tile { width: 88px; height: 88px; border-radius: 20px; background: var(--walnut); color: var(--cream); display: grid; place-items: center; box-shadow: 0 4px 10px #4a2f1f33; }
+.tile svg { width: 60px; height: 60px; }
+.tile.full svg { width: 88px; height: 88px; }
+.lock { display: flex; align-items: center; gap: 10px; color: var(--walnut); font: 500 32px/1 'DM Sans', system-ui, sans-serif; letter-spacing: .14em; }
+.lock svg { width: 38px; height: 38px; }
+.lock.word { gap: 0; } .lock.word svg { width: 30px; height: 42px; margin-bottom: 8px; }
+.tiny { display: flex; gap: 10px; align-items: center; font-size: 12px; color: var(--oak); }
+.tiny svg { width: 16px; height: 16px; color: var(--walnut); }
+.tiny .dark { background: var(--walnut); padding: 4px; border-radius: 4px; display: flex; }
+.tiny .dark svg { color: var(--cream); }
+.light { fill: var(--warm-light); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- current -->
+    <symbol id="current" viewBox="0 0 32 32"><path fill="currentColor" d="M29 7 17 2A9 9 0 0 0 5 8L1 20a7 7 0 0 0 4 8l4 1L14 13a6 6 0 0 1 6-4h7zM11 30l3-10c3 4 9 4 16-1l-2 7c-5 4-11 5-17 4z"/></symbol>
+    <!-- A: wardrobe, right door ajar, light in the gap -->
+    <symbol id="ajar" viewBox="0 0 32 32">
+      <rect x="3" y="3" width="12" height="26" rx="2.5" fill="currentColor"/>
+      <rect class="light" x="15" y="4.5" width="4.5" height="23"/>
+      <path fill="currentColor" d="M19 1.5 27.6 4a2 2 0 0 1 1.4 1.9v20.2a2 2 0 0 1-1.4 1.9L19 30.5z"/>
+    </symbol>
+    <!-- B: the C is a hanger -->
+    <symbol id="hookc" viewBox="0 0 32 32">
+      <path d="M23.4 11.4A10 10 0 1 0 23.4 25.6" fill="none" stroke="currentColor" stroke-width="4.6" stroke-linecap="round"/>
+      <path d="M16 8.5V6.2a2.6 2.6 0 1 1 2.6-2.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+    </symbol>
+    <!-- C: O in the wordmark wears a hook -->
+    <symbol id="hooko" viewBox="0 0 24 34">
+      <circle cx="12" cy="22" r="9.5" fill="none" stroke="currentColor" stroke-width="3.4"/>
+      <path d="M12 12.5V9.5a2.7 2.7 0 1 1 2.7-2.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+    </symbol>
+    <!-- D: lit wardrobe app icon -->
+    <linearGradient id="glow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFD68C" stop-opacity=".95"/>
+      <stop offset="1" stop-color="#FFD68C" stop-opacity="0"/>
+    </linearGradient>
+    <symbol id="lit" viewBox="0 0 32 32">
+      <rect width="32" height="32" rx="7" fill="#4A2F1F"/>
+      <rect x="0" y="0" width="32" height="16" rx="7" fill="url(#glow)"/>
+      <rect x="5" y="8" width="22" height="1.6" rx=".8" fill="#C9A67A"/>
+      <path d="M16 12.6V10.3a1.9 1.9 0 1 0-1.9-1.9" fill="none" stroke="#F7F1E7" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M16 12.6 6.5 21.5h19z" fill="none" stroke="#F7F1E7" stroke-width="1.8" stroke-linejoin="round"/>
+    </symbol>
+  </defs>
+</svg>
+
+<h1>CLO logo concepts</h1>
+<p class="lead">Each one at hero, app icon, nav lockup and 16 px favicon. Tagline: Open your closet. Know what to wear.</p>
+
+<div class="grid">
+
+<section class="card pick">
+  <span class="tag">A · recommended</span>
+  <h2>Ajar</h2>
+  <p>A wardrobe with one door opening and warm light in the gap. It is the tagline as a picture, uses the brand's light strip, and stays clear at 16 px.</p>
+  <div class="row"><svg class="hero"><use href="#ajar"/></svg><div class="tile"><svg><use href="#ajar"/></svg></div></div>
+  <div class="row"><span class="lock"><svg><use href="#ajar"/></svg>CLO</span></div>
+  <div class="row tiny"><svg><use href="#ajar"/></svg><span class="dark"><svg><use href="#ajar"/></svg></span>favicon, light and dark</div>
+</section>
+
+<section class="card">
+  <span class="tag">B</span>
+  <h2>Hanger C</h2>
+  <p>The C from CLO with a hanger hook on top. Instantly says clothes and keeps the letter. Risk: hangers are common in fashion logos.</p>
+  <div class="row"><svg class="hero"><use href="#hookc"/></svg><div class="tile"><svg><use href="#hookc"/></svg></div></div>
+  <div class="row"><span class="lock"><svg><use href="#hookc"/></svg>CLO</span></div>
+  <div class="row tiny"><svg><use href="#hookc"/></svg><span class="dark"><svg><use href="#hookc"/></svg></span>favicon, light and dark</div>
+</section>
+
+<section class="card">
+  <span class="tag">C</span>
+  <h2>Hung O</h2>
+  <p>A wordmark only: the O hangs like a garment on a hook. No separate symbol to learn. The favicon is the hooked O alone.</p>
+  <div class="row"><svg class="hero" viewBox="0 0 24 34"><use href="#hooko"/></svg><div class="tile"><svg viewBox="0 0 24 34"><use href="#hooko"/></svg></div></div>
+  <div class="row"><span class="lock word">CL<svg viewBox="0 0 24 34"><use href="#hooko"/></svg></span></div>
+  <div class="row tiny"><svg viewBox="0 0 24 34"><use href="#hooko"/></svg><span class="dark"><svg viewBox="0 0 24 34"><use href="#hooko"/></svg></span>favicon, light and dark</div>
+</section>
+
+<section class="card">
+  <span class="tag">D</span>
+  <h2>Lit rail</h2>
+  <p>App icon first: the walnut cabinet, light from above, one hanger on the rail. Most on-brand as an icon, but too detailed for a 16 px favicon. Pair it with A or B for small sizes.</p>
+  <div class="row"><svg class="hero"><use href="#lit"/></svg><div class="tile full"><svg><use href="#lit"/></svg></div></div>
+  <div class="row"><span class="lock"><svg><use href="#lit"/></svg>CLO</span></div>
+  <div class="row tiny"><svg><use href="#lit"/></svg>favicon</div>
+</section>
+
+<section class="card">
+  <span class="tag">Current</span>
+  <h2>Folded C</h2>
+  <p>For comparison. Reads as a generic swoosh or leaf; nothing points to a closet or to getting dressed.</p>
+  <div class="row"><svg class="hero"><use href="#current"/></svg><div class="tile"><svg><use href="#current"/></svg></div></div>
+  <div class="row"><span class="lock"><svg><use href="#current"/></svg>CLO</span></div>
+  <div class="row tiny"><svg><use href="#current"/></svg><span class="dark"><svg><use href="#current"/></svg></span>favicon, light and dark</div>
+</section>
+
+</div>
+</body>
+</html>

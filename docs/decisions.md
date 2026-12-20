@@ -2,6 +2,23 @@
 
 Newest first. One line each, with the date.
 
+- 2026-12-20 The lookbook cover now opens with the headline "Open your closet. Know what to wear.", one line and a "Try the sample closet" button above the C, L, O portraits. This replaces the image-only cover. "How it works" gets its own heading.
+
+- 2026-12-20 Website gets a Pricing section (Free: 30 pieces, like and share; Premium: unlimited pieces and posting) with no price shown yet, and a photo-privacy FAQ. Prompted by a competitor (wearthat.fit) showing peso pricing.
+
+- 2026-12-20 Lead the sample closet with a scroll-driven spiral of nine pieces. Replace the suggestion panel with iOS simulator screenshots using the website garments.
+
+- 2026-12-20 Keep the lookbook cover image-only. Scrolling reveals the three outfits and day labels.
+
+- 2026-12-20 Show one outfit as a flat lay and switch to the circular browser on demand to avoid repeating garments. Add three campus examples, the iPhone walkthrough and FAQ to the landing page.
+
+- 2026-12-20 Keep saved outfits and packing in Saved. The footer crops the geometric CLO wordmark halfway at the page edge. Its width and weight change with scroll and it links back to the lookbook.
+
+- 2026-12-19 Make the photographic CLO wordmark the interactive cover. The letters unfold into three selectable looks and reverse as visitors scroll back.
+- 2026-12-19 The website pairs a folded C with the wordmark. The lookbook opens a sample closet with local saves so visitors can try CLO before launch.
+- 2026-12-19 Build the standalone landing page from `website/` and shared kit assets. Keep research screenshots and private garment cutouts out of the site.
+- 2026-12-19 The website shuffle highlights a portrait in the lookbook to avoid repeating it beside garment cutouts.
+- 2026-12-19 The website concept leads with three portraits of the same jeans in different outfits, followed by a wardrobe shuffle to show how CLO works.
 - 2026-12-19 Design tokens live in `kit/tokens.json` and generate Swift, Kotlin and CSS (`make tokens`). Views use tokens, not raw hex or sizes.
 - 2026-12-19 Android gets a Compose port of the design kit and a gallery app only. iOS stays the product app.
 - 2026-12-19 `kit/index.html` is the visual reference for the design system. It uses flat garment silhouettes, not the team cutouts.
