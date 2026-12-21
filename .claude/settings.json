@@ -1,0 +1,28 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(make:*)",
+      "Bash(python3 kit/gen.py:*)",
+      "Bash(xcodegen:*)",
+      "Bash(xcodebuild:*)",
+      "Bash(xcrun simctl:*)",
+      "Bash(./gradlew:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c \"import json,os,subprocess,sys; p=json.load(sys.stdin).get('tool_input',{}).get('file_path',''); p.endswith('kit/tokens.json') and subprocess.run([sys.executable,'kit/gen.py'],cwd=os.environ['CLAUDE_PROJECT_DIR'])\""
+          }
+        ]
+      }
+    ]
+  }
+}

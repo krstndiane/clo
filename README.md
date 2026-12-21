@@ -2,4 +2,34 @@
 
 Open your closet. Know what to wear.
 
-Mobile closet app that helps you get more outfits from clothes you already own. Start with `AGENTS.md`, then `docs/`.
+A phone app that helps you get more outfits from the clothes you already own. You photograph your clothes once; each morning CLO suggests an outfit for the weather, your commute and your campus dress code.
+
+## Start here
+
+- **People:** read `docs/product.md`, then `docs/brand.md`. Open `kit/index.html` to see the design system.
+- **Agents:** read `AGENTS.md`. It has the map, commands, workflow and rules.
+
+## Repo
+
+| Folder | What |
+|---|---|
+| `app/` | iOS app, SwiftUI, iOS 18+ |
+| `android/` | Android design kit and gallery, Jetpack Compose |
+| `kit/` | Design system: tokens, generator, visual reference |
+| `docs/` | Product, brand, plans, decision log |
+| `supabase/` | Backend schema |
+| `prototypes/` | HTML prototypes and QA reports |
+| `design/` | Branding plan PDF |
+
+## Build
+
+Needs Xcode, XcodeGen (`brew install xcodegen`), Java 17 and the Android SDK.
+
+```sh
+make help      # list targets
+make ios       # build the iOS app for the Simulator
+make android   # build the Android gallery
+make verify    # token check, iOS tests, Android build
+```
+
+Supabase setup and device installs are in `app/README.md`.

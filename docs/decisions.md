@@ -2,6 +2,10 @@
 
 Newest first. One line each, with the date.
 
+- 2026-12-19 Design tokens live in `kit/tokens.json` and generate Swift, Kotlin and CSS (`make tokens`). Views use tokens, not raw hex or sizes.
+- 2026-12-19 Android gets a Compose port of the design kit and a gallery app only. iOS stays the product app.
+- 2026-12-19 `kit/index.html` is the visual reference for the design system. It uses flat garment silhouettes, not the team cutouts.
+- 2026-12-19 `make verify` (token check, iOS tests, Android build) is the bar for done.
 - 2026-12-18 CLO uses rounded, single-stroke template icons for its five tabs and recurring outfit, photo, and weather actions.
 - 2026-12-18 The iOS welcome screen uses an original editorial wardrobe image with feminine and unisex pieces, the CLO tagline, and walnut controls on cream. The three setup steps share its type, spacing, palette, and rounded panels. The weather step shows a rainy-day footwear example beside the location choices.
 - 2026-12-17 Build everything in the plan now, including community (overrides the plans.md suggestion to wait). Backend: Supabase (email code sign-in, closet backup, posts). Free: 30 pieces, can like and share. Premium: unlimited pieces and posting; StoreKit test-only for now.

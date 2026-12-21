@@ -1,6 +1,6 @@
 # CLO brand
 
-Source: `design/brand/CLO-Branding-Plan-2026-12.pdf` (December 2026). This is the current direction.
+Source: `design/brand/CLO-Branding-Plan-2026-12.pdf` (December 2026). This is the current direction. Tokens and components: `kit/` (open `kit/index.html`).
 
 ## Personality
 

@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CLO design system</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+@font-face { font-family: "DM Sans"; src: url("DMSans.ttf") format("truetype"); font-weight: 100 1000; }
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--cream); color: var(--ink); scroll-behavior: smooth; }
+body { font: var(--type-body); line-height: 1.55; -webkit-font-smoothing: antialiased; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; animation: none !important; } }
+a { color: var(--walnut); text-underline-offset: 3px; }
+code { font: 500 13px/1.4 ui-monospace, "SF Mono", Menlo, monospace; color: var(--walnut); background: color-mix(in srgb, var(--beige) 70%, transparent); padding: 1px 5px; border-radius: 5px; }
+h1, h2, h3 { color: var(--walnut); text-wrap: balance; }
+h2 { font: var(--type-title); letter-spacing: -0.01em; }
+h3 { font: var(--type-subheading); }
+p { max-width: 58ch; text-wrap: pretty; }
+.wrap { width: min(1120px, 100% - 2 * var(--space-screen)); margin-inline: auto; }
+section { padding-block: 88px; border-top: 1px solid color-mix(in srgb, var(--tan) 45%, transparent); }
+.lede { margin-top: var(--space-m); color: var(--oak); font-size: 17px; }
+
+/* Navigation */
+.nav { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--cream) 92%, transparent); backdrop-filter: blur(10px); }
+.nav .wrap { display: flex; align-items: center; gap: var(--space-xl); min-height: 60px; }
+.logo { font: 300 20px/1 "DM Sans"; letter-spacing: 0.42em; color: var(--walnut); text-decoration: none; margin-right: auto; }
+.nav nav { display: flex; gap: var(--space-l); overflow-x: auto; scrollbar-width: none; }
+.nav nav a { font: var(--type-label); text-decoration: none; color: var(--ink); white-space: nowrap; padding-block: 10px; }
+.nav nav a:hover { color: var(--oak); }
+
+/* Opening */
+.open { display: grid; grid-template-columns: 1.05fr 1fr; gap: 56px; align-items: center; padding-block: 56px 96px; }
+.open h1 { font: 600 clamp(44px, 7vw, 76px)/1.02 "DM Sans"; letter-spacing: -0.03em; }
+.open p { margin-top: var(--space-l); font-size: 18px; color: var(--ink); }
+.open .facts { margin-top: var(--space-xl); display: flex; flex-wrap: wrap; gap: var(--space-s) var(--space-xl); font: var(--type-label); color: var(--oak); }
+.open .facts b { color: var(--walnut); font-weight: 600; }
+
+/* Wood and wardrobe pieces */
+.wood {
+  position: relative; overflow: hidden;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='600'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.22' numOctaves='3' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0.12 0 0 0 0 0.07 0 0 0 0 0.03 0 0 0 0.9 -0.18'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E") 0 0 / 600px 600px,
+    linear-gradient(90deg, var(--wood-grain));
+}
+.light::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: 150px; pointer-events: none;
+  background: linear-gradient(color-mix(in srgb, var(--warm-light) 32%, transparent), transparent);
+}
+.light::after {
+  content: ""; position: absolute; top: 8px; left: 18px; right: 18px; height: 3px; border-radius: 3px;
+  background: var(--wood-light-core); box-shadow: 0 0 4px var(--warm-light), 0 0 12px color-mix(in srgb, var(--warm-light) 80%, transparent);
+}
+.cabinet { border-radius: var(--radius-cabinet); box-shadow: inset 0 0 0 5px #2E1C12, 0 8px 28px color-mix(in srgb, var(--walnut) 30%, transparent); }
+.rail { height: 7px; border-radius: 7px; background: linear-gradient(var(--wood-rail)); box-shadow: 0 3px 3px rgb(0 0 0 / .35); }
+.shelf { height: 12px; background: linear-gradient(var(--wood-shelf)); box-shadow: 0 3px 4px rgb(0 0 0 / .4); }
+.hanger { width: 60px; height: 42px; display: block; filter: drop-shadow(0 2px 1.5px rgb(0 0 0 / .3)); }
+.hero-cab { aspect-ratio: 1 / 1.02; padding: 44px 26px 0; display: grid; grid-template-rows: auto 1fr auto; }
+.hero-cab .hangers { display: flex; justify-content: space-around; margin-top: -4px; }
+.hero-cab .hung { display: grid; justify-items: center; width: 28%; }
+.hero-cab .hung .g { width: 100%; aspect-ratio: 1; margin-top: -6px; }
+.hero-cab .folded { display: flex; justify-content: center; gap: 12%; align-items: end; }
+.hero-cab .folded .g { width: 26%; aspect-ratio: 5 / 2; }
+.hero-cab .shelf { margin-inline: -26px; margin-bottom: 30px; }
+.g { display: block; filter: drop-shadow(0 8px 6px rgb(0 0 0 / .35)); }
+
+/* Rules */
+.rules { margin-top: 40px; display: grid; gap: 0; }
+.rule { display: grid; grid-template-columns: 220px 1fr; gap: 32px; align-items: center; padding-block: 28px; border-top: 1px solid color-mix(in srgb, var(--tan) 45%, transparent); }
+.rule:first-child { border-top: 0; }
+.rule .demo { height: 120px; }
+.rule h3 { margin-bottom: var(--space-xs); }
+
+/* Colour */
+.swatches { margin-top: 40px; display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-l); }
+.sw { display: grid; grid-template-rows: 112px auto; }
+.sw .chip-c { border-radius: var(--radius-card); box-shadow: inset 0 0 0 1px rgb(59 36 24 / .08); display: flex; align-items: end; padding: 10px 12px; font: var(--type-label); }
+.sw dl { padding-top: 10px; display: grid; gap: 2px 10px; font: var(--type-caption); }
+.sw dt { font-weight: 600; color: var(--walnut); grid-column: 1 / -1; font-size: 15px; }
+.sw dd { color: var(--oak); }
+.sw .ratio { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* Type */
+.scale { margin-top: 40px; }
+.tr { display: grid; grid-template-columns: 150px 1fr; gap: var(--space-l); align-items: baseline; padding-block: 14px; border-top: 1px solid color-mix(in srgb, var(--tan) 35%, transparent); }
+.tr span { font: var(--type-caption); color: var(--oak); font-variant-numeric: tabular-nums; }
+.tr div { color: var(--walnut); overflow-wrap: anywhere; }
+
+/* Space, radius, heights */
+.metrics { margin-top: 40px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 48px; }
+.metrics h3 { margin-bottom: var(--space-l); }
+.bar { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: var(--space-m); font: var(--type-caption); color: var(--oak); margin-bottom: 10px; }
+.bar i { display: block; height: 14px; background: var(--tan); border-radius: 3px; }
+.radii { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-l); }
+.radii figure { font: var(--type-caption); color: var(--oak); text-align: center; }
+.radii figure div { aspect-ratio: 1; background: var(--beige); border: 1.5px solid var(--oak); margin-bottom: 6px; }
+.heights div { display: flex; align-items: center; justify-content: space-between; border: 1.5px dashed var(--tan); border-radius: var(--radius-small); padding-inline: 14px; margin-bottom: 10px; font: var(--type-caption); color: var(--oak); }
+
+/* Pieces */
+.pieces { margin-top: 40px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px 24px; }
+.piece .stage { height: 170px; border-radius: var(--radius-card); display: grid; place-items: center; padding: 24px; }
+.piece .stage.plain { background: var(--beige); }
+.piece h3 { margin-top: var(--space-m); }
+.piece p { font: var(--type-caption); color: var(--oak); margin-top: 2px; }
+.names { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Controls in a phone */
+.split { margin-top: 40px; display: grid; grid-template-columns: 390px 1fr; gap: 64px; align-items: start; }
+.phone { width: 390px; max-width: 100%; height: 844px; border-radius: 48px; background: var(--cream); box-shadow: 0 0 0 10px #1d130c, 0 30px 60px rgb(59 36 24 / .25); overflow: hidden; display: flex; flex-direction: column; position: relative; }
+.status { height: 50px; display: flex; justify-content: space-between; align-items: end; padding: 0 30px 6px; font: 600 15px "DM Sans"; color: var(--ink); }
+.screen { flex: 1; padding: 6px var(--space-screen) 0; display: flex; flex-direction: column; gap: var(--space-m); min-height: 0; }
+.hdr { display: flex; justify-content: space-between; align-items: start; }
+.hdr h1 { font: var(--type-title); color: var(--walnut); }
+.hdr p { font: var(--type-label); font-weight: 400; color: var(--oak); }
+.round { width: var(--height-tap); height: var(--height-tap); border-radius: 50%; border: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--beige) 60%, transparent); color: var(--walnut); cursor: pointer; }
+.chips { display: flex; gap: var(--space-s); overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--space-screen)); padding-inline: var(--space-screen); }
+.chip { white-space: nowrap; flex: none; font: var(--type-label); min-height: var(--height-chip); padding-inline: 14px; border-radius: var(--radius-chip); border: 1px solid var(--tan); background: var(--cream); color: var(--ink); cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--walnut); border-color: var(--walnut); color: var(--cream); }
+.today { flex: 1; min-height: 0; padding: 40px 18px 0; display: flex; flex-direction: column; }
+.today .rail { margin-inline: -18px; }
+.today .look { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; transition: opacity .25s, transform .25s; }
+.today .look.swap { opacity: 0; transform: translateY(6px); }
+.today .look { gap: 0; }
+.today .look .g:nth-child(1) { width: 140px; height: 140px; }
+.today .look .g:nth-child(2) { width: 120px; height: 150px; margin-top: -24px; }
+.today .look .g:nth-child(3) { width: 96px; height: 38px; align-self: end; margin: -30px 22px 0 0; }
+.today .shelf { margin-inline: -18px; margin-bottom: 18px; }
+.why b { display: block; font: var(--type-button); color: var(--walnut); }
+.why span { font: var(--type-caption); color: var(--oak); }
+.btns { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-m); }
+.btn { font: var(--type-button); min-height: var(--height-button); border-radius: var(--radius-button); cursor: pointer; transition: transform .1s, opacity .1s; }
+.btn:active { transform: scale(.98); opacity: .85; }
+.btn.filled { background: var(--walnut); color: var(--cream); border: 0; }
+.btn.outline { background: var(--cream); color: var(--walnut); border: 1.5px solid var(--tan); }
+.tabs { display: flex; justify-content: space-around; padding: 10px 0 30px; border-top: 1px solid color-mix(in srgb, var(--tan) 40%, transparent); margin-top: var(--space-m); }
+.tabs span { font: 500 11px "DM Sans"; color: var(--oak); display: grid; justify-items: center; gap: 3px; }
+.tabs span[aria-current] { color: var(--walnut); font-weight: 700; }
+.toast { position: absolute; left: 20px; right: 20px; bottom: 96px; min-height: var(--height-toast); border-radius: var(--radius-button); background: var(--walnut); color: var(--cream); display: flex; align-items: center; justify-content: space-between; padding-inline: 18px; font: 500 15px "DM Sans"; transition: opacity .2s, transform .2s; }
+.toast[hidden] { display: flex; opacity: 0; transform: translateY(10px); pointer-events: none; }
+.toast button { background: none; border: 0; color: var(--warm-light); font: 700 15px "DM Sans"; cursor: pointer; padding: 10px 0 10px 12px; }
+:focus-visible { outline: 2px solid var(--oak); outline-offset: 2px; }
+.parts { display: grid; gap: 22px; }
+.parts div { display: grid; grid-template-columns: 150px 1fr; gap: var(--space-l); }
+.parts dt { font: var(--type-subheading); color: var(--walnut); }
+.parts dd { color: var(--ink); }
+.parts dd small { display: block; font: var(--type-caption); color: var(--oak); margin-top: 4px; }
+
+/* Voice */
+.voice { margin-top: 40px; display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; }
+.voice h3 { padding-bottom: var(--space-m); }
+.voice li { list-style: none; font-size: 18px; color: var(--walnut); padding-block: 14px; border-top: 1px solid color-mix(in srgb, var(--tan) 45%, transparent); }
+.voice ul { padding: 0; }
+.voice .avoid li { color: var(--oak); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--oak) 50%, transparent); }
+
+/* Mapping */
+.tablewrap { margin-top: 40px; overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 640px; }
+th, td { text-align: left; padding: 12px 14px 12px 0; border-top: 1px solid color-mix(in srgb, var(--tan) 45%, transparent); vertical-align: top; font: var(--type-caption); }
+th { font: var(--type-label); color: var(--walnut); border-top: 0; }
+td:first-child, th:first-child { position: sticky; left: 0; background: var(--cream); }
+td:first-child { font-weight: 600; color: var(--walnut); font-size: 14px; }
+td code { white-space: nowrap; }
+.steps { margin-top: 40px; display: grid; gap: var(--space-l); counter-reset: s; max-width: 720px; }
+.steps li { list-style: none; display: grid; grid-template-columns: 36px 1fr; gap: var(--space-m); counter-increment: s; }
+.steps li::before { content: counter(s); width: 28px; height: 28px; border-radius: 50%; background: var(--beige); color: var(--walnut); display: grid; place-items: center; font: var(--type-label); font-weight: 600; }
+.steps ol { padding: 0; }
+footer { padding-block: 40px 56px; border-top: 1px solid color-mix(in srgb, var(--tan) 45%, transparent); font: var(--type-caption); color: var(--oak); }
+
+@media (max-width: 900px) {
+  section { padding-block: 64px; }
+  .open { grid-template-columns: 1fr; gap: 40px; padding-block: 24px 64px; }
+  .hero-cab { aspect-ratio: 5 / 4; }
+  .swatches { grid-template-columns: repeat(2, 1fr); }
+  .metrics, .pieces { grid-template-columns: 1fr 1fr; }
+  .split { grid-template-columns: 1fr; justify-items: center; }
+  .split .parts { justify-self: stretch; }
+}
+@media (max-width: 600px) {
+  .nav nav { display: none; }
+  .rule { grid-template-columns: 1fr; gap: var(--space-l); }
+  .metrics, .pieces, .voice { grid-template-columns: 1fr; }
+  .voice .avoid { margin-top: var(--space-xl); }
+  .tr { grid-template-columns: 1fr; gap: 2px; }
+  .parts div { grid-template-columns: 1fr; gap: 2px; }
+  .phone { width: 100%; height: auto; min-height: 760px; border-radius: 36px; box-shadow: 0 0 0 1px var(--tan), 0 20px 40px rgb(59 36 24 / .18); }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E2C38C"/><stop offset="1" stop-color="#A57E4C"/></linearGradient>
+    <symbol id="hanger" viewBox="-2 -2 64 46"><path d="M23.6 8Q23.6 0 30 0Q38 3.2 30 18L0 40H60Z" fill="none" stroke="url(#hg)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="g-top" viewBox="0 0 100 100"><path d="M30 8L42 4Q50 13 58 4L70 8L93 28L82 42L72 34V96H28V34L18 42L7 28Z" fill="currentColor"/></symbol>
+    <symbol id="bottom" viewBox="0 0 100 100"><path d="M26 3H74L82 97H58L50 32L42 97H18Z" fill="currentColor"/></symbol>
+    <symbol id="shoe" viewBox="0 0 100 40"><path d="M5 31Q5 15 22 13L44 10Q58 22 84 24Q97 26 95 34L8 36Z" fill="currentColor"/></symbol>
+  </defs>
+</svg>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="logo" href="#top" aria-label="CLO, back to top">CLO</a>
+    <nav aria-label="Sections">
+      <a href="#rules">Rules</a><a href="#colour">Colour</a><a href="#type">Type</a><a href="#space">Space</a>
+      <a href="#pieces">Wardrobe</a><a href="#controls">Controls</a><a href="#voice">Voice</a><a href="#code">Code</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <div class="wrap open">
+    <div>
+      <h1>Design system</h1>
+      <p>The tokens, wardrobe pieces and controls that make CLO look and feel the same on iPhone, Android and web.</p>
+      <div class="facts">
+        <span><b>8</b> colours</span><span><b>9</b> type styles</span><span><b>6</b> wardrobe pieces</span><span><b>6</b> controls</span>
+      </div>
+    </div>
+    <div class="wood light cabinet hero-cab" role="img" aria-label="Lit wooden cabinet with three tops on hangers and two pairs of shoes on a shelf">
+      <div class="rail"></div>
+      <div class="hangers"><div class="hung"><svg class="hanger"><use href="#hanger"/></svg><svg class="g" viewBox="0 0 100 100" style="color:#AFC4DE"><use href="#g-top"/></svg></div><div class="hung"><svg class="hanger"><use href="#hanger"/></svg><svg class="g" viewBox="0 0 100 100" style="color:#E9E1D0"><use href="#g-top"/></svg></div><div class="hung"><svg class="hanger"><use href="#hanger"/></svg><svg class="g" viewBox="0 0 100 100" style="color:#A8322D"><use href="#g-top"/></svg></div></div>
+      <div><div class="folded"><svg class="g" viewBox="0 0 100 40" style="color:#1E1410"><use href="#shoe"/></svg><svg class="g" viewBox="0 0 100 40" style="color:#F2EFE8"><use href="#shoe"/></svg></div><div class="shelf"></div></div>
+    </div>
+  </div>
+
+  <section id="rules">
+    <div class="wrap">
+      <h2>Three rules</h2>
+      <p class="lede">Everything else follows from these.</p>
+      <div class="rules">
+        <div class="rule">
+          <div class="demo wood light cabinet" aria-hidden="true"></div>
+          <div><h3>Wood only where clothes are shown</h3><p>Cabinets, rails and shelves hold clothes. Screens, sheets and lists stay plain.</p></div>
+        </div>
+        <div class="rule">
+          <div class="demo" style="background:var(--cream);border:1px solid var(--tan);border-radius:12px;display:grid;place-items:center;font:var(--type-heading);color:var(--walnut)" aria-hidden="true">Today</div>
+          <div><h3>Text and controls on cream</h3><p>Words never sit on wood. Buttons, chips and labels use walnut, ink and oak on cream.</p></div>
+        </div>
+        <div class="rule">
+          <div class="demo wood light" style="border-radius:12px" aria-hidden="true"></div>
+          <div><h3>One warm light, from above</h3><p>Each wardrobe space gets one light strip at the top that fades down. Warm light is never text.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="colour">
+    <div class="wrap">
+      <h2>Colour</h2>
+      <p class="lede">Contrast is measured against cream. Keep anything under 4.5:1 off small text.</p>
+      <div class="swatches" id="swatches"></div>
+    </div>
+  </section>
+
+  <section id="type">
+    <div class="wrap">
+      <h2>Type</h2>
+      <p class="lede">DM Sans throughout. Sentence case. Sizes scale with the reader's text size on iOS and Android.</p>
+      <div class="scale" id="scale"></div>
+    </div>
+  </section>
+
+  <section id="space">
+    <div class="wrap">
+      <h2>Space, corners and heights</h2>
+      <p class="lede">Screens use 20 px side margins. Anything you tap is at least 44 px tall.</p>
+      <div class="metrics">
+        <div><h3>Space</h3><div id="space-bars"></div></div>
+        <div><h3>Corners</h3><div class="radii" id="radii"></div></div>
+        <div><h3>Heights</h3><div class="heights" id="heights"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="pieces">
+    <div class="wrap">
+      <h2>Wardrobe pieces</h2>
+      <p class="lede">Drawn in code, no images. The grain uses a fixed seed so it never shifts between redraws.</p>
+      <div class="pieces">
+        <div class="piece"><div class="stage wood" aria-hidden="true"></div><h3>Wood</h3><p>Grain fill. Never behind text.</p><div class="names"><code>Wood()</code><code>Wood()</code><code>.wood</code></div></div>
+        <div class="piece"><div class="stage wood light" aria-hidden="true"></div><h3>Light strip</h3><p>Warm glow at the top of a wardrobe space.</p><div class="names"><code>LightStrip()</code><code>LightStrip()</code><code>.light</code></div></div>
+        <div class="piece"><div class="stage wood light cabinet" aria-hidden="true"></div><h3>Cabinet</h3><p>Lit wooden frame that holds clothes.</p><div class="names"><code>Cabinet {}</code><code>Cabinet {}</code><code>.cabinet</code></div></div>
+        <div class="piece"><div class="stage plain" aria-hidden="true"><div class="rail" style="width:100%"></div></div><h3>Rail</h3><p>Brass rail for hung pieces.</p><div class="names"><code>Rail()</code><code>Rail()</code><code>.rail</code></div></div>
+        <div class="piece"><div class="stage plain" aria-hidden="true"><div class="shelf" style="width:100%"></div></div><h3>Shelf</h3><p>Plank for shoes and folded pieces.</p><div class="names"><code>Shelf()</code><code>Shelf()</code><code>.shelf</code></div></div>
+        <div class="piece"><div class="stage plain" aria-hidden="true"><svg class="hanger" style="width:90px;height:63px"><use href="#hanger"/></svg></div><h3>Hanger</h3><p>Single stroke, brass to oak.</p><div class="names"><code>Hanger()</code><code>Hanger()</code><code>#hanger</code></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="controls">
+    <div class="wrap">
+      <h2>Controls</h2>
+      <p class="lede">A Today screen built only from the kit. Try the chips, Shuffle and Undo.</p>
+      <div class="split">
+        <div class="phone">
+          <div class="status"><span>9:41</span><span aria-hidden="true">●●●</span></div>
+          <div class="screen">
+            <div class="hdr">
+              <div><h1>Today</h1><p>29° · Humid · Rain at 4 PM</p></div>
+              <button class="round" aria-label="Pick weather"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 15a4 4 0 1 1 1-7.9A5 5 0 0 1 17.6 9 3.5 3.5 0 0 1 17 16H7"/><path d="M9 19l-1 2M13 19l-1 2M17 19l-1 2"/></svg></button>
+            </div>
+            <div class="chips" role="group" aria-label="Dress code">
+              <button class="chip" aria-pressed="true">Free dress</button><button class="chip" aria-pressed="false">Campus rules</button><button class="chip" aria-pressed="false">Uniform</button>
+            </div>
+            <div class="today wood light cabinet">
+              <div class="rail"></div>
+              <div class="look" id="look" aria-hidden="true"></div>
+              <div class="shelf"></div>
+            </div>
+            <div class="why" aria-live="polite"><b id="why-title"></b><span id="why-line"></span></div>
+            <div class="btns"><button class="btn outline" id="shuffle">Shuffle</button><button class="btn filled" id="wear">Wear this</button></div>
+          </div>
+          <div class="tabs" aria-hidden="true"><span aria-current="page">Today</span><span>Closet</span><span>Add</span><span>Community</span><span>You</span></div>
+          <div class="toast" id="toast" role="status" hidden><span id="toast-text"></span><button id="undo">Undo</button></div>
+        </div>
+        <dl class="parts">
+          <div><dt>Screen header</dt><dd>Title in walnut, one context line in oak. Optional round icon on the right.<small><code>ScreenHeader</code> · <code>ScreenHeader</code> · <code>.hdr</code></small></dd></div>
+          <div><dt>Chip</dt><dd>Filters and single choices. Selected is walnut on cream text.<small><code>Chip</code> · <code>Chip</code> · <code>.chip</code></small></dd></div>
+          <div><dt>Filled button</dt><dd>The one main action on a screen. Walnut, 52 px tall.<small><code>.buttonStyle(.filled)</code> · <code>FilledButton</code> · <code>.btn.filled</code></small></dd></div>
+          <div><dt>Outline button</dt><dd>The second action. Tan border on cream; cream border on wood.<small><code>.buttonStyle(.outline)</code> · <code>OutlineButton</code> · <code>.btn.outline</code></small></dd></div>
+          <div><dt>Round icon</dt><dd>44 px tap target, beige fill. Always has a spoken label.<small><code>RoundIcon</code> · <code>RoundIcon</code> · <code>.round</code></small></dd></div>
+          <div><dt>Toast</dt><dd>Confirms an action for 4 seconds. Offers Undo when something changed.<small><code>ToastView</code> · <code>Toast</code> · <code>.toast</code></small></dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <section id="voice">
+    <div class="wrap">
+      <h2>Voice</h2>
+      <p class="lede">Short, friendly and direct. Help the person decide. Never judge style or push shopping.</p>
+      <div class="voice">
+        <div><h3>Say</h3><ul><li>Here is an idea for today.</li><li>Rain later. Closed shoes may help.</li><li>You can delete this anytime.</li></ul></div>
+        <div class="avoid"><h3>Avoid</h3><ul><li>Your outfit needs an upgrade.</li><li>Perfect outfit, guaranteed.</li><li>Long or vague privacy wording.</li></ul></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="code">
+    <div class="wrap">
+      <h2>Same names everywhere</h2>
+      <p class="lede">One file, <code>kit/tokens.json</code>, feeds all three platforms.</p>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Token</th><th>Swift</th><th>Kotlin</th><th>CSS</th></tr></thead>
+          <tbody>
+            <tr><td>Colour</td><td><code>Color.walnut</code></td><td><code>CloColor.Walnut</code></td><td><code>var(--walnut)</code></td></tr>
+            <tr><td>Wood tone</td><td><code>WoodTone.rail</code></td><td><code>WoodTone.Rail</code></td><td><code>var(--wood-rail)</code></td></tr>
+            <tr><td>Type</td><td><code>.font(.cloTitle)</code></td><td><code>CloType.Title</code></td><td><code>font: var(--type-title)</code></td></tr>
+            <tr><td>Space</td><td><code>Space.screen</code></td><td><code>Space.Screen</code></td><td><code>var(--space-screen)</code></td></tr>
+            <tr><td>Corner</td><td><code>Radius.button</code></td><td><code>Radius.Button</code></td><td><code>var(--radius-button)</code></td></tr>
+            <tr><td>Height</td><td><code>Height.tap</code></td><td><code>Height.Tap</code></td><td><code>var(--height-tap)</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <ol class="steps">
+        <li><div>Change a value in <code>kit/tokens.json</code>.</div></li>
+        <li><div>Run <code>make tokens</code>. It writes <code>app/CLO/Tokens.swift</code>, <code>android/…/kit/Tokens.kt</code> and <code>kit/tokens.css</code>.</div></li>
+        <li><div>Run <code>make check</code> before you commit. It fails if any generated file is out of date.</div></li>
+      </ol>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap">CLO design system · Brand source: <code>docs/brand.md</code> and the December 2026 branding plan · DM Sans under the SIL Open Font License</div></footer>
+
+<script>
+const css = getComputedStyle(document.documentElement);
+const v = n => css.getPropertyValue(n).trim();
+const colours = [
+  ["Walnut", "--walnut", "Main buttons, headings"], ["Dark text", "--ink", "Body text"],
+  ["Oak", "--oak", "Outlines, active states"], ["Tan", "--tan", "Chips, dividers"],
+  ["Beige", "--beige", "Panels"], ["Cream", "--cream", "Main background"],
+  ["Warm light", "--warm-light", "Glow only, never text"], ["Sage", "--sage", "Small accent, never small text"],
+];
+const lum = hex => {
+  const c = hex.match(/\w\w/g).map(h => parseInt(h, 16) / 255).map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+};
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const cream = v("--cream");
+document.getElementById("swatches").innerHTML = colours.map(([name, token, use]) => {
+  const hex = v(token), r = ratio(hex, cream);
+  return `<div class="sw"><div class="chip-c" style="background:${hex}"></div>
+    <dl><dt>${name} <span style="font-weight:400;color:var(--oak)">${hex}</span></dt><dd>${use}</dd><dd class="ratio">${r < 1.05 ? "Background" : r.toFixed(1) + ":1 on cream"}</dd></dl></div>`;
+}).join("");
+
+const samples = { display: "Open your closet.", title: "Today", heading: "Blue oxford, wide denim", subheading: "Rain later. Closed shoes may help.", button: "Wear this", body: "Here is an idea for today. Keep one piece and shuffle the rest.", label: "Campus rules", caption: "Light top for the heat", small: "Saved 2 days ago" };
+document.getElementById("scale").innerHTML = Object.entries(samples).map(([k, s]) => {
+  const [w, size] = v(`--type-${k}`).split(" ");
+  return `<div class="tr"><span>${k} · ${size.split("/")[0]} · ${w}</span><div style="font:var(--type-${k})">${s}</div></div>`;
+}).join("");
+
+const group = (prefix, names) => names.map(n => [n, parseInt(v(`--${prefix}-${n}`))]);
+document.getElementById("space-bars").innerHTML = group("space", ["xxs", "xs", "s", "m", "l", "screen", "xl", "xxl"])
+  .map(([n, px]) => `<div class="bar"><span>${n} · ${px}</span><i style="width:${px * 4}px"></i></div>`).join("");
+document.getElementById("radii").innerHTML = group("radius", ["small", "card", "button", "cabinet", "sheet", "chip"])
+  .map(([n, px]) => `<figure><div style="border-radius:${Math.min(px, 999)}px"></div>${n} · ${px === 999 ? "full" : px}</figure>`).join("");
+document.getElementById("heights").innerHTML = group("height", ["button", "toast", "tap", "chip"])
+  .map(([n, px]) => `<div style="height:${px}px"><span>${n}</span><span>${px}</span></div>`).join("");
+
+// Flat silhouettes stand in for garment photos, whose rights are unconfirmed.
+const looks = [
+  { title: "Blue oxford, wide denim, loafers", line: "Light top for the heat", parts: ["#AFC4DE", "#2F3E5C", "#5A3423"] },
+  { title: "Knit, cream trousers, sneakers", line: "Rain later. Closed shoes may help.", parts: ["#E9E1D0", "#D9CDB5", "#F2EFE8"] },
+  { title: "Red cardigan, cargo, loafers", line: "Mild morning, cooler by 6 PM", parts: ["#A8322D", "#4B4F44", "#5A3423"] },
+];
+let i = 0, prev = 0;
+const look = document.getElementById("look"), toast = document.getElementById("toast");
+const render = () => {
+  const l = looks[i];
+  look.innerHTML = ["g-top", "bottom", "shoe"].map((id, n) => `<svg class="g" viewBox="0 0 100 ${id === "shoe" ? 40 : 100}" style="color:${l.parts[n]}"><use href="#${id}"/></svg>`).join("");
+  document.getElementById("why-title").textContent = l.title;
+  document.getElementById("why-line").textContent = l.line;
+};
+const swap = next => {
+  look.classList.add("swap");
+  setTimeout(() => { i = next; render(); look.classList.remove("swap"); }, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 200);
+};
+let timer, undoFn;
+const show = (text, undo) => {
+  document.getElementById("toast-text").textContent = text;
+  undoFn = undo;
+  document.getElementById("undo").hidden = !undo;
+  toast.hidden = false;
+  clearTimeout(timer);
+  timer = setTimeout(() => (toast.hidden = true), 4000);
+};
+document.getElementById("shuffle").onclick = () => { prev = i; swap((i + 1) % looks.length); show("New idea ready.", () => swap(prev)); };
+document.getElementById("undo").onclick = () => { undoFn?.(); toast.hidden = true; document.getElementById("shuffle").focus(); };
+document.getElementById("wear").onclick = () => show("Marked as worn today.", () => {});
+document.querySelectorAll(".chip").forEach(c => c.onclick = () => document.querySelectorAll(".chip").forEach(o => o.setAttribute("aria-pressed", o === c)));
+render();
+</script>
+</body>
+</html>

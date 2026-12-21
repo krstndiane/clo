@@ -26,13 +26,14 @@ Not validated. Run interviews before building for this group alone.
 
 | Screen | Purpose |
 |---|---|
-| Welcome | One-line promise. Start with a sample closet or add your own 3 pieces. |
+| Welcome | One-line promise, then starter pieces, campus week and weather. |
 | Today | Weather + day context, suggested outfit in the lit wardrobe, Keep / Shuffle / Swap / Wear. |
-| My closet | All items by category with filters; edit or delete. |
-| Add an item | Camera-first capture, background removal, editable tags. |
-| Saved looks | Outfits the user liked; revisit or remove. |
+| Closet | Pieces by category with filters, plus saved Looks. |
+| Add | Camera or photos, background removal, editable tags. |
+| Community | Feed of shared looks. Like, share, report. |
+| You | Account, backup, premium, campus week, weather. |
 
-Navigation: bottom tab bar (Today, Closet, Add, Saved).
+Navigation: bottom tab bar (Today, Closet, Add, Community, You). See `docs/decisions.md` 2026-12-17.
 
 ## Hypotheses to test
 
@@ -76,3 +77,9 @@ Can wait: social sharing, shopping, cross-device sync, outfit calendar.
 - 8 unit tests pass. Walked through in the iPhone 17 Pro Simulator.
 - "AI" means Apple's on-device Vision only: background removal, a clothing-type guess and a colour name. Outfit picks are rules (weather, dress code, rotation), not learning.
 - Not done: Supabase project not connected yet; real-device check of background removal; App Store Connect products for real purchases; moderation review tool for reported posts.
+
+## Design kit status (2026-12-19)
+
+- `kit/`: tokens in `tokens.json` generate Swift, Kotlin and CSS. `kit/index.html` shows every token and component, with a working Today screen.
+- `android/`: Compose port of the kit and a gallery app. Builds and runs on an API 35 emulator. No product screens.
+- `make verify` passes: token check, 8 iOS unit tests, Android build.
