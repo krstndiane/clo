@@ -2,6 +2,12 @@
 
 Newest first. One line each, with the date.
 
+- 2026-12-22 Android garment cutouts use MediaPipe Interactive Segmenter only (`tasks-vision` 0.10.x, `magic_touch.tflite` bundled in the app). No ML Kit and no Google Play services. CLO taps the photo centre automatically; if the cutout is wrong, the user taps the piece. Tested on an Infinix X6731: IoU 0.99 for one garment and for a garment picked from a messy wardrobe, about 0.2 s on CPU, 282 MB peak. Pass the tap in pixels: 0.10.x treats `NormalizedKeypoint` values as pixels. Costs about 20 MB per device and needs Android 9 (minSdk 28). Stay on 0.10.x until Google publishes the model bundle that 1.x needs. Neither model separates garments that touch or are worn, so the add flow asks for one piece, laid flat or hung. iOS keeps Apple Vision.
+
+- 2026-12-22 Android adds MediaPipe Interactive Segmenter (`tasks-vision` 0.10.x with `magic_touch.tflite`) as the "tap the piece" fallback and for phones without Google Play services. Tested on the Infinix X6731: one tap picked the right garment from a messy wardrobe (IoU 0.99, ML Kit 0.44) and one item from a 9-piece flat lay, in about 0.2 s on CPU. Pass the tap in pixels: 0.10.x ignores the `NormalizedKeypoint` name and treats values as pixels. Costs about 20 MB per device and needs Android 9 (minSdk 28). Stay on 0.10.x until Google publishes the model bundle that 1.x needs. Neither model separates garments that touch or are worn. Superseded.
+
+- 2026-12-22 Android garment cutouts use ML Kit Subject Segmentation (`16.0.0-beta1`) on the phone, with the foreground mask and bitmap only. Never enable `enableMultipleSubjects`: it crashed every time on an Infinix X6731 (MediaTek MT6891). Tested on that phone: one garment per photo scored IoU 0.98–0.99 on plain and textured backgrounds in about 0.4 s. Messy-room and worn photos kept everything in frame, so the add flow asks for one piece, laid flat or hung, and keeps the original photo if the model is not downloaded yet. Still to test: real camera photos and a tap-to-select fallback. Superseded.
+
 - 2026-12-20 The lookbook cover now opens with the headline "Open your closet. Know what to wear.", one line and a "Try the sample closet" button above the C, L, O portraits. This replaces the image-only cover. "How it works" gets its own heading.
 
 - 2026-12-20 Website gets a Pricing section (Free: 30 pieces, like and share; Premium: unlimited pieces and posting) with no price shown yet, and a photo-privacy FAQ. Prompted by a competitor (wearthat.fit) showing peso pricing.
