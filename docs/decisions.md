@@ -2,6 +2,29 @@
 
 Newest first. One line each, with the date.
 
+- 2026-12-22 Android garment cutouts use MediaPipe Interactive Segmenter only (`tasks-vision` 0.10.x, `magic_touch.tflite` bundled in the app). No ML Kit and no Google Play services. CLO taps the photo centre automatically; if the cutout is wrong, the user taps the piece. Tested on an Infinix X6731: IoU 0.99 for one garment and for a garment picked from a messy wardrobe, about 0.2 s on CPU, 282 MB peak. Pass the tap in pixels: 0.10.x treats `NormalizedKeypoint` values as pixels. Costs about 20 MB per device and needs Android 9 (minSdk 28). Stay on 0.10.x until Google publishes the model bundle that 1.x needs. Neither model separates garments that touch or are worn, so the add flow asks for one piece, laid flat or hung. iOS keeps Apple Vision.
+
+- 2026-12-22 Android adds MediaPipe Interactive Segmenter (`tasks-vision` 0.10.x with `magic_touch.tflite`) as the "tap the piece" fallback and for phones without Google Play services. Tested on the Infinix X6731: one tap picked the right garment from a messy wardrobe (IoU 0.99, ML Kit 0.44) and one item from a 9-piece flat lay, in about 0.2 s on CPU. Pass the tap in pixels: 0.10.x ignores the `NormalizedKeypoint` name and treats values as pixels. Costs about 20 MB per device and needs Android 9 (minSdk 28). Stay on 0.10.x until Google publishes the model bundle that 1.x needs. Neither model separates garments that touch or are worn. Superseded.
+
+- 2026-12-22 Android garment cutouts use ML Kit Subject Segmentation (`16.0.0-beta1`) on the phone, with the foreground mask and bitmap only. Never enable `enableMultipleSubjects`: it crashed every time on an Infinix X6731 (MediaTek MT6891). Tested on that phone: one garment per photo scored IoU 0.98–0.99 on plain and textured backgrounds in about 0.4 s. Messy-room and worn photos kept everything in frame, so the add flow asks for one piece, laid flat or hung, and keeps the original photo if the model is not downloaded yet. Still to test: real camera photos and a tap-to-select fallback. Superseded.
+
+- 2026-12-20 The lookbook cover now opens with the headline "Open your closet. Know what to wear.", one line and a "Try the sample closet" button above the C, L, O portraits. This replaces the image-only cover. "How it works" gets its own heading.
+
+- 2026-12-20 Website gets a Pricing section (Free: 30 pieces, like and share; Premium: unlimited pieces and posting) with no price shown yet, and a photo-privacy FAQ. Prompted by a competitor (wearthat.fit) showing peso pricing.
+
+- 2026-12-20 Lead the sample closet with a scroll-driven spiral of nine pieces. Replace the suggestion panel with iOS simulator screenshots using the website garments.
+
+- 2026-12-20 Keep the lookbook cover image-only. Scrolling reveals the three outfits and day labels.
+
+- 2026-12-20 Show one outfit as a flat lay and switch to the circular browser on demand to avoid repeating garments. Add three campus examples, the iPhone walkthrough and FAQ to the landing page.
+
+- 2026-12-20 Keep saved outfits and packing in Saved. The footer crops the geometric CLO wordmark halfway at the page edge. Its width and weight change with scroll and it links back to the lookbook.
+
+- 2026-12-19 Make the photographic CLO wordmark the interactive cover. The letters unfold into three selectable looks and reverse as visitors scroll back.
+- 2026-12-19 The website pairs a folded C with the wordmark. The lookbook opens a sample closet with local saves so visitors can try CLO before launch.
+- 2026-12-19 Build the standalone landing page from `website/` and shared kit assets. Keep research screenshots and private garment cutouts out of the site.
+- 2026-12-19 The website shuffle highlights a portrait in the lookbook to avoid repeating it beside garment cutouts.
+- 2026-12-19 The website concept leads with three portraits of the same jeans in different outfits, followed by a wardrobe shuffle to show how CLO works.
 - 2026-12-19 Design tokens live in `kit/tokens.json` and generate Swift, Kotlin and CSS (`make tokens`). Views use tokens, not raw hex or sizes.
 - 2026-12-19 Android gets a Compose port of the design kit and a gallery app only. iOS stays the product app.
 - 2026-12-19 `kit/index.html` is the visual reference for the design system. It uses flat garment silhouettes, not the team cutouts.

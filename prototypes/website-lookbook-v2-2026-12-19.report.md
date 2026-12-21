@@ -1,0 +1,1 @@
+Chrome at 360, 390, 430 and 1200 px loaded all images without horizontal overflow. Opened and closed references, selected Tuesday and cycled through three outfits. Reviewed mobile and desktop screenshots. Safari and physical devices remain untested.

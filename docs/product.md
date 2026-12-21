@@ -60,7 +60,15 @@ Can wait: social sharing, shopping, cross-device sync, outfit calendar.
 - Privacy: where photos live, and how deletion works.
 - Rights to the garment cutouts used in mockups.
 
-## Prototype status (2026-12-16)
+## Website
+
+The landing page in `website/` opens with a photographic CLO wordmark. Scroll to unfold the lookbook and reveal a draggable circle of nine garments. Select a portrait or a garment to see the outfit as a flat lay. Visitors can save outfits in this browser and pack from one shared checklist. The footer links to the checklist after the first save. Three iPhone simulator captures show My closet, Today and Saved looks using the website’s sample wardrobe. Three campus looks, a walkthrough and an FAQ follow. The campaign and clothing images are AI-generated. The iPhone app is in development.
+
+## Prototype status (2026-12-19)
+
+- `prototypes/website-lookbook-v2-2026-12-19.html` lets visitors shuffle directly among three portraits. Private website concept.
+- `prototypes/website-lookbook-2026-12-19.html` pairs three AI-generated portraits with a working outfit shuffle. Private website concept.
+- `prototypes/website-moodboard-v2-2026-12-19.html` explores a landing page with an interactive shuffle and references from Mobbin and One Page Love. Private concept only.
 
 - `prototypes/wardrobe-prototype-2026-12-16.html`: all screens above plus a Product vision view. 28 Chromium checks pass, offline. Weather and outfit logic are simulated. Safari and real phones untested.
 - `prototypes/mobile-prototype-2026-12-16.html`: phone-first redesign (current). Welcome, Today with Shuffle/Wear above bottom tabs, keep/swap sheets, closet shelves, camera/library Add, Saved; Product vision moved to settings. 104 Chromium + WebKit checks pass at 360–430 px widths, offline. Real camera, notched devices and real weather still untested.

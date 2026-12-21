@@ -18,6 +18,7 @@ A phone app that helps you get more outfits from the clothes you already own. Yo
 | `kit/` | Design system: tokens, generator, visual reference |
 | `docs/` | Product, brand, plans, decision log |
 | `supabase/` | Backend schema |
+| `website/` | Static landing page. Run `make website` and serve `dist/` |
 | `prototypes/` | HTML prototypes and QA reports |
 | `design/` | Branding plan PDF |
 
