@@ -88,8 +88,16 @@ The landing page in `website/` opens with a photographic CLO wordmark that unfol
 - "AI" means Apple's on-device Vision only: background removal, splitting a photo into pieces, a clothing-type guess and a colour name. Outfit picks are rules (weather, dress code, rotation, colour, pairs you skipped or saved), not learning.
 - Not done: Supabase project not connected yet; real-device check of background removal; App Store Connect products for real purchases; moderation review tool for reported posts.
 
+## Android status (2026-12-27)
+
+- `android/`: the iOS app in Jetpack Compose, 4 tabs (Today, Closet, Add, You), Android 9 and newer. Offline, and everything stays on the phone.
+- Same outfit rules, planner, looks, campus week, weather, 30-piece limit, 6:30 AM reminder and home screen widget as iOS. 35 JVM tests pass, ported from the iOS ones.
+- Splitting: all 16 pieces found in four AI-made test photos, 15 with the right kind. A denim jacket read as a top. Sandals are found but marked as closed shoes.
+- Checked on an Android 15 emulator at 412 × 915 and 360 × 640, with text at 1.5 times, and with animations off.
+- Not done: a real phone, TalkBack by ear, Community, sign-in, backup, Premium, a Lock Screen widget and a store build.
+
 ## Design kit status (2026-12-19)
 
 - `kit/`: tokens in `tokens.json` generate Swift, Kotlin and CSS. `kit/index.html` shows every token and component, with a working Today screen.
-- `android/`: Compose port of the kit and a gallery app. Builds and runs on an API 35 emulator. No product screens.
+- `android/`: Compose port of the kit, now used by the Android app.
 - `make verify` passes: token check, 12 iOS unit tests, Android build.
