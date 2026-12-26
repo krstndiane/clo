@@ -102,6 +102,8 @@ header { height: var(--bar); gap: var(--space-xxl); position: sticky; top: 0; z-
 header nav { margin-left: auto; gap: var(--space-xxl); }
 header nav a, header nav button, header .saved { font: var(--type-button); }
 
+/* Instant while tabbing, or the glide lags behind the focused control. */
+@media (prefers-reduced-motion: no-preference) { html:not(:has(:focus-visible)) { scroll-behavior: smooth; } }
 /* Room for the sticky header. On the content only: on html, focusing a header link scrolls the page. */
 :is(main, footer), :is(main, footer) * { scroll-margin-top: 96px; }
 #looks {
