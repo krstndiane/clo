@@ -304,6 +304,8 @@ function renderSaved() {
   }
 }
 
+$('#plan').onchange = event => { $('#plan-note').textContent = event.target.value }
+
 document.querySelectorAll('[data-look]').forEach(button => {
   button.onclick = () => openCloset(button.dataset.look, 1)
 })

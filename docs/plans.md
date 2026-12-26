@@ -36,6 +36,10 @@ About 6 weeks away, with no stack chosen and no interviews done, the scope shoul
 - **Premium (later):** unlimited items, calendar planner, dress-code schedules, outfit history and stats.
 - **Not at launch:** community and social posting.
 
+## Price
+
+2026-12-26: Premium is $5 a month or $55 a year (12 months for the price of 11). Shown on the website. Still to do: set the matching App Store price for the Philippines and update `app/CLO/Products.storekit`, which still has the ₱99 and ₱799 test prices.
+
 ## Open questions
 
 - Will Filipino students pay at all, and how much? Add this to the interviews. Payment would likely be through GCash or Maya.

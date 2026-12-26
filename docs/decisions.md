@@ -2,6 +2,7 @@
 
 Newest first. One line each, with the date.
 
+- 2026-12-26 Website pricing is one photo of an open walnut aparador, the 2C logo in real life, with Free, monthly and yearly to pick on the wall beside it. Premium is $5 a month or $55 a year, one month free. The StoreKit test file still uses ₱99 and ₱799. A closet slider and hanging plan tags were tried and dropped as too busy. The opening headline, line and button are now one centred block above the C, L, O. The wardrobe photo is AI-generated.
 - 2026-12-26 The landing page keeps the photographic C, L, O opening and the CLO footer, and gets a new middle. The sample closet is now a light oak aparador with swipeable rails, like the app. It replaces the draggable circle and the flat lay (supersedes 2026-12-20). New sections: all 27 outfits from nine pieces, four app steps with one iPhone, and a sample week for weather and campus rules. "One shirt, three plans" becomes the plan buttons above the closet.
 - 2026-12-26 The website uses the 2C aparador and the hanging tag too, so it matches the app. This replaces the folded C.
 - 2026-12-26 App redesign, from a Mobbin comparison (Whering, Alta, Depop) and two outside audits. Cabinets use light oak inside a walnut frame because five of the nine sample garments had under 2:1 contrast on the dark wood.
