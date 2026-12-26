@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import app.clo.kit.*
+import kotlinx.coroutines.launch
 
 /** Welcome, then three short steps: pieces like yours, campus week, weather. */
 @Composable
@@ -116,7 +117,7 @@ fun WelcomeScreen(app: AppModel) {
             }
             else -> StepFrame(3, "Dress for the weather", "CLO uses your approximate location to suggest outfits that fit the forecast.", { step = 2 }, {
                 FilledButton("Use my location", rememberLocate(app, ::finish), icon = R.drawable.ic_location)
-                OutlineButton("Use Manila", ::finish)
+                OutlineButton("Use Manila", { app.scope.launch { Forecast.refresh(app.context, app.closet) }; finish() })
             }) {
                 Column(Modifier.clip(RoundedCornerShape(Radius.Sheet)).background(CloColor.Beige.copy(alpha = 0.42f))) {
                     Image(painterResource(R.drawable.onboarding_rain), null, Modifier.fillMaxWidth().aspectRatio(1.16f), contentScale = ContentScale.Crop)

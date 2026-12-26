@@ -104,7 +104,8 @@ class Drafts(private val app: AppModel) {
     /** Photos with a piece already in the closet. Using one of those whole would add that piece twice. */
     val used = mutableSetOf<File>()
 
-    init { Tagger.folder(context).deleteRecursively() }
+    // The camera can outlive CLO on a small phone, so a photo just taken stays.
+    init { Tagger.folder(context).listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 3_600_000 }?.forEach { it.delete() } }
 
     fun edit(id: String, change: Draft.() -> Draft) {
         val i = app.drafts.indexOfFirst { it.id == id }

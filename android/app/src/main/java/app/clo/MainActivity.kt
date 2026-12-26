@@ -41,7 +41,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val app = AppModel.of(this)
         if (savedInstanceState == null) opened(intent)
+        // Back from the camera after the system closed CLO: Add has to be open to receive the photo.
+        else savedInstanceState.getString("screen")?.let { app.screen = Screen.valueOf(it) }
         setContent { Root(app) }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("screen", AppModel.of(this).screen.name)
     }
 
     override fun onNewIntent(intent: Intent) {

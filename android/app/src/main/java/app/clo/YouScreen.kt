@@ -60,9 +60,10 @@ private enum class Page { Campus, Morning, Privacy }
 /** Asks for a rough location if needed, then reads the weather there. `then` runs as soon as they have answered. */
 @Composable
 fun rememberLocate(app: AppModel, then: () -> Unit = {}): () -> Unit {
-    fun read() { app.scope.launch { Forecast.refresh(app.context, app.closet, askedForLocation = true) } }
+    fun read(asked: Boolean = true) { app.scope.launch { Forecast.refresh(app.context, app.closet, askedForLocation = asked) } }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes ->
-        if (yes) read() else app.toast = Toast("Location is off for CLO. Using Manila.")
+        read(yes)
+        if (!yes) app.toast = Toast("Location is off for CLO. Using Manila.")
         then()
     }
     return { if (Forecast.mayLocate(app.context)) { read(); then() } else ask.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }
