@@ -28,6 +28,7 @@ class AppModel private constructor(val context: Context) {
     /** What the reminder and the widget show for the next seven days. */
     var week by mutableStateOf(emptyList<MorningDay>())
     val drafts = mutableStateListOf<Draft>()
+    val adding by lazy { Drafts(this) }
     var toast by mutableStateOf<Toast?>(null)
     val history = mutableStateListOf<kotlin.Pair<Outfit, Set<Category>>>()
 
@@ -62,7 +63,7 @@ class AppModel private constructor(val context: Context) {
 
     fun wipe() {
         closet.wipe()
-        drafts.clear()
+        adding.discard()
         history.clear()
         addCategory = null
         toast = null

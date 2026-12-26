@@ -142,7 +142,7 @@ fun TodayScreen(app: AppModel) {
     fun leaveOut(c: Category) {
         if (c !in outfit) return
         remember()
-        change { leaveOut(c) }
+        change { this.leaveOut(c) }
     }
 
     /** Between a dress and a top with a bottom. Says so when that lets go of something kept. */

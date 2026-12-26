@@ -145,7 +145,7 @@ class Closet(private val dir: File) {
                 },
                 looks = j.getJSONArray("looks").map { getJSONObject(it) }.map { Look(it.getJSONArray("items").strings(), it.getLong("saved"), it.getString("id")) },
                 plans = j.getJSONArray("plans").map { getJSONObject(it) }.map { Plan(LocalDate.parse(it.getString("day")), it.getJSONArray("items").strings()) },
-                clashes = j.getJSONArray("clashes").map { getJSONArray(it) }.map { Pair.of(it.getString(0), it.getString(1)) },
+                clashes = j.getJSONArray("clashes").map { getJSONArray(it) }.map { p -> Pair.of(p.getString(0), p.getString(1)) },
                 codes = j.getString("codes"),
                 day = j.getString("day"),
                 choice = Choice.of(j.getString("choice")) ?: Choice(),
@@ -160,5 +160,5 @@ class Closet(private val dir: File) {
     }
 }
 
-fun <T> JSONArray.map(get: JSONArray.(Int) -> T): List<T> = (0 until length()).map { get(it) }
-fun JSONArray.strings(): List<String> = map { getString(it) }
+fun <T> JSONArray.map(read: JSONArray.(Int) -> T): List<T> = List(length()) { read(it) }
+fun JSONArray.strings(): List<String> = List(length()) { getString(it) }
