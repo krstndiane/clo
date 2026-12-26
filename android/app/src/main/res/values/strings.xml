@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_about">What to wear today, from your own closet.</string>
+    <string name="widget_open">Open CLO</string>
+    <string name="widget_empty">Your next outfits show up here.</string>
+</resources>

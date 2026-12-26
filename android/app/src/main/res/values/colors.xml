@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- For the theme, launcher icon and widget, which can't read Tokens.kt. Same values as kit/tokens.json. -->
+<resources>
+    <color name="walnut">#4A2F1F</color>
+    <color name="ink">#3B2418</color>
+    <color name="oak">#8B5E3C</color>
+    <color name="cream">#F7F1E7</color>
+</resources>
