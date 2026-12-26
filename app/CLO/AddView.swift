@@ -351,6 +351,8 @@ struct DraftRow: View {
                 }
                 if draft.failed {
                     Text("Couldn't read this photo.").font(.dm(13)).foregroundStyle(Color.danger)
+                } else if draft.result?.worn == true {
+                    Text("Someone's wearing this. Lay the clothes flat so CLO can split them.").font(.dm(12)).foregroundStyle(Color.oak)
                 } else if draft.result != nil, draft.result?.cutout == nil {
                     Text("Background kept. Tap Retry or use a plainer photo.").font(.dm(12)).foregroundStyle(Color.oak)
                 }

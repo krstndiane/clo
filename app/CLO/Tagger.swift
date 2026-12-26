@@ -8,6 +8,8 @@ enum Tagger {
         var category: Category?
         var color: String?
         var closed: Bool?
+        /// Someone is wearing it.
+        var worn = false
     }
 
     struct Photo: Sendable {
@@ -26,7 +28,7 @@ enum Tagger {
         let results = pieces.map { p in
             let (category, closed) = tags(p.kind)
             return Result(original: crop(photo, to: p.box) ?? original, cutout: png(p.image), category: category,
-                          color: mainColor(p.image), closed: closed)
+                          color: mainColor(p.image), closed: closed, worn: p.worn)
         }
         if results.count == 1, var only = results.first {
             only.original = original

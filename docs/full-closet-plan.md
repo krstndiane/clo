@@ -82,12 +82,13 @@ Second opinion: Codex Astra 6.3 reviewed this plan and the code it touches. What
 |---|---|
 | Unit tests: outfit shapes, colours, skipped pairs, shuffle, days, schedule, snapshot, splitting | 34 pass |
 | Older closet opened by the new version | Pass, in a test and in the Simulator |
-| Splitter on this Mac | 28 of 29 pieces with the right type, 7 photos. The photos were AI-made, so real ones still need a try |
+| Splitter on this Mac | 28 of 29 pieces with the right type, 7 photos. The photos were AI-made |
+| Splitter on real photos (openly licensed, not in the repo) | Laid out with space: 8 of 8 pieces cut out cleanly in two photos, phone and sunglasses ignored. Three wrong type guesses found and fixed: folded trousers, boots as sandals, a person as shoes. Piles and clothes on a chair stay one piece |
 | Changed screens, small iPhone, very large text | Pass in the Simulator |
 | VoiceOver names on Today | Every control has one. Not listened to with VoiceOver on |
 | Reduce Motion | Works, but rows still slide as they did before |
 | Reminder | Delivered in the Simulator, without its picture: the Simulator couldn't make the thumbnail |
 | Home Screen and Lock Screen widgets | All three pass in the Simulator |
-| Codex Astra 6.3 | One round on this plan, five on the code, ended on merge |
+| Codex Astra 6.3 | One round on this plan, five on the code, ended on merge. The real-photo fixes came after, when its usage limit was reached |
 | Tinted Home Screen widgets | Not checked |
 | Real iPhone: camera, splitting, reminder picture | Not checked. Back up the closet, install over it, compare |

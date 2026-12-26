@@ -10,6 +10,7 @@ nonisolated enum Splitter {
         /// Where it was in the photo, 0 to 1 from the top left.
         var box: CGRect
         var kind: Kind?
+        var worn = false
     }
 
     private struct Found {
@@ -43,7 +44,7 @@ nonisolated enum Splitter {
             taken += [window] + more.map(\.shape.box)
         }
         return found.map { f in
-            Piece(image: f.image, box: f.shape.box, kind: kind(labels: f.labels, outline: Outline(f.image)))
+            Piece(image: f.image, box: f.shape.box, kind: kind(labels: f.labels, outline: Outline(f.image)), worn: isWorn(f.labels))
         }
         // Reading order, in rough rows.
         .sorted { a, b in abs(a.box.midY - b.box.midY) > 0.15 ? a.box.midY < b.box.midY : a.box.midX < b.box.midX }
@@ -102,8 +103,8 @@ nonisolated enum Splitter {
 
     // MARK: What is it?
 
-    /// It calls shirts "jacket" at up to 0.7. Real ones score about 0.9.
-    private static let sure: [String: Float] = ["jacket": 0.8, "hoodie": 0.4, "suit": 0.6]
+    /// It calls shirts "jacket" at up to 0.7, and boots "sandal" at 0.15. Real ones score about 0.9 and 0.6.
+    private static let sure: [String: Float] = ["jacket": 0.8, "hoodie": 0.4, "suit": 0.6, "sandal": 0.4, "flipper": 0.4, "adult": 0.6]
 
     /// Classified on white: the network does badly on transparent black.
     static func labels(of image: CGImage) -> [String] {
@@ -120,6 +121,8 @@ nonisolated enum Splitter {
         return (request.results ?? []).filter { $0.confidence > (sure[$0.identifier] ?? 0.1) }.sorted { $0.confidence > $1.confidence }.map(\.identifier)
     }
 
+    /// Someone wearing the clothes. They come out as one piece, person and all.
+    static func isWorn(_ labels: [String]) -> Bool { labels.contains("adult") }
     static func isOpen(_ labels: [String]) -> Bool { labels.contains { ["sandal", "flipper"].contains($0) } }
     static func isShoe(_ labels: [String]) -> Bool {
         labels.contains { ["shoes", "sneaker", "boot", "high_heel", "footwear", "sandal", "flipper", "ski_boot"].contains($0) }
@@ -132,8 +135,9 @@ nonisolated enum Splitter {
     /// The system classifier knows shoes, bags, jackets and jeans but has no word for shirt, skirt, trousers or dress.
     /// The outline settles the rest.
     static func kind(labels: [String], outline: Outline?) -> Kind? {
+        if isWorn(labels) { return nil }
         if isShoe(labels) { return isOpen(labels) ? .openShoes : .shoes }
-        if labels.contains(where: ["purse", "bag", "backpack", "luggage", "suitcase", "paper_bag"].contains) { return .bag }
+        if labels.contains(where: ["purse", "bag", "backpack", "luggage", "suitcase", "paper_bag", "wallet"].contains) { return .bag }
         if labels.contains(where: ["jacket", "hoodie", "suit", "lab_coat"].contains) { return .jacket }
         if labels.contains("jeans") { return .bottom }
         if labels.contains(where: ["gown", "wedding_dress"].contains) { return .dress }
@@ -285,6 +289,8 @@ nonisolated struct Outline: Sendable {
         let start = fill[1], waist = fill[1...4].reduce(0, +) / 4, hem = fill[15...18].reduce(0, +) / 4
         // Long sleeves can hang past a hem and look like a short gap, but never on something tall.
         if legs > 0.5 || legs > 0.2 && tall > 1.25 { return .bottom }
+        // As wide at the waistband as at the hem, and long: trousers folded in half, or a long skirt.
+        if start > hem * 0.6, tall > 1.45 { return .bottom }
         let widens = waist < hem * 0.75
         // A waistband is as wide as the hips right away. Straps and shoulders aren't.
         if widens, start > waist * 0.8, tall < 1.6 { return .bottom }

@@ -355,6 +355,11 @@ struct StylistTests {
         #expect(Outline(tall: 1.9, fill: bands { 0.3 + 0.5 * $0 }, legs: 0).kind == .dress)
         #expect(Splitter.kind(labels: ["clothing", "hoodie"], outline: nil) == .jacket)
         #expect(Splitter.kind(labels: ["clothing"], outline: nil) == nil)
+        // From real photos: trousers folded in half, and people wearing shoes.
+        #expect(Outline(tall: 1.62, fill: bands { 0.68 + 0.3 * $0 }, legs: 0).kind == .bottom)
+        // An oversized tee is long too, but not that long.
+        #expect(Outline(tall: 1.3, fill: bands { _ in 0.7 }, legs: 0).kind == .top)
+        #expect(Splitter.kind(labels: ["adult", "people", "clothing", "shoes"], outline: nil) == nil)
     }
 
     // MARK: The week ahead
