@@ -44,6 +44,6 @@ Build and test from the repo root: `make ios`, `make ios-test`.
 Notes:
 
 - Background removal and the label classifier need a real device. The Simulator falls back to the full photo.
-- Sample garments come from team mockups with unconfirmed rights. Replace them before TestFlight or any release.
+- The nine sample garments are AI-generated and match the website.
 - DM Sans is under the SIL Open Font License (`CLO/Fonts/DMSans-OFL.txt`).
 - Weather sends a location rounded to about 1 km to Open-Meteo, or Manila if location is off.
