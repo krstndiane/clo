@@ -40,21 +40,21 @@ section { padding-block: 88px; border-top: 1px solid color-mix(in srgb, var(--ta
 .wood {
   position: relative; overflow: hidden;
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='600'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.22' numOctaves='3' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0.12 0 0 0 0 0.07 0 0 0 0 0.03 0 0 0 0.9 -0.18'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E") 0 0 / 600px 600px,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='600'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.22' numOctaves='3' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0.29 0 0 0 0 0.18 0 0 0 0 0.12 0 0 0 0.45 -0.12'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E") 0 0 / 600px 600px,
     linear-gradient(90deg, var(--wood-grain));
 }
 .light::before {
   content: ""; position: absolute; inset: 0 0 auto; height: 150px; pointer-events: none;
-  background: linear-gradient(color-mix(in srgb, var(--warm-light) 32%, transparent), transparent);
+  background: linear-gradient(color-mix(in srgb, var(--warm-light) 50%, transparent), transparent);
 }
 .light::after {
   content: ""; position: absolute; top: 8px; left: 18px; right: 18px; height: 3px; border-radius: 3px;
   background: var(--wood-light-core); box-shadow: 0 0 4px var(--warm-light), 0 0 12px color-mix(in srgb, var(--warm-light) 80%, transparent);
 }
-.cabinet { border-radius: var(--radius-cabinet); box-shadow: inset 0 0 0 5px #2E1C12, 0 8px 28px color-mix(in srgb, var(--walnut) 30%, transparent); }
+.cabinet { border-radius: var(--radius-cabinet); box-shadow: inset 0 0 0 5px var(--walnut), 0 6px 20px color-mix(in srgb, var(--walnut) 22%, transparent); }
 .rail { height: 7px; border-radius: 7px; background: linear-gradient(var(--wood-rail)); box-shadow: 0 3px 3px rgb(0 0 0 / .35); }
 .shelf { height: 12px; background: linear-gradient(var(--wood-shelf)); box-shadow: 0 3px 4px rgb(0 0 0 / .4); }
-.hanger { width: 60px; height: 42px; display: block; filter: drop-shadow(0 2px 1.5px rgb(0 0 0 / .3)); }
+.hanger { width: 84px; height: 33px; display: block; filter: drop-shadow(0 2px 1.5px rgb(0 0 0 / .3)); }
 .hero-cab { aspect-ratio: 1 / 1.02; padding: 44px 26px 0; display: grid; grid-template-rows: auto 1fr auto; }
 .hero-cab .hangers { display: flex; justify-content: space-around; margin-top: -4px; }
 .hero-cab .hung { display: grid; justify-items: center; width: 28%; }
@@ -132,9 +132,15 @@ section { padding-block: 88px; border-top: 1px solid color-mix(in srgb, var(--ta
 .btn:active { transform: scale(.98); opacity: .85; }
 .btn.filled { background: var(--walnut); color: var(--cream); border: 0; }
 .btn.outline { background: var(--cream); color: var(--walnut); border: 1.5px solid var(--tan); }
-.tabs { display: flex; justify-content: space-around; padding: 10px 0 30px; border-top: 1px solid color-mix(in srgb, var(--tan) 40%, transparent); margin-top: var(--space-m); }
-.tabs span { font: 500 11px "DM Sans"; color: var(--oak); display: grid; justify-items: center; gap: 3px; }
-.tabs span[aria-current] { color: var(--walnut); font-weight: 700; }
+.pill { font: 600 14px "DM Sans"; min-height: var(--height-tap); padding-inline: 15px; border: 0; border-radius: var(--radius-chip); background: var(--beige); color: var(--walnut); cursor: pointer; }
+.pill.dark { background: var(--walnut); color: var(--cream); }
+.add-slot { min-height: 90px; width: 100%; border: 1.5px dashed color-mix(in srgb, var(--walnut) 55%, transparent); border-radius: var(--radius-button); background: none; color: var(--ink); font: 600 14px "DM Sans"; cursor: pointer; }
+.tagbar { position: relative; display: flex; height: 92px; padding: 0 8px 26px; margin-top: var(--space-m); background: color-mix(in srgb, var(--beige) 55%, var(--cream)); }
+.tagbar::before { content: ""; position: absolute; inset: 0 0 auto; height: 7px; background: linear-gradient(var(--wood-rail)); box-shadow: 0 2px 2px rgb(74 47 31 / .25); }
+.tagbar button { flex: 1; min-width: 0; padding: 12px 0 0; border: 0; background: none; font: 600 11px "DM Sans"; color: var(--oak); cursor: pointer; }
+.tagbar .tag { position: absolute; left: 8px; top: -3px; width: calc((100% - 16px) / 5); height: 67px; display: grid; justify-items: center; transform-origin: 50% 8px; pointer-events: none; }
+.tagbar .tag::before { content: ""; position: absolute; top: 0; width: 11px; height: 24px; border: 2.5px solid #A87A45; border-bottom: 0; border-radius: 7px 7px 0 0; }
+.tagbar .tag b { position: relative; margin-top: 17px; width: min(74px, 100%); display: grid; place-items: center; border-radius: 12px; background: var(--walnut); color: var(--cream); font: 600 11px "DM Sans"; box-shadow: 0 4px 5px rgb(74 47 31 / .35); }
 .toast { position: absolute; left: 20px; right: 20px; bottom: 96px; min-height: var(--height-toast); border-radius: var(--radius-button); background: var(--walnut); color: var(--cream); display: flex; align-items: center; justify-content: space-between; padding-inline: 18px; font: 500 15px "DM Sans"; transition: opacity .2s, transform .2s; }
 .toast[hidden] { display: flex; opacity: 0; transform: translateY(10px); pointer-events: none; }
 .toast button { background: none; border: 0; color: var(--warm-light); font: 700 15px "DM Sans"; cursor: pointer; padding: 10px 0 10px 12px; }
@@ -189,8 +195,8 @@ footer { padding-block: 40px 56px; border-top: 1px solid color-mix(in srgb, var(
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
-    <linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E2C38C"/><stop offset="1" stop-color="#A57E4C"/></linearGradient>
-    <symbol id="hanger" viewBox="-2 -2 64 46"><path d="M23.6 8Q23.6 0 30 0Q38 3.2 30 18L0 40H60Z" fill="none" stroke="url(#hg)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7A4F31"/><stop offset="1" stop-color="#5A3A25"/></linearGradient>
+    <symbol id="hanger" viewBox="0 0 84 33"><path d="M42 14C42 8.6 47 8.6 47 4C47 0 39.400 0 38 3.300" fill="none" stroke="#A87A45" stroke-width="2.500" stroke-linecap="round"/><path d="M42 12C35.400 12.500 0 27 0 33H84C84 27 48.600 12.500 42 12Z" fill="url(#hg)"/></symbol>
     <symbol id="g-top" viewBox="0 0 100 100"><path d="M30 8L42 4Q50 13 58 4L70 8L93 28L82 42L72 34V96H28V34L18 42L7 28Z" fill="currentColor"/></symbol>
     <symbol id="bottom" viewBox="0 0 100 100"><path d="M26 3H74L82 97H58L50 32L42 97H18Z" fill="currentColor"/></symbol>
     <symbol id="shoe" viewBox="0 0 100 40"><path d="M5 31Q5 15 22 13L44 10Q58 22 84 24Q97 26 95 34L8 36Z" fill="currentColor"/></symbol>
@@ -213,7 +219,7 @@ footer { padding-block: 40px 56px; border-top: 1px solid color-mix(in srgb, var(
       <h1>Design system</h1>
       <p>The tokens, wardrobe pieces and controls that make CLO look and feel the same on iPhone, Android and web.</p>
       <div class="facts">
-        <span><b>8</b> colours</span><span><b>9</b> type styles</span><span><b>6</b> wardrobe pieces</span><span><b>6</b> controls</span>
+        <span><b>10</b> colours</span><span><b>9</b> type styles</span><span><b>6</b> wardrobe pieces</span><span><b>9</b> controls</span>
       </div>
     </div>
     <div class="wood light cabinet hero-cab" role="img" aria-label="Lit wooden cabinet with three tops on hangers and two pairs of shoes on a shelf">
@@ -234,7 +240,7 @@ footer { padding-block: 40px 56px; border-top: 1px solid color-mix(in srgb, var(
         </div>
         <div class="rule">
           <div class="demo" style="background:var(--cream);border:1px solid var(--tan);border-radius:12px;display:grid;place-items:center;font:var(--type-heading);color:var(--walnut)" aria-hidden="true">Today</div>
-          <div><h3>Text and controls on cream</h3><p>Words never sit on wood. Buttons, chips and labels use walnut, ink and oak on cream.</p></div>
+          <div><h3>Text and controls on cream</h3><p>Piece names and add slots are the only words on wood, always in ink. Buttons, chips and labels use walnut, ink and oak on cream.</p></div>
         </div>
         <div class="rule">
           <div class="demo wood light" style="border-radius:12px" aria-hidden="true"></div>
@@ -282,7 +288,7 @@ footer { padding-block: 40px 56px; border-top: 1px solid color-mix(in srgb, var(
         <div class="piece"><div class="stage wood light cabinet" aria-hidden="true"></div><h3>Cabinet</h3><p>Lit wooden frame that holds clothes.</p><div class="names"><code>Cabinet {}</code><code>Cabinet {}</code><code>.cabinet</code></div></div>
         <div class="piece"><div class="stage plain" aria-hidden="true"><div class="rail" style="width:100%"></div></div><h3>Rail</h3><p>Brass rail for hung pieces.</p><div class="names"><code>Rail()</code><code>Rail()</code><code>.rail</code></div></div>
         <div class="piece"><div class="stage plain" aria-hidden="true"><div class="shelf" style="width:100%"></div></div><h3>Shelf</h3><p>Plank for shoes and folded pieces.</p><div class="names"><code>Shelf()</code><code>Shelf()</code><code>.shelf</code></div></div>
-        <div class="piece"><div class="stage plain" aria-hidden="true"><svg class="hanger" style="width:90px;height:63px"><use href="#hanger"/></svg></div><h3>Hanger</h3><p>Single stroke, brass to oak.</p><div class="names"><code>Hanger()</code><code>Hanger()</code><code>#hanger</code></div></div>
+        <div class="piece"><div class="stage plain" aria-hidden="true"><svg class="hanger" style="width:112px;height:44px"><use href="#hanger"/></svg></div><h3>Hanger</h3><p>Wooden shoulders on a brass hook.</p><div class="names"><code>Hanger()</code><code>Hanger()</code><code>#hanger</code></div></div>
       </div>
     </div>
   </section>
@@ -310,15 +316,18 @@ footer { padding-block: 40px 56px; border-top: 1px solid color-mix(in srgb, var(
             <div class="why" aria-live="polite"><b id="why-title"></b><span id="why-line"></span></div>
             <div class="btns"><button class="btn outline" id="shuffle">Shuffle</button><button class="btn filled" id="wear">Wear this</button></div>
           </div>
-          <div class="tabs" aria-hidden="true"><span aria-current="page">Today</span><span>Closet</span><span>Add</span><span>Community</span><span>You</span></div>
+          <div class="tagbar" id="tagbar"><button aria-current="page">Today</button><button>Closet</button><button>Add</button><button>Community</button><button>You</button><span class="tag" aria-hidden="true"><b>Today</b></span></div>
           <div class="toast" id="toast" role="status" hidden><span id="toast-text"></span><button id="undo">Undo</button></div>
         </div>
         <dl class="parts">
           <div><dt>Screen header</dt><dd>Title in walnut, one context line in oak. Optional round icon on the right.<small><code>ScreenHeader</code> · <code>ScreenHeader</code> · <code>.hdr</code></small></dd></div>
           <div><dt>Chip</dt><dd>Filters and single choices. Selected is walnut on cream text.<small><code>Chip</code> · <code>Chip</code> · <code>.chip</code></small></dd></div>
           <div><dt>Filled button</dt><dd>The one main action on a screen. Walnut, 52 px tall.<small><code>.buttonStyle(.filled)</code> · <code>FilledButton</code> · <code>.btn.filled</code></small></dd></div>
-          <div><dt>Outline button</dt><dd>The second action. Tan border on cream; cream border on wood.<small><code>.buttonStyle(.outline)</code> · <code>OutlineButton</code> · <code>.btn.outline</code></small></dd></div>
+          <div><dt>Outline button</dt><dd>The second action. Tan border on cream; walnut border on wood.<small><code>.buttonStyle(.outline)</code> · <code>OutlineButton</code> · <code>.btn.outline</code></small></dd></div>
           <div><dt>Round icon</dt><dd>44 px tap target, beige fill. Always has a spoken label.<small><code>RoundIcon</code> · <code>RoundIcon</code> · <code>.round</code></small></dd></div>
+          <div><dt>Pill button</dt><dd>A small header action. <button class="pill">Done</button> <button class="pill dark">Sign in</button><small><code>.buttonStyle(.pill)</code> · <code>PillButton</code> · <code>.pill</code></small></dd></div>
+          <div><dt>Add slot</dt><dd><button class="add-slot">+ Add shoes</button><small><code>AddSlot</code> · <code>AddSlot</code> · <code>.add-slot</code></small></dd></div>
+          <div><dt>Tag bar</dt><dd>Bottom navigation. The open tab hangs from the rail and swings when it moves. Still with Reduce Motion.<small><code>TagBar</code> · <code>TagBar</code> · <code>.tagbar</code></small></dd></div>
           <div><dt>Toast</dt><dd>Confirms an action for 4 seconds. Offers Undo when something changed.<small><code>ToastView</code> · <code>Toast</code> · <code>.toast</code></small></dd></div>
         </dl>
       </div>
@@ -372,6 +381,7 @@ const colours = [
   ["Oak", "--oak", "Outlines, active states"], ["Tan", "--tan", "Chips, dividers"],
   ["Beige", "--beige", "Panels"], ["Cream", "--cream", "Main background"],
   ["Warm light", "--warm-light", "Glow only, never text"], ["Sage", "--sage", "Small accent, never small text"],
+  ["Danger", "--danger", "Delete and errors"], ["Danger soft", "--danger-soft", "Behind Delete"],
 ];
 const lum = hex => {
   const c = hex.match(/\w\w/g).map(h => parseInt(h, 16) / 255).map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
@@ -417,6 +427,37 @@ const swap = next => {
   look.classList.add("swap");
   setTimeout(() => { i = next; render(); look.classList.remove("swap"); }, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 200);
 };
+// Same spring and pendulum as TagSwing in Theme.swift, 77 points per tab.
+{
+  const bar = document.getElementById("tagbar"), tabs = [...bar.querySelectorAll("button")], tag = bar.querySelector(".tag");
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  let goal = 0, x = 0, v = 0, angle = 0, spin = 0, last = 0, moving = false;
+  const draw = () => {
+    tag.style.transform = `translateX(${x / 77 * 100}%) rotate(${angle}rad)`;
+    tag.firstChild.textContent = tabs[Math.round(x / 77)].textContent;
+    tabs.forEach((b, i) => { b.style.opacity = Math.min(1, Math.abs(x - i * 77) / 38); });
+  };
+  const frame = now => {
+    const h = Math.min(1 / 30, (now - last) / 1000) / 8;
+    last = now;
+    for (let i = 0; i < 8; i++) {
+      const push = 230 * (goal - x) - 27 * v;
+      v += push * h; x += v * h;
+      spin += (-150 * Math.sin(angle) - 6.5 * spin + push * 0.0105 * Math.cos(angle)) * h;
+      angle = Math.max(-0.5, Math.min(0.5, angle + spin * h));
+    }
+    if (Math.abs(goal - x) < 0.1 && Math.abs(v) < 1 && Math.abs(angle) < 0.002 && Math.abs(spin) < 0.01) { x = goal; v = angle = spin = 0; moving = false; }
+    draw();
+    if (moving) requestAnimationFrame(frame);
+  };
+  tabs.forEach((b, i) => b.addEventListener("click", () => {
+    tabs.forEach(t => t === b ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current"));
+    goal = i * 77;
+    if (still.matches) { x = goal; draw(); } else if (!moving) { moving = true; last = performance.now(); requestAnimationFrame(frame); }
+  }));
+  draw();
+}
+
 let timer, undoFn;
 const show = (text, undo) => {
   document.getElementById("toast-text").textContent = text;
