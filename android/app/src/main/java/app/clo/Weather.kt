@@ -78,7 +78,8 @@ data class Sky(
 ) {
     val current: Weather?
         get() = when (mode) {
-            WeatherMode.Auto -> live
+            // Yesterday's "Rain at 4 PM" isn't about today. Offline, the forecast for the day is.
+            WeatherMode.Auto -> LocalDate.now().let { today -> if (live?.fetched?.localDate == today) live else days[today] }
             WeatherMode.Hot -> Weather(33.0, 39.0, 75.0, place = "Set by you")
             WeatherMode.Rainy -> Weather(27.0, 30.0, 90.0, LocalDate.now().millis + 16 * 3_600_000, "Set by you")
             WeatherMode.Mild -> Weather(25.0, 25.0, 60.0, place = "Set by you")

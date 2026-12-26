@@ -296,6 +296,14 @@ class StylistTest {
         assertTrue(Forecast.url(14.59949, 120.98421).contains("latitude=14.60&longitude=120.98&"))
     }
 
+    @Test fun yesterdaysWeatherGivesWayToTheForecast() {
+        val old = hot.copy(rainAt = today.millis - hour, fetched = today.millis - hour)
+        assertEquals(cool, Sky(live = old, days = mapOf(today to cool)).current)
+        assertNull(Sky(live = old).current)
+        assertEquals(hot, Sky(live = hot).current)
+        assertTrue(Sky(WeatherMode.Rainy).on(today.plusDays(1))!!.rainLikely)
+    }
+
     // Splitting a photo
 
     @Test fun shoesPairWithTheirNearestMatch() {

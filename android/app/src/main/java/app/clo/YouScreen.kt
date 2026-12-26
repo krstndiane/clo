@@ -2,6 +2,8 @@ package app.clo
 
 import android.Manifest
 import android.app.TimePickerDialog
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -77,7 +79,9 @@ fun YouScreen(app: AppModel) {
             MorningSettings(app)
             Spacer(Modifier.height(Space.S))
             CloText("On your home screen", CloType.Subheading, CloColor.Walnut)
-            CloText("Touch and hold an empty spot, tap Widgets, and look for CLO.", CloType.Body)
+            val widgets = AppWidgetManager.getInstance(app.context)
+            if (widgets.isRequestPinAppWidgetSupported) OutlineButton("Add the widget", { widgets.requestPinAppWidget(ComponentName(app.context, OutfitWidget::class.java), null, null) })
+            else CloText("Touch and hold an empty spot, tap Widgets, and look for CLO.", CloType.Body)
         }
         Page.Privacy -> SubPage("Privacy and data", { page = null }) { Privacy(app) }
     }

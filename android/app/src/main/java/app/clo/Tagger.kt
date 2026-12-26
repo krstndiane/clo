@@ -118,7 +118,7 @@ object Tagger {
             for (i in alpha.indices) alpha[i] = max(alpha[i], best[i])
         }
         fillPinholes(alpha, w, h)
-        for (i in px.indices) px[i] = px[i] and 0xFFFFFF or (((alpha[i] - 0.35f) / 0.4f).coerceIn(0f, 1f) * 255).toInt().shl(24)
+        for (i in px.indices) px[i] = px[i] and 0xFFFFFF or (((alpha[i] - 0.5f) / 0.35f).coerceIn(0f, 1f) * 255).toInt().shl(24)
         val box = opaque(px, w, h) ?: return Result(original ?: save(context, crop, Bitmap.CompressFormat.JPEG), null, null, null)
         val cut = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888).let { Bitmap.createBitmap(it, box.left, box.top, box.width(), box.height()) }
         val outline = Outline.of(cut.height.toDouble() / cut.width, cut.pixels(100, 100).let { p -> BooleanArray(p.size) { p[it] ushr 24 > 127 } })
