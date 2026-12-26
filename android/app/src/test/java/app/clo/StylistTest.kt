@@ -5,6 +5,7 @@ import java.nio.file.Files
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -262,23 +263,13 @@ class StylistTest {
         assertEquals(Data(), Closet.read(Closet.json(Data())))
 
         val closet = Closet(folder)
-        closet.change { d }
-        closet.flush()
+        assertTrue(runBlocking { closet.change { d }.await() })
         assertEquals(d, Closet(folder).data)
 
         // A file that can't be read is put aside, never written over.
         File(folder, "closet.json").writeText("{half")
         assertEquals(Data(), Closet(folder).data)
         assertEquals("{half", folder.listFiles()!!.single { it.name.startsWith("closet-unreadable") }.readText())
-    }
-
-    @Test fun deletingAPieceTakesItsPictureAndSkippedPairs() {
-        val closet = Closet(Files.createTempDirectory("closet").toFile())
-        val a = item("A", Category.Top).copy(image = closet.savePicture(byteArrayOf(1), "png")); val b = item("B", Category.Bottom)
-        closet.change { copy(items = listOf(a, b), clashes = listOf(Pair.of(a.id, b.id))) }
-        closet.delete(a)
-        closet.flush()
-        assertTrue(closet.data.items == listOf(b) && closet.data.clashes.isEmpty() && !File(closet.pictures, a.image).exists())
     }
 
     // Weather

@@ -6,10 +6,13 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.clo.kit.Toast
+import java.io.File
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class Screen { Today, Closet, Add, You }
 
@@ -61,17 +64,25 @@ class AppModel private constructor(val context: Context) {
         closet.change { copy(day = today.toString(), shuffles = 0, choice = choice) }
     }
 
-    fun wipe() {
-        closet.wipe()
-        adding.discard()
+    fun wipe() = scope.launch {
+        if (!closet.wipe()) { toast = Toast("Couldn't delete everything. Try again."); return@launch }
+        week = emptyList()
         history.clear()
         addCategory = null
         toast = null
         showToday()
-        Morning.sync(this)
+        withContext(Dispatchers.IO) { File(context.cacheDir, "share").deleteRecursively() }
+        Morning.sync(this@AppModel).join()
+        adding.wipe()
     }
 
+    /** @return how many were added, or null when the phone is full. */
+    suspend fun addSamples(samples: List<Sample>): Int? = closet.add(
+        withContext(Dispatchers.IO) { samples.map { s -> Item(s.name, s.category, s.color, s.warmth) to context.resources.openRawResource(s.art).use { it.readBytes() } } }, "webp",
+    )
+
     companion object {
+        const val NO_SPACE = "Couldn't save. Your phone is out of space."
         private var shared: AppModel? = null
         fun of(context: Context) = shared ?: AppModel(context.applicationContext).also { shared = it }
     }

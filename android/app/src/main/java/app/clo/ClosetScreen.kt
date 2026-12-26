@@ -60,7 +60,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.clo.kit.*
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -298,7 +300,7 @@ fun ItemSheet(app: AppModel, id: String, onClose: () -> Unit) {
             }, Modifier.weight(1f))
         }
     }
-    if (deleting) Confirm("Delete ${item.name.lowerFirst}?", "Saved looks keep the other pieces.", "Delete", { onClose(); closet.delete(item) }) { deleting = false }
+    if (deleting) Confirm("Delete ${item.name.lowerFirst}?", "Saved looks keep the other pieces.", "Delete", { onClose(); closet.delete(listOf(item)) }) { deleting = false }
     // A look opened from here can send the person to Today.
     look?.let { l -> LookSheet(app, l, { if (app.screen == Screen.Today) onClose() }) { look = null } }
 }
@@ -370,8 +372,14 @@ private fun LookSheet(app: AppModel, look: Look, onWear: () -> Unit, onClose: ()
                 }, Modifier.weight(1f), icon = R.drawable.ic_calendar, enabled = pieces.isNotEmpty())
                 OutlineButton("Share", {
                     scope.launch {
-                        val file = withContext(Dispatchers.IO) {
-                            File(context.cacheDir, "share/look.jpg").apply { parentFile?.mkdirs() }.also { f -> f.outputStream().use { Picture.share(context, closet, pieces).compress(Bitmap.CompressFormat.JPEG, 92, it) } }
+                        val file = File(context.cacheDir, "share/look.jpg")
+                        try {
+                            withContext(Dispatchers.IO) {
+                                Closet.write(file, ByteArrayOutputStream().also { Picture.share(context, closet, pieces).compress(Bitmap.CompressFormat.JPEG, 92, it) }.toByteArray())
+                            }
+                        } catch (_: IOException) {
+                            app.toast = Toast(AppModel.NO_SPACE)
+                            return@launch close()
                         }
                         val uri = FileProvider.getUriForFile(context, "${context.packageName}.share", file)
                         val send = Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

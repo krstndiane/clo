@@ -19,7 +19,9 @@ import androidx.compose.ui.unit.dp
 import app.clo.kit.CloColor
 import app.clo.kit.lightStrip
 import app.clo.kit.wood
+import app.clo.kit.Toast
 import java.io.File
+import java.io.IOException
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -109,21 +111,36 @@ object Morning {
         date.atTime(minutes / 60, minutes % 60).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     private val writing = Mutex()
+    private var stuck = false
 
     /** Writes the week down and sets the alarms. Passes run one after another and each reads the closet as it is then. */
     fun sync(app: AppModel) = app.scope.launch {
         writing.withLock {
-            val context = app.context; val d = app.closet.data
+            val context = app.context; val d = app.closet.data; val wipes = app.closet.wipes
             if (!d.onboarded) return@withLock withContext(Dispatchers.IO) { erase(context) }.also { app.week = emptyList() }
             // Today rolls the day over first, or this would write yesterday's choice under today.
             if (d.day != LocalDate.now().toString()) return@withLock
-            val week = withContext(Dispatchers.Default) {
-                days(d).map { draw(context, app.closet, d.items, it) }.also { if (it != app.week) MorningStore.save(context, it) }
+            val week = try {
+                withContext(Dispatchers.Default) {
+                    days(d).map { draw(context, app.closet, d.items, it) }.also { if (it != app.week) MorningStore.save(context, it) }
+                }
+            } catch (_: IOException) {
+                // The week already written down, its pictures and its alarms stay as they are.
+                if (!stuck) app.toast = Toast("Couldn't update your morning outfits. Your phone is out of space.")
+                null
             }
-            if (week != app.week) { app.week = week; OutfitWidget.refresh(context) }
+            // Everything was deleted meanwhile. The pass that follows clears up.
+            if (app.closet.wipes != wipes) return@withLock
+            stuck = week == null
+            val changed = week != null && week != app.week
+            if (week != null) app.week = week
             val reminds = d.morning.on && allowed(context)
-            app.closet.change { copy(morning = morning.copy(promised = reminds || OutfitWidget.count(context) > 0)) }
-            arm(context, week, if (reminds) d.morning.minutes else null)
+            withContext(Dispatchers.IO) {
+                if (changed) OutfitWidget.refresh(context)
+                arm(context, app.week, if (reminds) d.morning.minutes else null)
+            }
+            val promised = reminds || OutfitWidget.count(context) > 0
+            app.closet.change { copy(morning = morning.copy(promised = promised)) }
         }
     }
 
@@ -180,18 +197,23 @@ object Morning {
         else alarms.cancel(wake(context, 3))
     }
 
-    /** An alarm, a restart or a clock change. Sends today's outfit if it is due, then sets the next one. */
+    private val claiming = Any()
+
+    /** Both alarms ask before sending, and only the first is told yes. */
+    fun claim(day: String, sent: () -> String?, mark: (String) -> Unit): Boolean = synchronized(claiming) {
+        if (sent() == day) false else { mark(day); true }
+    }
+
+    /** An alarm, a restart, a clock change or a new widget. Sends today's outfit if it is due, then sets the next one. */
     fun woke(context: Context) {
         val prefs = Closet.of(context).data.morning; val days = MorningStore.load(context); val today = LocalDate.now()
         val minutes = prefs.minutes.takeIf { prefs.on && allowed(context) }
         val day = days.find { it.date == today }
-        if (minutes != null && day != null && !day.uniform && !day.worn && day.isOutfit && state(context).getString("sent", null) != today.toString()) {
+        if (minutes != null && day != null && !day.uniform && !day.worn && day.isOutfit) {
             // A phone switched on at noon doesn't need the morning's outfit.
             val late = System.currentTimeMillis() - at(today, minutes)
-            if (late in 0..3 * 3_600_000L) {
-                state(context).edit().putString("sent", today.toString()).commit()
-                send(context, day)
-            }
+            val state = state(context)
+            if (late in 0..3 * 3_600_000L && claim(today.toString(), { state.getString("sent", null) }, { state.edit().putString("sent", it).commit() })) send(context, day)
         }
         arm(context, days, minutes)
         OutfitWidget.refresh(context)

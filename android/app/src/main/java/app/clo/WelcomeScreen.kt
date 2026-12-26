@@ -62,14 +62,23 @@ import kotlinx.coroutines.launch
 fun WelcomeScreen(app: AppModel) {
     var step by rememberSaveable { mutableIntStateOf(0) }
     var picked by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var busy by remember { mutableStateOf(false) }
     fun finish() {
         if (app.screen != Screen.Add) app.screen = Screen.Today
         app.closet.change { copy(onboarded = true) }
     }
     /** Replaces the starter pieces, so Back then Next doesn't add them twice. */
-    fun seed(pieces: List<Sample>) {
-        for (item in app.closet.data.items) app.closet.delete(item)
-        if (pieces.isNotEmpty()) app.closet.addSamples(app.context, pieces)
+    fun seed(pieces: List<Sample>, then: Screen) {
+        val before = app.closet.data.items
+        busy = true
+        app.scope.launch {
+            val added = if (pieces.isEmpty()) 0 else app.addSamples(pieces)
+            busy = false
+            if (added == null) { app.toast = Toast(AppModel.NO_SPACE); return@launch }
+            app.closet.delete(before)
+            app.screen = then
+            step = 2
+        }
     }
     BackHandler(step > 0) { step-- }
     AnimatedContent(step, transitionSpec = {
@@ -82,11 +91,9 @@ fun WelcomeScreen(app: AppModel) {
                 val missing = Category.core.filter { c -> Sample.starter.none { it.category == c && it.name in picked } }
                 StepFrame(1, "Pick pieces like yours", "Pick a top, a bottom, and shoes for your first outfit. Add your own photos anytime.", { step = 0 }, {
                     FilledButton(missing.firstOrNull()?.let { "Pick ${it.addPhrase} to continue" } ?: "Next", {
-                        seed(Sample.starter.filter { it.name in picked })
-                        app.screen = Screen.Today
-                        step = 2
-                    }, enabled = missing.isEmpty())
-                    TextButton("Skip, I'll add my own", { seed(emptyList()); picked = emptyList(); app.screen = Screen.Add; step = 2 }, Modifier.fillMaxWidth())
+                        seed(Sample.starter.filter { it.name in picked }, Screen.Today)
+                    }, enabled = missing.isEmpty() && !busy)
+                    TextButton("Skip, I'll add my own", { if (!busy) { picked = emptyList(); seed(emptyList(), Screen.Add) } }, Modifier.fillMaxWidth())
                 }) {
                     Cabinet(Modifier.fillMaxWidth(), radius = Radius.Sheet) {
                         Column(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp, top = 20.dp), Arrangement.spacedBy(6.dp)) {

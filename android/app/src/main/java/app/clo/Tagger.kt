@@ -12,6 +12,7 @@ import com.google.mediapipe.tasks.vision.interactivesegmenter.InteractiveSegment
 import com.google.mediapipe.tasks.vision.interactivesegmenter.InteractiveSegmenter.RegionOfInterest
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.nio.ByteOrder
 import java.util.UUID
 import kotlin.math.max
@@ -33,7 +34,7 @@ object Tagger {
     private val worker = Dispatchers.Default.limitedParallelism(1)
     fun folder(context: Context) = File(context.cacheDir, "drafts")
 
-    /** Null when the file isn't a picture. */
+    /** Null when the file isn't a picture. Throws an IOException when there is no room to save what it finds. */
     suspend fun analyze(context: Context, source: File): Photo? = withContext(worker) {
         val photo = open(source, 2000) ?: return@withContext null
         val original = save(context, scaled(photo, 1000), Bitmap.CompressFormat.JPEG)
@@ -59,7 +60,7 @@ object Tagger {
         } ?: none
     }
 
-    /** The piece under one point of the photo, chosen by the person. Null when nothing is there. */
+    /** The piece under one point of the photo, chosen by the person. Null when nothing is there. Throws like `analyze`. */
     suspend fun tapped(context: Context, source: File, x: Float, y: Float): Result? = withContext(worker) {
         val photo = open(source, 2000) ?: return@withContext null
         guard {
@@ -75,7 +76,7 @@ object Tagger {
     }
 
     /** A photo is never lost to a phone that can't run the model. */
-    private fun <T> guard(work: () -> T): T? = try { work() } catch (e: Exception) { null } catch (e: LinkageError) { null } catch (e: OutOfMemoryError) { null }
+    private fun <T> guard(work: () -> T): T? = try { work() } catch (e: IOException) { throw e } catch (e: Exception) { null } catch (e: LinkageError) { null } catch (e: OutOfMemoryError) { null }
 
     private fun joinShoes(found: List<Splitter.Found>, aspect: Double): List<Piece> {
         val shapes = found.map { Shape(it.mask.area, it.mask.box) }
@@ -199,7 +200,7 @@ object Tagger {
             d.setTargetSize(max(1, (info.size.width * s).toInt()), max(1, (info.size.height * s).toInt()))
             d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         }.let { if (it.config == Bitmap.Config.ARGB_8888) it else it.copy(Bitmap.Config.ARGB_8888, false) }
-    } catch (_: java.io.IOException) { null }
+    } catch (_: IOException) { null }
 
     private fun scaled(b: Bitmap, side: Int): Bitmap {
         val s = side.toFloat() / max(b.width, b.height)

@@ -10,6 +10,12 @@ import java.io.IOException
 import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -43,54 +49,88 @@ data class MorningPrefs(
     val promised: Boolean = false,
 )
 
-class Closet(private val dir: File) {
+/** @param store writes one file, whole or not at all. Tests pass one that fails. */
+class Closet(private val dir: File, private val store: (File, ByteArray) -> Unit = Companion::write) {
     private val file = File(dir, "closet.json")
     val pictures = File(dir, "pieces")
-    private val writer = Executors.newSingleThreadExecutor()
+    /** Every write and delete happens here, one after another. */
+    private val writer = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private val adding = Mutex()
+    /** Pictures of deleted pieces, kept until a closet without them is on disk. Only the writer touches this. */
+    private val doomed = mutableSetOf<String>()
 
     var data by mutableStateOf(load())
         private set
     /** The phone is full. Everything is still in memory, and the next change tries again. */
     var unsaved by mutableStateOf(false)
         private set
+    /** Goes up with every wipe, so work that began before one can tell. */
+    var wipes = 0
+        private set
 
-    /** Call on the main thread. */
-    fun change(edit: Data.() -> Data) {
-        val next = data.edit()
-        if (next == data) return
+    init {
+        // CLO was closed between a picture and its closet, or halfway through a wipe.
+        val named = data.items.map { it.image }.toSet()
+        writer.executor.execute { if (unreadable().isEmpty()) pictures.listFiles()?.filter { it.name !in named }?.forEach { it.delete() } }
+    }
+
+    /**
+     * Shows at once and is saved right after. Call on the main thread.
+     * @return true once it is on disk, false if the phone is full.
+     */
+    fun change(gone: List<String> = emptyList(), edit: Data.() -> Data): Deferred<Boolean> {
+        val next = data.edit(); val saved = CompletableDeferred<Boolean>()
+        if (next == data && !unsaved) return saved.apply { complete(true) }
         data = next
-        writer.execute { write(next) }
+        writer.executor.execute { doomed += gone; saved.complete(write(next)) }
+        return saved
     }
 
     fun update(id: String, edit: Item.() -> Item) = change { copy(items = items.map { if (it.id == id) it.edit() else it }) }
 
-    /** The picture is safe on disk before the closet names it. */
-    fun savePicture(bytes: ByteArray, type: String): String {
-        val name = "${UUID.randomUUID()}.$type"
-        write(File(pictures, name), bytes)
-        return name
+    fun delete(items: List<Item>) = items.map { it.id }.toSet().let { ids ->
+        change(items.map { it.image }) { copy(items = this.items.filter { it.id !in ids }, clashes = clashes.filter { it.a !in ids && it.b !in ids }) }
     }
 
-    fun delete(item: Item) {
-        change { copy(items = items.filter { it.id != item.id }, clashes = clashes.filter { !it.has(item.id) }) }
-        writer.execute { File(pictures, item.image).delete() }
-    }
-
-    fun addSamples(context: Context, samples: List<Sample>): List<Item> {
-        val new = samples.map { s ->
-            Item(s.name, s.category, s.color, s.warmth, image = savePicture(context.resources.openRawResource(s.art).use { it.readBytes() }, "webp"))
+    /**
+     * Adds pieces with their pictures, as many as fit.
+     * @return how many, once they are on disk. Null when the phone is full: then none are added.
+     */
+    suspend fun add(new: List<kotlin.Pair<Item, ByteArray>>, type: String): Int? = adding.withLock {
+        val before = wipes
+        val fits = new.take(Data.FREE_LIMIT - data.items.size)
+        if (fits.isEmpty()) return 0
+        val named = fits.map { (item, _) -> item.copy(image = "${UUID.randomUUID()}.$type") }
+        val drawn = withContext(writer) {
+            try { named.zip(fits) { item, (_, bytes) -> store(File(pictures, item.image), bytes) }; true }
+            catch (_: IOException) { named.forEach { File(pictures, it.image).delete() }; false }
         }
-        change { copy(items = items + new) }
-        return new
+        if (!drawn) return null
+        if (wipes != before) return 0
+        if (change { copy(items = items + named) }.await()) return named.size
+        delete(named)
+        null
     }
 
-    fun wipe() {
-        change { Data() }
-        writer.execute { pictures.deleteRecursively() }
+    /** False when the closet couldn't be deleted: then everything is still there. */
+    suspend fun wipe(): Boolean {
+        val before = data
+        wipes++
+        data = Data()
+        val done = withContext(writer) {
+            // The closet goes first. Pictures nothing names are swept up later; a closet naming lost pictures can't be mended.
+            if (file.exists() && !file.delete()) return@withContext false
+            doomed.clear()
+            (unreadable() + File(file.path + ".part")).forEach { it.delete() }
+            pictures.deleteRecursively()
+            unsaved = false
+            true
+        }
+        if (!done) data = before
+        return done
     }
 
-    /** Waits for writes already handed over. */
-    fun flush() = writer.submit {}.get()
+    private fun unreadable() = dir.listFiles { f -> f.name.startsWith("closet-unreadable") }.orEmpty().toList()
 
     private fun load(): Data {
         if (!file.exists()) return Data()
@@ -103,8 +143,14 @@ class Closet(private val dir: File) {
         }
     }
 
-    private fun write(d: Data) {
-        unsaved = try { write(file, json(d).toString().encodeToByteArray()); false } catch (_: IOException) { true }
+    private fun write(d: Data): Boolean {
+        val saved = try { store(file, json(d).toString().encodeToByteArray()); true } catch (_: IOException) { false }
+        unsaved = !saved
+        if (saved) {
+            val named = d.items.map { it.image }.toSet()
+            doomed.filter { it !in named }.forEach { File(pictures, it).delete(); doomed -= it }
+        }
+        return saved
     }
 
     companion object {
@@ -115,8 +161,13 @@ class Closet(private val dir: File) {
         fun write(to: File, bytes: ByteArray) {
             to.parentFile?.mkdirs()
             val part = File(to.path + ".part")
-            FileOutputStream(part).use { it.write(bytes); it.fd.sync() }
-            if (!part.renameTo(to)) throw IOException("Couldn't save ${to.name}")
+            try {
+                FileOutputStream(part).use { it.write(bytes); it.fd.sync() }
+                if (!part.renameTo(to)) throw IOException("Couldn't save ${to.name}")
+            } catch (e: IOException) {
+                part.delete()
+                throw e
+            }
         }
 
         fun json(d: Data): JSONObject = JSONObject()

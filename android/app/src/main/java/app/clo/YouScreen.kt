@@ -209,11 +209,12 @@ fun DressCodeEditor(closet: Closet) = Column {
 @Composable
 private fun Privacy(app: AppModel) {
     var wiping by remember { mutableStateOf(false) }
-    val room = Data.FREE_LIMIT - app.closet.data.items.size
     Column(Modifier.clip(RoundedCornerShape(Radius.Cabinet)).background(CloColor.Beige.copy(alpha = 0.6f)).padding(horizontal = Space.M)) {
         TextButton("Add the sample pieces", {
-            val added = app.closet.addSamples(app.context, Sample.pieces.take(room.coerceAtLeast(0)))
-            app.toast = Toast(if (added.isEmpty()) "Your closet is full." else "${count(added.size, "piece")} added.")
+            app.scope.launch {
+                val added = app.addSamples(Sample.pieces)
+                app.toast = Toast(if (added == null) AppModel.NO_SPACE else if (added == 0) "Your closet is full." else "${count(added, "piece")} added.")
+            }
         }, Modifier.heightIn(min = 54.dp))
         Line()
         TextButton("Delete everything on this phone", { wiping = true }, Modifier.heightIn(min = 54.dp), CloColor.Danger)

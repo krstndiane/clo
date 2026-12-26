@@ -61,7 +61,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.clo.kit.*
 import java.io.File
+import java.io.IOException
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -75,7 +77,10 @@ data class Draft(
     /** The photo as one piece, to undo the split. */
     val whole: Tagger.Result? = null,
     val result: Tagger.Result? = null,
-    val failed: Boolean = false,
+    /** Where to copy the photo from, if that hasn't worked yet. */
+    val from: Uri? = null,
+    /** What went wrong, for the person to read. */
+    val problem: String? = null,
     val useCutout: Boolean = true,
     val name: String = "",
     /** Null until guessed or chosen; the row asks for it. */
@@ -88,8 +93,9 @@ data class Draft(
 ) {
     val picture get() = result?.let { if (useCutout) it.cutout ?: it.original else it.original }
     val ready get() = result != null && category != null
+    val files get() = listOfNotNull(source, result?.original, result?.cutout, whole?.original, whole?.cutout)
 
-    fun fill(r: Tagger.Result) = copy(result = r, failed = false, category = category ?: r.category, color = r.color ?: color, useCutout = true).named()
+    fun fill(r: Tagger.Result) = copy(result = r, problem = null, category = category ?: r.category, color = r.color ?: color, useCutout = true).named()
 
     /** "Grey hoodie" is theirs to type. "Grey jacket" is a start. */
     fun named() = if (name.isNotEmpty() || category == null) this else copy(name = "${color.ifEmpty { "New" }} ${category.singular.lowercase()}")
@@ -98,67 +104,95 @@ data class Draft(
 /** The review list's work. It belongs to the app, so it carries on while another tab is open. */
 class Drafts(private val app: AppModel) {
     private val context get() = app.context
+    private val folder = Tagger.folder(context)
+    /** Held while files in the folder are being made or cleared. */
     private val reading = Mutex()
+    private val saving = Mutex()
     /** Discarding moves on, so waiting photos don't come back. */
     private var batch = 0
     /** Photos with a piece already in the closet. Using one of those whole would add that piece twice. */
     val used = mutableSetOf<File>()
+    /** Camera photos that have come back, or never will. */
+    private val settled = mutableSetOf<File>()
 
-    // The camera can outlive CLO on a small phone, so a photo just taken stays.
-    init { Tagger.folder(context).listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 3_600_000 }?.forEach { it.delete() } }
+    init { tidy() }
 
     fun edit(id: String, change: Draft.() -> Draft) {
         val i = app.drafts.indexOfFirst { it.id == id }
         if (i >= 0) app.drafts[i] = app.drafts[i].change()
     }
 
-    fun newFile() = File(Tagger.folder(context), "${UUID.randomUUID()}.photo").also { it.parentFile?.mkdirs() }
+    fun shot() = File(folder, "$SHOT${UUID.randomUUID()}.photo").also { it.parentFile?.mkdirs() }
+
+    fun shotDone(photo: File, taken: Boolean) {
+        // Settled in the same step as its draft appears, or a sweep in between would take it.
+        app.scope.launch { reading.withLock { settled += photo; if (taken) analyze(Draft(photo, category = app.addCategory)) else sweep() } }
+    }
 
     /** Photos are read one at a time. */
     fun read(uris: List<Uri>) = app.scope.launch {
         val mine = batch
         for (uri in uris) reading.withLock {
             if (mine != batch) return@launch
-            val file = newFile()
-            withContext(Dispatchers.IO) {
-                try { context.contentResolver.openInputStream(uri)?.use { i -> file.outputStream().use { i.copyTo(it) } } } catch (_: Exception) { }
-            }
-            if (mine == batch) analyze(file)
+            analyze(Draft(File(folder, "${UUID.randomUUID()}.photo"), from = uri, category = app.addCategory))
         }
     }
 
-    fun read(photo: File) = app.scope.launch { reading.withLock { analyze(photo) } }
-
     fun retry(d: Draft) = app.scope.launch {
-        edit(d.id) { copy(failed = false, result = null) }
-        reading.withLock { run(d.id, d.source) }
+        edit(d.id) { copy(problem = null, result = null) }
+        reading.withLock { run(d) }
     }
 
-    private suspend fun analyze(file: File) {
-        val d = Draft(file, category = app.addCategory)
+    private suspend fun analyze(d: Draft) {
         app.drafts += d
-        run(d.id, file)
+        run(d)
     }
 
-    private suspend fun run(id: String, source: File) {
-        val photo = Tagger.analyze(context, source)
-        val i = app.drafts.indexOfFirst { it.id == id }
-        if (i < 0) return
-        if (photo == null) return edit(id) { copy(failed = true) }
-        if (photo.parts.size < 2) return edit(id) { fill(photo.whole) }
-        // The kind chosen before the photo was for one piece, so each part keeps its own guess.
-        app.drafts.removeAt(i)
-        app.drafts.addAll(i, photo.parts.map { Draft(source, whole = photo.whole).fill(it) })
+    private suspend fun run(d: Draft) {
+        val photo = try {
+            if (d.from != null && !d.source.exists()) copy(d.from, d.source)
+            Tagger.analyze(context, d.source)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            sweep()
+            // Android says it only in words.
+            val full = e is IOException && listOf("ENOSPC", "EDQUOT").any { it in e.message.orEmpty() }
+            return edit(d.id) { copy(problem = if (full) "No space left. Free some up, then retry." else UNREADABLE) }
+        }
+        val i = app.drafts.indexOfFirst { it.id == d.id }
+        when {
+            i < 0 -> {}
+            photo == null -> edit(d.id) { copy(problem = UNREADABLE) }
+            photo.parts.size < 2 -> edit(d.id) { fill(photo.whole) }
+            else -> {
+                // The kind chosen before the photo was for one piece, so each part keeps its own guess.
+                app.drafts.removeAt(i)
+                app.drafts.addAll(i, photo.parts.map { Draft(d.source, whole = photo.whole).fill(it) })
+            }
+        }
+        sweep()
     }
 
-    fun remove(d: Draft) { app.drafts.removeAll { it.id == d.id } }
+    private suspend fun copy(from: Uri, to: File) = withContext(Dispatchers.IO) {
+        val part = File(to.path + ".part")
+        folder.mkdirs()
+        val source = context.contentResolver.openInputStream(from) ?: throw IOException("Nothing at $from")
+        source.use { i -> part.outputStream().use { i.copyTo(it) } }
+        if (!part.renameTo(to)) throw IOException("Couldn't keep the photo")
+    }
 
-    /** Cuts out what is under a point of the photo instead. False when nothing is there. */
-    suspend fun cut(d: Draft, x: Float, y: Float): Boolean {
-        val r = Tagger.tapped(context, d.source, x, y)?.takeIf { it.cutout != null } ?: return false
+    fun remove(d: Draft) {
+        app.drafts.removeAll { it.id == d.id }
+        tidy()
+    }
+
+    /** Cuts out what is under a point of the photo instead. Returns what went wrong, or null. */
+    suspend fun cut(d: Draft, x: Float, y: Float): String? = reading.withLock {
+        val r = try { Tagger.tapped(context, d.source, x, y) } catch (_: IOException) { return AppModel.NO_SPACE }
         // Another piece, so another guess, unless the name was theirs.
-        edit(d.id) { copy(category = r.category ?: category, name = if (name == Draft(source, color = color, category = category).named().name) "" else name).fill(r) }
-        return true
+        if (r?.cutout != null) edit(d.id) { copy(category = r.category ?: category, name = if (name == Draft(source, color = color, category = category).named().name) "" else name).fill(r) }
+        sweep()
+        if (r?.cutout == null) "Nothing to cut out there. Try the middle of the piece." else null
     }
 
     fun merge(source: File) {
@@ -166,40 +200,70 @@ class Drafts(private val app: AppModel) {
         val whole = app.drafts.getOrNull(i)?.whole ?: return
         app.drafts.removeAll { it.source == source }
         app.drafts.add(i, Draft(source).fill(whole))
+        tidy()
     }
 
-    /** False when the closet is full. */
-    fun add(d: Draft): Boolean {
-        val picture = d.picture ?: return true
-        val category = d.category ?: return true
-        if (!app.closet.data.hasRoom) return false
-        val file = try { app.closet.savePicture(picture.readBytes(), picture.extension) } catch (_: java.io.IOException) {
-            app.toast = Toast("Couldn't save. Your phone is out of space.")
-            return true
-        }
-        app.closet.change {
-            copy(items = items + Item(d.name.ifBlank { category.singular }, category, d.color, d.warmth, d.closed, file, campusOK = d.campusOK))
-        }
-        used += d.source
-        app.drafts.removeAll { it.id == d.id }
-        if (app.drafts.isEmpty()) app.addCategory = null
-        return true
-    }
+    fun addAll() = add(app.drafts.filter { it.ready }.map { it.id })
 
-    fun addAll() {
-        val before = app.closet.data.items.size
-        val fits = app.drafts.filter { it.ready }.all(::add)
-        val added = app.closet.data.items.size - before
-        app.toast = if (!fits) Toast(FULL) else if (added > 0) Toast("${count(added, "piece")} added.") else return
+    /** A piece leaves the list only once it is in the closet, on disk. */
+    fun add(ids: List<String>) = app.scope.launch {
+        saving.withLock {
+            val mine = batch
+            var added = 0; var stop: String? = null
+            for (id in ids) {
+                val d = app.drafts.find { it.id == id } ?: continue
+                val picture = d.picture ?: continue; val category = d.category ?: continue
+                val bytes = try { withContext(Dispatchers.IO) { picture.readBytes() } } catch (_: IOException) { edit(id) { copy(problem = UNREADABLE, result = null) }; continue }
+                val n = app.closet.add(listOf(Item(d.name.ifBlank { category.singular }, category, d.color, d.warmth, d.closed, campusOK = d.campusOK) to bytes), picture.extension)
+                if (mine != batch) return@launch
+                if (n != 1) { stop = if (n == null) AppModel.NO_SPACE else FULL; break }
+                used += d.source
+                app.drafts.removeAll { it.id == id }
+                added++
+            }
+            if (app.drafts.isEmpty()) app.addCategory = null
+            if (stop != null) app.toast = Toast(stop)
+            else if (added > 0 && ids.size > 1) app.toast = Toast("${count(added, "piece")} added.")
+            else if (added > 0 && app.drafts.isEmpty()) app.toast = Toast("Added to your closet.")
+            tidy()
+        }
     }
 
     fun discard() {
         batch++
         app.drafts.clear()
-        app.scope.launch { reading.withLock { if (app.drafts.isEmpty()) withContext(Dispatchers.IO) { Tagger.folder(context).deleteRecursively() } } }
+        tidy()
     }
 
-    companion object { const val FULL = "Your closet is full at ${Data.FREE_LIMIT} pieces." }
+    /** Every photo and cutout, now and again once a photo being read has finished. */
+    suspend fun wipe() {
+        batch++
+        app.drafts.clear()
+        withContext(Dispatchers.IO) { folder.deleteRecursively() }
+        reading.withLock { withContext(Dispatchers.IO) { folder.deleteRecursively() } }
+    }
+
+    private fun tidy() = app.scope.launch { reading.withLock { sweep() } }
+
+    private suspend fun sweep() {
+        val wanted = app.drafts.flatMap { it.files }.toSet()
+        withContext(Dispatchers.IO) { leftovers(folder, wanted, settled.toSet()).forEach { it.delete() } }
+    }
+
+    companion object {
+        const val FULL = "Your closet is full at ${Data.FREE_LIMIT} pieces."
+        private const val UNREADABLE = "Couldn't read this photo."
+        const val SHOT = "shot-"
+
+        /**
+         * Files no draft uses. A camera photo gets an hour to come back,
+         * because the camera can outlive CLO on a small phone and hand it over after a restart.
+         */
+        fun leftovers(folder: File, wanted: Set<File>, settled: Set<File>, now: Long = System.currentTimeMillis()): List<File> =
+            folder.listFiles().orEmpty().filter { f ->
+                f !in wanted && !(f.name.startsWith(SHOT) && f !in settled && f.lastModified() > now - 3_600_000)
+            }
+    }
 }
 
 @Composable
@@ -210,16 +274,14 @@ fun AddScreen(app: AppModel) {
     val onChoose = { choose.launch(PickVisualMediaRequest(ImageOnly)) }
     Column(Modifier.fillMaxSize().padding(horizontal = Space.Screen).padding(top = Space.S, bottom = Space.M), Arrangement.spacedBy(14.dp)) {
         ScreenHeader("Add pieces", subtitle = if (drafts.isEmpty()) "${app.closet.data.items.size} in your closet" else "Check each one, then add") {
-            if (drafts.any { it.ready }) PillButton("Add all", work::addAll, dark = true)
+            if (drafts.any { it.ready }) PillButton("Add all", { work.addAll() }, dark = true)
         }
         if (drafts.isEmpty()) return@Column Landing(app, onChoose)
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.M)) {
             itemsIndexed(drafts, key = { _, d -> d.id }) { i, d ->
                 Column(verticalArrangement = Arrangement.spacedBy(Space.S)) {
                     if (d.whole != null && drafts.getOrNull(i - 1)?.source != d.source) SplitNote(drafts.count { it.source == d.source }, (d.source !in work.used)) { work.merge(d.source) }
-                    DraftRow(d, work, { editing = d.id to false }, { editing = d.id to true }) {
-                        if (!work.add(d)) app.toast = Toast(Drafts.FULL) else if (drafts.isEmpty()) app.toast = Toast("Added to your closet.")
-                    }
+                    DraftRow(d, work, { editing = d.id to false }, { editing = d.id to true }) { work.add(listOf(d.id)) }
                 }
             }
         }
@@ -234,7 +296,7 @@ fun AddScreen(app: AppModel) {
 @Composable
 private fun Landing(app: AppModel, onChoose: () -> Unit) {
     var shot by rememberSaveable { mutableStateOf<String?>(null) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> shot?.let { if (ok) app.adding.read(File(it)) }; shot = null }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> shot?.let { app.adding.shotDone(File(it), ok) }; shot = null }
     val left = Data.FREE_LIMIT - app.closet.data.items.size
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 6.dp), Arrangement.spacedBy(14.dp)) {
         Demo()
@@ -251,10 +313,10 @@ private fun Landing(app: AppModel, onChoose: () -> Unit) {
             if (left <= 5) CloText(if (left > 0) "${count(left, "spot")} left in your closet." else "${Drafts.FULL} Delete one to add another.", CloType.Label)
             if (left > 0) {
                 FilledButton("Take a photo", {
-                    val file = app.adding.newFile()
+                    val file = app.adding.shot()
                     shot = file.path
                     try { camera.launch(FileProvider.getUriForFile(app.context, "${app.context.packageName}.share", file)) }
-                    catch (_: android.content.ActivityNotFoundException) { app.toast = Toast("No camera app on this phone.") }
+                    catch (_: android.content.ActivityNotFoundException) { app.adding.shotDone(file, false); app.toast = Toast("No camera app on this phone.") }
                 }, icon = R.drawable.ic_camera)
                 OutlineButton("Choose from photos", onChoose, icon = R.drawable.ic_photos)
             }
@@ -310,7 +372,7 @@ private fun DraftRow(d: Draft, work: Drafts, onOpen: () -> Unit, onPick: () -> U
         val picture = d.picture
         when {
             picture != null -> Garment(picture, Modifier.fillMaxSize().padding(start = 10.dp, end = 10.dp, top = 16.dp, bottom = 10.dp), small = true)
-            d.failed -> CloIcon(R.drawable.ic_warning, modifier = Modifier.align(Alignment.Center))
+            d.problem != null -> CloIcon(R.drawable.ic_warning, modifier = Modifier.align(Alignment.Center))
             else -> Spinner(Modifier.align(Alignment.Center))
         }
     }
@@ -331,10 +393,10 @@ private fun DraftRow(d: Draft, work: Drafts, onOpen: () -> Unit, onPick: () -> U
                 CloIcon(R.drawable.ic_up_down, color, 15.dp)
             }
         }
-        if (d.failed) CloText("Couldn't read this photo.", CloType.Caption, CloColor.Danger)
+        if (d.problem != null) CloText(d.problem, CloType.Caption, CloColor.Danger)
         else if (d.result != null && d.result.cutout == null) CloText("Background kept. Tap the piece, or use a plainer photo.", CloType.Small, CloColor.Oak)
         Row(Modifier.padding(top = Space.Xs), Arrangement.spacedBy(Space.S)) {
-            if (d.failed) SmallButton("Retry", R.drawable.ic_retry, { work.retry(d) }, false, true)
+            if (d.problem != null) SmallButton("Retry", R.drawable.ic_retry, { work.retry(d) }, false, true)
             else if (d.whole == null && d.result != null) SmallButton("Pick piece", null, onPick, false, true)
             SmallButton("Add", R.drawable.ic_check, onAdd, true, d.ready)
         }
@@ -386,16 +448,16 @@ private fun DraftSheet(d: Draft, work: Drafts, startPicking: Boolean, onClose: (
 private fun PickPiece(d: Draft, work: Drafts, onPicked: () -> Unit) {
     var photo by remember { mutableStateOf<ImageBitmap?>(null) }
     var at by remember { mutableStateOf<Offset?>(null) }
-    var missed by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(d.source) { photo = withContext(Dispatchers.IO) { Tagger.open(d.source, 1400)?.asImageBitmap() } }
-    LaunchedEffect(at) { at?.let { p -> if (work.cut(d, p.x, p.y)) onPicked() else { missed = true; at = null } } }
+    LaunchedEffect(at) { at?.let { p -> problem = work.cut(d, p.x, p.y); if (problem == null) onPicked() else at = null } }
     photo?.let { p ->
         Box(Modifier.fillMaxWidth(), Alignment.Center) {
             Image(p, "The photo. Tap a piece to cut it out.", Modifier.heightIn(max = 520.dp).clip(RoundedCornerShape(Radius.Card)).pointerInput(p) {
-                detectTapGestures { if (at == null) { missed = false; at = Offset(it.x / size.width, it.y / size.height) } }
+                detectTapGestures { if (at == null) { problem = null; at = Offset(it.x / size.width, it.y / size.height) } }
             })
             if (at != null) Box(Modifier.background(CloColor.Cream, CircleShape).padding(Space.M)) { Spinner() }
         }
     }
-    if (missed) CloText("Nothing to cut out there. Try the middle of the piece.", CloType.Label.normal, CloColor.Danger)
+    problem?.let { CloText(it, CloType.Label.normal, CloColor.Danger) }
 }

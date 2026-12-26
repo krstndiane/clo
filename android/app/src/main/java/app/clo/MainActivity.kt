@@ -40,6 +40,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT), SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         val app = AppModel.of(this)
+        // Clears out photos left from last time.
+        app.adding
         if (savedInstanceState == null) opened(intent)
         // Back from the camera after the system closed CLO: Add has to be open to receive the photo.
         else savedInstanceState.getString("screen")?.let { app.screen = Screen.valueOf(it) }
@@ -78,9 +80,12 @@ private fun Root(app: AppModel) {
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { Morning.sync(app) }
     LaunchedEffect(data) { delay(1200); app.rollDay(); Morning.sync(app) }
-    LaunchedEffect(app.closet.unsaved) { if (app.closet.unsaved) app.toast = Toast("Couldn't save. Your phone is out of space.") }
+    LaunchedEffect(app.closet.unsaved) { if (app.closet.unsaved) app.toast = Toast(AppModel.NO_SPACE) }
     CloScreen {
-        if (data.onboarded) Tabs(app) else Box(Modifier.safeDrawingPadding()) { WelcomeScreen(app) }
+        if (data.onboarded) Tabs(app) else Box(Modifier.safeDrawingPadding()) {
+            WelcomeScreen(app)
+            ToastView(app.toast, { app.toast = null }, Modifier.align(Alignment.BottomCenter))
+        }
     }
 }
 

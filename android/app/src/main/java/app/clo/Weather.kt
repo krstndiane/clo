@@ -101,7 +101,7 @@ object Forecast {
 
     /** Manila until the person opts in to location; the target users are there. */
     suspend fun refresh(context: Context, closet: Closet, askedForLocation: Boolean = false) {
-        val live = closet.data.sky.live
+        val live = closet.data.sky.live; val wipes = closet.wipes
         if (!askedForLocation && live != null && System.currentTimeMillis() - live.fetched < 30 * 60_000) return
         loading = true
         try {
@@ -110,7 +110,8 @@ object Forecast {
             if (wanted) here = locate(context)
             here?.let { lat = it.latitude; lon = it.longitude; place = null }
             val (now, days) = withContext(Dispatchers.IO) { read(fetch(lat, lon), place) }
-            closet.change { copy(sky = sky.copy(live = now, days = days, usesLocation = here != null)) }
+            // Asked before everything was deleted, so it isn't wanted any more.
+            if (closet.wipes == wipes) closet.change { copy(sky = sky.copy(live = now, days = days, usesLocation = here != null)) }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
