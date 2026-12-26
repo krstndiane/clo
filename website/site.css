@@ -102,6 +102,8 @@ header { height: var(--bar); gap: var(--space-xxl); position: sticky; top: 0; z-
 header nav { margin-left: auto; gap: var(--space-xxl); }
 header nav a, header nav button, header .saved { font: var(--type-button); }
 
+/* Instant while tabbing, or the glide lags behind the focused control. */
+@media (prefers-reduced-motion: no-preference) { html:not(:has(:focus-visible)) { scroll-behavior: smooth; } }
 /* Room for the sticky header. On the content only: on html, focusing a header link scrolls the page. */
 :is(main, footer), :is(main, footer) * { scroll-margin-top: 96px; }
 #looks {
@@ -272,7 +274,7 @@ header nav:has(a[aria-current]:focus-visible) .tag b { outline: 3px solid var(--
 .lead p, #promise p { font-size: clamp(16px, 1.3vw, 19px); }
 @media (max-width: 760px) { .lead { grid-template-columns: 1fr; } }
 .piece { display: block; object-fit: contain; -webkit-user-drag: none; user-select: none; -webkit-user-select: none; }
-.hanger { display: block; fill: none; }
+.hanger { display: block; fill: none; overflow: visible; }
 .fit { position: relative; display: block; aspect-ratio: .74; width: 100%; }
 .fit .piece { position: absolute; left: 50%; translate: -50% 0; }
 .fit .piece:nth-child(1) { top: 0; height: 47%; width: 88%; }
@@ -373,8 +375,8 @@ header nav:has(a[aria-current]:focus-visible) .tag b { outline: 3px solid var(--
 }
 
 /* Sample week */
-#days { position: relative; list-style: none; display: grid; grid-template-columns: repeat(5, 1fr); gap: clamp(12px, 2vw, 32px); margin-inline: calc(-1 * var(--edge)); padding: 0 var(--edge); }
-#days::before { content: ''; position: absolute; inset: 0 0 auto; height: 9px; background: linear-gradient(var(--wood-rail)); box-shadow: 0 4px 5px color-mix(in srgb, var(--ink) 22%, transparent); }
+#days { position: relative; list-style: none; display: grid; grid-template-columns: repeat(5, 1fr); gap: clamp(12px, 2vw, 32px); margin-inline: calc(-1 * var(--edge)); padding: 8px var(--edge) 0; }
+#days::before { content: ''; position: absolute; inset: 8px 0 auto; height: 9px; background: linear-gradient(var(--wood-rail)); box-shadow: 0 4px 5px color-mix(in srgb, var(--ink) 22%, transparent); }
 #days li { position: relative; padding: 0; margin: 0; border: 0; }
 #days .hanger { width: 46%; height: auto; aspect-ratio: 90 / 34; margin: -5px auto -7%; position: relative; }
 #days .fit { width: 92%; margin-inline: auto; }
@@ -451,8 +453,5 @@ header nav:has(a[aria-current]:focus-visible) .tag b { outline: 3px solid var(--
 @media (max-width: 560px) {
   header nav a[href="#outfits"], header nav a[href="#pricing"] { display: none; }
 }
-.off { position: absolute; left: 50%; top: 13%; translate: -50% 0; padding: 26px 18px 16px; border-radius: 10px 10px 16px 16px; background: var(--walnut); color: var(--cream); font: var(--type-button); white-space: nowrap; box-shadow: 0 8px 14px color-mix(in srgb, var(--walnut) 28%, transparent); }
-.off::before { content: ''; position: absolute; left: calc(50% - 5px); top: 9px; width: 10px; height: 10px; border-radius: 50%; background: var(--cream); }
-.off::after { content: ''; position: absolute; left: 50%; bottom: calc(100% - 14px); width: 2px; height: 46px; background: #A87A45; }
 @media (max-width: 350px) { header nav a[href="#app"] { display: none; } }
 @media (max-width: 760px) { .tag b { font: var(--type-label); font-weight: 600; } }
