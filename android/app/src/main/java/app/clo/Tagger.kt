@@ -107,8 +107,9 @@ object Tagger {
             // Two shoes count as one piece from afar and two up close, so what a closer look leaves out gets a look of its own.
             while (model != null && looks.size < 3) {
                 val look = closer(model, crop, x, y) ?: break
-                // Later looks only fill in what the first look from afar already covered.
-                looks += if (looks.isEmpty()) look else FloatArray(px.size) { if (first[it] > 0.3f) look[it] else 0f }
+                // The other shoe comes whole. The same piece again only fills in what the look from afar covered.
+                val sure = look.count { it > 0.5f }; val again = look.indices.count { i -> look[i] > 0.5f && looks.any { it[i] > 0.5f } }
+                looks += if (again < sure * 0.1) look else FloatArray(px.size) { if (first[it] > 0.3f) look[it] else 0f }
                 val seen = FloatArray(px.size) { i -> looks.maxOf { it[i] } }
                 val lost = lost(px, first, seen, w, h)
                 if (lost == null) { best = seen; break }

@@ -30,7 +30,7 @@ Everything is in `app/src/main/java/app/clo/`:
 
 - **Cutouts:** MediaPipe Interactive Segmenter with `assets/magic_touch.tflite` (Apache 2.0). It answers "what is under this point?", in pixels, so `Splitter` picks the points and checks each answer. It needs OpenGL ES 3.1. Without it, photos keep their background.
 - **MediaPipe reports usage to Google.** The manifest removes its `TransportBackendDiscovery` service, so nothing is sent. Keep that when updating the library.
-- **Emulator:** `-gpu host` on a Mac only has OpenGL ES 3.0. Use `-gpu swiftshader_indirect` to test cutouts. It takes about 20 to 45 seconds a photo there.
+- **Emulator:** `-gpu host` on a Mac only has OpenGL ES 3.0. Use `-gpu swiftshader_indirect` to test cutouts. It takes about 15 to 45 seconds a photo there.
 - **Reminder:** no exact-alarm permission. It arrives within the hour on a sleeping phone, or when the phone is picked up.
 - **Colours in XML:** `res/values/colors.xml` repeats four tokens for the theme, launcher icon and widget. Change them together with `kit/tokens.json`.
 - **Not here yet:** Community, sign-in, backup, Premium and a Lock Screen widget.
