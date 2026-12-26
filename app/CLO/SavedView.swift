@@ -92,9 +92,9 @@ func names(_ pieces: [Item]) -> String {
     pieces.enumerated().map { $0 == 0 ? $1.name : $1.name.lowercasedFirst }.joined(separator: ", ")
 }
 
-/// "Blue oxford and wide denim". Shoes are left out to keep it short.
+/// "Blue oxford and wide denim". Shoes and bags are left out to keep it short.
 func shortName(_ pieces: [Item]) -> String {
-    pieces.prefix(2).enumerated().map { $0 == 0 ? $1.name : $1.name.lowercasedFirst }.joined(separator: " and ")
+    pieces.filter(\.category.hangs).prefix(2).enumerated().map { $0 == 0 ? $1.name : $1.name.lowercasedFirst }.joined(separator: " and ")
 }
 
 extension Date {
@@ -123,21 +123,32 @@ enum LookStatus: Equatable {
     }
 }
 
+/// An outfit laid out small. A jacket hangs behind on the left, shoes sit bottom right and a bag bottom left.
 struct MiniLook: View {
     let pieces: [Item]
     var body: some View {
-        let top = pieces.first { $0.category == .top }
-        let bottom = pieces.first { $0.category == .bottom }
-        let shoes = pieces.first { $0.category == .shoes }
+        let jacket = piece(.jacket), bag = piece(.bag), shoes = piece(.shoes), dress = piece(.dress)
         GeometryReader { g in
             let w = g.size.width, h = g.size.height
             VStack(spacing: -h * 0.03) {
-                if let top { Garment(item: top, alignment: .bottom) }
-                if let bottom { Garment(item: bottom, alignment: .top) }
+                if let dress {
+                    Garment(item: dress)
+                } else {
+                    if let top = piece(.top) { Garment(item: top, alignment: .bottom) }
+                    if let bottom = piece(.bottom) { Garment(item: bottom, alignment: .top) }
+                }
             }
-            .padding(.horizontal, w * 0.08)
+            .padding(.leading, w * (jacket == nil ? 0.08 : 0.24))
+            .padding(.trailing, w * (jacket == nil ? 0.08 : 0.02))
             .padding(.top, h * 0.09)
             .padding(.bottom, h * 0.05)
+            .background(alignment: .topLeading) {
+                if let jacket {
+                    Garment(item: jacket, alignment: .top)
+                        .frame(width: w * 0.52, height: h * 0.5)
+                        .padding(.top, h * 0.1)
+                }
+            }
             .overlay(alignment: .bottomTrailing) {
                 if let shoes {
                     Garment(item: shoes, alignment: .bottomTrailing)
@@ -145,8 +156,17 @@ struct MiniLook: View {
                         .padding(.trailing, w * 0.06).padding(.bottom, h * 0.04)
                 }
             }
+            .overlay(alignment: .bottomLeading) {
+                if let bag {
+                    Garment(item: bag, alignment: .bottomLeading)
+                        .frame(width: w * 0.3, height: h * 0.26)
+                        .padding(.leading, w * 0.05).padding(.bottom, h * 0.04)
+                }
+            }
         }
     }
+
+    private func piece(_ c: Category) -> Item? { pieces.first { $0.category == c } }
 }
 
 /// 4:5 image of a look on wood, for sharing and posting.
@@ -169,7 +189,7 @@ struct LookSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Environment(AppModel.self) private var app
-    @AppStorage(Kept.key) private var keptRaw = ""
+    @AppStorage(Choice.key) private var choice = Choice()
     @AppStorage("today.day") private var day = ""
     @State private var planning = false
     @State private var planDay = Date.now.startOfDay
@@ -183,7 +203,7 @@ struct LookSheet: View {
                 Text("A piece from this look was deleted.").font(.dm(14)).foregroundStyle(Color.oak)
             }
             Button {
-                keptRaw = Kept.encode(Dictionary(pieces.map { ($0.category, $0.id) }, uniquingKeysWith: { a, _ in a }))
+                choice = Choice(wearing: pieces)
                 app.showToday()
                 dismiss()
             } label: { Label("Wear this today", image: "icon-closet") }

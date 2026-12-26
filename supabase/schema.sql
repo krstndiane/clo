@@ -35,6 +35,14 @@ create table if not exists public.plans (
   primary key (user_id, day)
 );
 
+-- Pairs the owner doesn't want suggested together.
+create table if not exists public.clashes (
+  user_id uuid not null references auth.users on delete cascade default auth.uid(),
+  first uuid not null,
+  second uuid not null,
+  primary key (user_id, first, second)
+);
+
 create table if not exists public.posts (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles on delete cascade default auth.uid(),
@@ -67,6 +75,7 @@ alter table public.profiles enable row level security;
 alter table public.items enable row level security;
 alter table public.looks enable row level security;
 alter table public.plans enable row level security;
+alter table public.clashes enable row level security;
 alter table public.posts enable row level security;
 alter table public.likes enable row level security;
 alter table public.reports enable row level security;
@@ -78,6 +87,7 @@ create policy "own profile" on public.profiles for all to authenticated using (i
 create policy "own items" on public.items for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy "own looks" on public.looks for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy "own plans" on public.plans for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "own clashes" on public.clashes for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 
 -- Hide posts from people you blocked, and from anyone with 3+ reports until reviewed.
 create policy "posts readable" on public.posts for select to authenticated using (
@@ -93,6 +103,16 @@ create policy "own unlike" on public.likes for delete to authenticated using (us
 
 create policy "file report" on public.reports for insert to authenticated with check (user_id = auth.uid());
 create policy "own blocks" on public.blocks for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- Swaps the owner's skipped pairs in one step, so a dropped connection can't lose them.
+create or replace function public.replace_clashes(pairs jsonb) returns void
+language sql security invoker set search_path = public as $$
+  delete from clashes where user_id = auth.uid();
+  insert into clashes (first, second)
+    select distinct (p->>'first')::uuid, (p->>'second')::uuid from jsonb_array_elements(pairs) p;
+$$;
+revoke all on function public.replace_clashes(jsonb) from public, anon;
+grant execute on function public.replace_clashes(jsonb) to authenticated;
 
 -- Account deletion (App Store rule). Cascades remove every row above; app deletes storage first.
 create or replace function public.delete_me() returns void

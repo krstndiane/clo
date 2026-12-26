@@ -38,7 +38,7 @@ struct ClosetView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 Chip(title: "All", selected: filter == nil) { filter = nil }
-                ForEach(Category.allCases) { c in
+                ForEach(shelves) { c in
                     Chip(title: "\(c.rawValue) \(items.count { $0.category == c })", selected: filter == c) { filter = c }
                 }
             }
@@ -52,9 +52,10 @@ struct ClosetView: View {
             Cabinet(lit: false) {
                 ScrollView {
                     VStack(spacing: 0) {
-                        ForEach(Category.allCases) { c in
+                        ForEach(shelves) { c in
                             ShelfRow(items: items.filter { $0.category == c }, category: c, onTap: { open = $0 }, onAdd: { app.add(c) })
                         }
+                        if let missing { AddSlot(title: "Add \(missing.phrase)") { app.add(missing.first) }.frame(height: 62).padding(14) }
                     }
                     .padding(.top, 6)
                 }
@@ -63,9 +64,23 @@ struct ClosetView: View {
         }
     }
 
+    /// The three every outfit needs, then the others once there is one.
+    private var shelves: [Category] {
+        Category.allCases.filter { c in Category.core.contains(c) || items.contains { $0.category == c } }
+    }
+
+    /// "a dress, jacket or bag", for the kinds not owned yet.
+    private var missing: (first: Category?, phrase: String)? {
+        let kinds = Category.allCases.filter { !shelves.contains($0) }
+        guard let first = kinds.first else { return nil }
+        let words = kinds.map { $0.singular.lowercased() }
+        let list = words.count == 1 ? words[0] : words.dropLast().joined(separator: ", ") + " or " + words.last!
+        return (kinds.count == 1 ? first : nil, "a " + list)
+    }
+
     private var progress: some View {
         let left = 9 - items.count
-        let thin = Category.allCases.min { a, b in items.count { $0.category == a } < items.count { $0.category == b } }
+        let thin = Category.core.min { a, b in items.count { $0.category == a } < items.count { $0.category == b } }
         return Button { app.add(thin) } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -148,14 +163,14 @@ struct PieceGrid: View {
     }
 }
 
-/// One lit section: rail + hangers for tops and bottoms, a plain shelf for shoes.
+/// One lit section: rail + hangers for clothes, a plain shelf for shoes and bags.
 struct ShelfRow: View {
     let items: [Item]
     let category: Category
     let onTap: (Item) -> Void
     let onAdd: () -> Void
 
-    private var hangs: Bool { category != .shoes }
+    private var hangs: Bool { category.hangs }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -205,7 +220,15 @@ struct TagFields: View {
         VStack(spacing: 4) {
             LazyVGrid(columns: columns, spacing: 8) {
                 card("Name") { TextField("Name", text: $name) }
-                card("Color") { TextField("Color", text: $color) }
+                picker("Color", value: color.isEmpty ? "Pick one" : color, dot: Tone.parse(color).first?.color) {
+                    Picker("Color", selection: $color) {
+                        // "Cream, black" and anything typed before the list stays.
+                        if !Tone.all.contains(where: { $0.name == color }) { Text(color.isEmpty ? "Not set" : color).tag(color) }
+                        ForEach(Tone.all) { t in
+                            Label { Text(t.name) } icon: { Image(uiImage: t.swatch) }.tag(t.name)
+                        }
+                    }
+                }
                 picker("Category", value: category.singular) {
                     Picker("Category", selection: $category) {
                         ForEach(Category.allCases) { Text($0.singular).tag($0) }
@@ -224,10 +247,11 @@ struct TagFields: View {
         .tint(.oak)
     }
 
-    private func picker<C: View>(_ label: String, value: String, @ViewBuilder _ options: () -> C) -> some View {
+    private func picker<C: View>(_ label: String, value: String, dot: Color? = nil, @ViewBuilder _ options: () -> C) -> some View {
         Menu(content: options) {
             card(label) {
                 HStack {
+                    if let dot { Circle().fill(dot).stroke(Color.tan, lineWidth: 1).frame(width: 14, height: 14) }
                     Text(value).lineLimit(1)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.up.chevron.down").font(.system(size: 11))
@@ -258,7 +282,8 @@ struct ItemSheet: View {
     @Environment(AppModel.self) private var app
     @Query(sort: \Look.saved, order: .reverse) private var looks: [Look]
     @Query private var items: [Item]
-    @AppStorage(Kept.key) private var keptRaw = ""
+    @Query private var clashes: [Clash]
+    @AppStorage(Choice.key) private var choice = Choice()
     @State private var confirmDelete = false
     @State private var look: Look?
 
@@ -266,6 +291,13 @@ struct ItemSheet: View {
         guard let last = item.lastWorn else { return "Not worn yet" }
         let times = item.wornCount == 1 ? "once" : "\(item.wornCount) times"
         return "Worn \(times), last \(last.formatted(.relative(presentation: .named)))"
+    }
+
+    private var skipped: [(clash: Clash, other: Item)] {
+        clashes.filter { $0.pair.has(item.id) }.compactMap { c in
+            let id = c.pair.other(than: item.id)
+            return items.first { $0.id == id }.map { (c, $0) }
+        }
     }
 
     var body: some View {
@@ -295,6 +327,22 @@ struct ItemSheet: View {
                         }
                         .scrollClipDisabled()
                     }
+                    if !skipped.isEmpty {
+                        Text("Never suggested with").font(.dm(15, .semibold))
+                        VStack(spacing: 0) {
+                            ForEach(skipped, id: \.clash.id) { clash, other in
+                                HStack(spacing: 12) {
+                                    Garment(item: other).frame(width: 40, height: 44)
+                                    Text(other.name).font(.dm(15, .medium)).lineLimit(1)
+                                    Spacer(minLength: 0)
+                                    Button("Allow") { withAnimation(.smooth) { context.delete(clash) } }
+                                        .buttonStyle(.pill)
+                                        .accessibilityLabel("Allow with \(other.name.lowercasedFirst)")
+                                }
+                                .padding(.vertical, 8)
+                            }
+                        }
+                    }
                 }
                 .padding(20)
             }
@@ -310,9 +358,7 @@ struct ItemSheet: View {
                 }
                 .buttonStyle(.plain)
                 Button("Build today around this") {
-                    var k = Kept.decode(keptRaw)
-                    k[item.category] = item.id
-                    keptRaw = Kept.encode(k)
+                    choice.keep(item.category, item.id)
                     app.showToday()
                     dismiss()
                 }
@@ -325,6 +371,7 @@ struct ItemSheet: View {
         .confirmationDialog("Delete \(item.name.lowercasedFirst)?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 dismiss()
+                for c in clashes where c.pair.has(item.id) { context.delete(c) }
                 context.delete(item)
             }
         } message: {

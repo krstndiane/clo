@@ -10,65 +10,84 @@ struct TodayView: View {
     @Query(sort: \Item.added) private var items: [Item]
     @Query private var looks: [Look]
     @Query private var plans: [Plan]
+    @Query private var clashes: [Clash]
     @AppStorage("today.day") private var day = ""
     @AppStorage("today.shuffles") private var shuffles = 0
-    /// Pieces swiped to but not kept, so letting go of Keep doesn't change the outfit.
-    @AppStorage("today.picks") private var picksRaw = ""
-    @AppStorage(Kept.key) private var keptRaw = ""
+    @AppStorage(Choice.key) private var stored = Choice()
     @AppStorage(DressCode.key) private var codesRaw = DressCode.standard
-    @State private var planPicks: [Category: UUID] = [:]
-    @State private var planShuffle = 0
-    @State private var history: [[Category: UUID]] = []
+    /// Changes to a later day that aren't planned yet. Nil shows the plan, or CLO's idea.
+    @State private var draft: Choice?
+    @State private var draftShuffle = 0
+    @State private var history: [(ids: Stylist.Outfit, without: Set<Category>)] = []
     @State private var anyway = false
     @State private var planning = false
     @State private var toast: Toast?
+    @AppStorage(Morning.askedKey) private var asked = false
+    @AppStorage(Morning.onKey) private var reminds = false
+    @AppStorage(Morning.promisedKey) private var promised = false
+    @State private var ask = false
+    @State private var askNext = false
 
     private var today: Date { Date.now.startOfDay }
     private var selected: Date { app.rackDay }
     private var isToday: Bool { Calendar.current.isDate(selected, inSameDayAs: .now) }
     private var code: DressCode { anyway ? .free : DressCode.of(selected, in: codesRaw) }
     private var plan: Plan? { plans.first { Calendar.current.isDate($0.day, inSameDayAs: selected) } }
-    /// Skips pieces that were deleted, moved to another category or aren't allowed today.
-    private var kept: [Category: UUID] {
-        let choices = Stylist.allowed(items, code: code)
-        return Kept.decode(keptRaw).filter { c, id in choices.contains { $0.id == id && $0.category == c } }
-    }
-    private var canShuffle: Bool {
-        let kept = kept, choices = Stylist.allowed(items, code: code)
-        return Category.allCases.contains { c in (!isToday || kept[c] == nil) && choices.count { $0.category == c } > 1 }
-    }
+    private var showsPlan: Bool { !isToday && draft == nil && plan != nil }
     private var dayWeather: Weather? { weather.on(selected) }
+    private var taste: Taste { Taste(clashes: clashes, looks: looks) }
 
-    private var outfit: [Category: Item] {
-        if isToday {
-            let fixed = Kept.decode(picksRaw).merging(kept) { _, k in k }
-            return Stylist.pick(items, weather: dayWeather, kept: fixed, shuffle: shuffles, day: day, today: today, code: code)
+    private struct Rack {
+        var outfit: [Category: Item] = [:]
+        var choice = Choice()
+        /// What the dress code allows.
+        var choices: [Item] = []
+        var onlyBlocked = false
+        func options(_ c: Category) -> [Item] {
+            let mine = choices.filter { $0.category == c }
+            guard let current = outfit[c], !mine.contains(where: { $0.id == current.id }) else { return mine }
+            return [current] + mine
         }
-        if code == .uniform { return [:] }
-        var out = suggestion(planShuffle)
-        // A planned piece shows even if the dress code would skip it.
-        for item in plan?.pieces(from: items) ?? [] { out[item.category] = item }
-        for (c, id) in planPicks { if let item = items.first(where: { $0.id == id }) { out[c] = item } }
-        return out
     }
 
-    private func suggestion(_ shuffle: Int) -> [Category: Item] {
-        Stylist.pick(items, weather: dayWeather, kept: [:], shuffle: shuffle, day: Plan.key(selected), today: today, code: code)
+    /// Everything the screen shows, worked out once per pass.
+    private func rack(_ choice: Choice? = nil, shuffle: Int? = nil) -> Rack {
+        let choices = Stylist.allowed(items, code: code)
+        if showsPlan, choice == nil, let plan, code != .uniform {
+            let planned = plan.pieces(from: items)
+            if !planned.isEmpty {
+                // Shown as planned even if the dress code will skip a piece. The caption says so.
+                let c = Choice(wearing: planned)
+                let outfit = Stylist.pick(items, weather: dayWeather, choice: c, day: Plan.key(selected), today: today, taste: taste).outfit
+                return Rack(outfit: outfit, choice: c, choices: choices)
+            }
+        }
+        let ids = Dictionary(grouping: choices, by: \.category).mapValues { Set($0.map(\.id)) }
+        // A later day shows what the reminder will say, until it is changed here.
+        let idea = isToday || draft != nil || !promised ? nil : app.week.on(selected).map { Choice(showing: $0.outfit) }
+        let choice = (choice ?? (isToday ? stored : draft ?? idea ?? Choice())).only(ids)
+        let picked = Stylist.pick(items, weather: dayWeather, choice: choice, shuffle: shuffle ?? (isToday ? shuffles : draftShuffle),
+                                  day: Plan.key(selected), today: today, code: code, taste: taste)
+        return Rack(outfit: picked.outfit, choice: choice, choices: choices, onlyBlocked: picked.onlyBlocked)
     }
 
     var body: some View {
-        let outfit = outfit
+        let rack = rack(), outfit = rack.outfit
         VStack(alignment: .leading, spacing: 12) {
             header
             Cabinet {
-                if code == .uniform { uniform } else { rack(outfit) }
+                if code == .uniform { uniform } else { rows(rack) }
             }
             if code != .uniform {
-                caption(outfit)
+                ExtrasStrip(outfit: outfit, choices: rack.choices,
+                            onDress: { switchDress(rack) },
+                            onPick: { choose($0, in: rack) },
+                            onLeaveOut: { leaveOut($0, in: rack) })
+                caption(rack)
                 if outfit.isEmpty {
                     Button("Add your first piece") { app.add() }.buttonStyle(.filled)
                 } else {
-                    actions(outfit)
+                    actions(rack)
                 }
             }
         }
@@ -81,16 +100,22 @@ struct TodayView: View {
         .animation(.smooth, value: selected)
         .onAppear(perform: rollDay)
         .onChange(of: phase) { if phase == .active { rollDay() } }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in rollDay() }
         .onChange(of: selected) {
-            planShuffle = 0
-            planPicks = [:]
+            draftShuffle = 0
+            draft = nil
             anyway = false
         }
         .task { await weather.refresh() }
         .sheet(isPresented: $planning) {
             WeekPlanner(items: items, plans: plans, today: isToday ? outfit : [:]) { app.rackDay = $0 }
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: shuffles + planShuffle)
+        .onChange(of: toast?.id) {
+            guard toast == nil, askNext, app.screen == .today else { return }
+            (askNext, asked, ask) = (false, true, true)
+        }
+        .sheet(isPresented: $ask) { MorningAsk() }
+        .sensoryFeedback(.impact(weight: .light), trigger: shuffles + draftShuffle)
     }
 
     // MARK: Parts
@@ -115,28 +140,25 @@ struct TodayView: View {
         }
     }
 
-    private func rack(_ outfit: [Category: Item]) -> some View {
-        let choices = Stylist.allowed(items, code: code)
+    /// A dress takes the space of a top and a bottom, so shoes stay put.
+    private func rows(_ rack: Rack) -> some View {
+        let dress = rack.outfit[.dress] != nil
+        let rows: [(Category, CGFloat)] = dress ? [(.dress, 0.805), (.shoes, 0.195)] : [(.top, 0.42), (.bottom, 0.385), (.shoes, 0.195)]
         return GeometryReader { g in
             VStack(spacing: 0) {
-                ForEach(Category.allCases) { c in
+                ForEach(rows, id: \.0) { c, share in
                     RackRow(category: c,
-                            options: options(c, from: choices, current: outfit[c]),
-                            current: outfit[c],
-                            kept: isToday ? kept[c] != nil : nil,
-                            onPick: { choose($0, over: outfit) },
-                            onKeep: { toggleKeep(c, outfit) },
+                            options: rack.options(c),
+                            current: rack.outfit[c],
+                            kept: isToday ? rack.choice.kept[c] != nil : nil,
+                            onPick: { choose($0, in: rack) },
+                            onKeep: { toggleKeep(c, in: rack) },
                             onAdd: { app.add(c) })
-                        .frame(height: g.size.height * (c == .top ? 0.42 : c == .bottom ? 0.385 : 0.195))
+                        .frame(height: g.size.height * share)
+                        .transition(.opacity)
                 }
             }
         }
-    }
-
-    private func options(_ c: Category, from choices: [Item], current: Item?) -> [Item] {
-        let mine = choices.filter { $0.category == c }
-        guard let current, !mine.contains(where: { $0.id == current.id }) else { return mine }
-        return [current] + mine
     }
 
     private var uniform: some View {
@@ -152,43 +174,77 @@ struct TodayView: View {
         .padding(24)
     }
 
-    private func caption(_ outfit: [Category: Item]) -> some View {
-        let pieces = Category.allCases.compactMap { outfit[$0] }
-        return HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                if pieces.isEmpty {
-                    Text("Add a top, a bottom and shoes").font(.dm(17, .semibold))
-                    Text("Your first outfit is three pieces away.").font(.dm(14)).foregroundStyle(Color.oak)
-                } else {
-                    Text(!isToday && plan != nil && planPicks.isEmpty ? "Planned for \(selected.formatted(.dateTime.weekday(.wide)))."
-                         : Stylist.reason(outfit, weather: dayWeather, today: today, code: code))
-                        .font(.dm(17, .semibold)).foregroundStyle(Color.walnut)
+    private func caption(_ rack: Rack) -> some View {
+        let outfit = rack.outfit, pieces = Category.allCases.compactMap { outfit[$0] }
+        return VStack(alignment: .leading, spacing: 2) {
+            if pieces.isEmpty {
+                Text("Add a top, a bottom and shoes").font(.dm(17, .semibold))
+                Text("Your first outfit is three pieces away.").font(.dm(14)).foregroundStyle(Color.oak)
+            } else {
+                Text(reason(rack))
+                    .font(.dm(17, .semibold)).foregroundStyle(Color.walnut)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                    .minimumScaleFactor(0.8)
+                HStack(spacing: 8) {
                     Text(names(pieces)).font(.dm(14)).foregroundStyle(Color.oak)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.85)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if isToday, !history.isEmpty {
+                        RoundIcon(systemName: "arrow.uturn.backward", label: "Previous outfit") { goBack() }
+                            .transition(.scale.combined(with: .opacity))
+                    }
+                    if pieces.count(where: { $0.category != .bag }) > 1 { skipMenu(rack) }
+                    if isToday {
+                        RoundIcon(image: Image(isSaved(outfit) ? "icon-saved-fill" : "icon-saved"), label: isSaved(outfit) ? "Remove from looks" : "Save this look") {
+                            toggleSave(outfit)
+                        }
+                    }
                 }
-            }
-            // One line keeps the rack from resizing when Undo appears.
-            .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-            .minimumScaleFactor(0.8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if isToday, !history.isEmpty {
-                RoundIcon(systemName: "arrow.uturn.backward", label: "Previous outfit") { goBack() }
-                    .transition(.scale.combined(with: .opacity))
-            }
-            if isToday, !pieces.isEmpty {
-                RoundIcon(image: Image(isSaved(outfit) ? "icon-saved-fill" : "icon-saved"), label: isSaved(outfit) ? "Remove from looks" : "Save this look") {
-                    toggleSave(outfit)
-                }
+                // Keeps the rack from resizing when a longer outfit wraps.
+                .frame(minHeight: Height.tap)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func actions(_ outfit: [Category: Item]) -> some View {
+    private func reason(_ rack: Rack) -> String {
+        if showsPlan {
+            let off = rack.outfit.values.first { p in !rack.choices.contains { $0.id == p.id } }
+            if let off { return "Campus rules: check the \(off.name.lowercasedFirst)." }
+            return "Planned for \(selected.formatted(.dateTime.weekday(.wide)))."
+        }
+        return Stylist.reason(rack.outfit, weather: dayWeather, today: today, code: code, onlyBlocked: rack.onlyBlocked)
+    }
+
+    /// The pairs showing now. Bags are left out: nobody skips an outfit over a tote.
+    private func skipMenu(_ rack: Rack) -> some View {
+        let worn = Category.allCases.filter { $0 != .bag }.compactMap { rack.outfit[$0] }
+        let pairs = worn.enumerated().flatMap { i, a in worn.dropFirst(i + 1).map { (a, $0) } }
+        return Menu {
+            Section("Stop suggesting together") {
+                ForEach(Array(pairs.enumerated()), id: \.offset) { _, pair in
+                    Button("\(pair.0.name) + \(pair.1.name.lowercasedFirst)") { skip(pair.0, pair.1, in: rack) }
+                }
+            }
+        } label: {
+            Image(systemName: "hand.thumbsdown")
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(Color.walnut)
+                .frame(width: Height.tap, height: Height.tap)
+                .background(Color.beige.opacity(0.6), in: Circle())
+        }
+        .accessibilityLabel("Not this combo")
+    }
+
+    private func actions(_ rack: Rack) -> some View {
+        let outfit = rack.outfit
         let worn = !outfit.isEmpty && outfit.values.allSatisfy { ($0.lastWorn ?? .distantPast) >= today }
         return HStack(spacing: 10) {
-            Button { shuffle(outfit) } label: { Label("Shuffle", image: "icon-shuffle") }
+            Button { shuffle(rack) } label: { Label("Shuffle", image: "icon-shuffle") }
                 .buttonStyle(.outline)
                 .containerRelativeFrame(.horizontal) { w, _ in (w - 50) * 0.4 }
-                .disabled(!canShuffle)
+                .disabled(!canShuffle(rack))
             if isToday {
                 Button { wear(outfit) } label: {
                     if worn { Label("Worn today", systemImage: "checkmark") } else { Text("Wear this") }
@@ -196,7 +252,7 @@ struct TodayView: View {
                 .buttonStyle(.filled)
                 .disabled(worn)
                 .opacity(worn ? 0.7 : 1)
-            } else if let plan, planPicks.isEmpty {
+            } else if showsPlan, let plan {
                 Button("Clear plan") {
                     context.delete(plan)
                     toast = Toast(text: "Plan cleared.")
@@ -209,6 +265,18 @@ struct TodayView: View {
         }
     }
 
+    /// Something not kept has another piece to change to.
+    private func canShuffle(_ rack: Rack) -> Bool {
+        let kept = isToday ? rack.choice.kept : [:]
+        func many(_ c: Category) -> Bool { kept[c] == nil && rack.choices.count { $0.category == c } > 1 }
+        if many(.shoes) { return true }
+        if kept[.dress] != nil { return false }
+        let separates = many(.top) || many(.bottom)
+        if kept[.top] != nil || kept[.bottom] != nil { return separates }
+        let hasBoth = [Category.top, .bottom].allSatisfy { c in rack.choices.contains { $0.category == c } }
+        return separates || many(.dress) || hasBoth && rack.choices.contains { $0.category == .dress }
+    }
+
     // MARK: Actions
 
     private func rollDay() {
@@ -217,68 +285,108 @@ struct TodayView: View {
         guard day != key else { return }
         day = key
         shuffles = 0
-        keptRaw = ""
-        picksRaw = ""
+        stored = Choice()
         history = []
         if let plan = plans.first(where: { Calendar.current.isDateInToday($0.day) }) {
-            keptRaw = Kept.encode(ids(Dictionary(plan.pieces(from: items).map { ($0.category, $0) }, uniquingKeysWith: { a, _ in a })))
+            stored = Choice(wearing: plan.pieces(from: items))
+        } else if promised, let outfit = app.week.on(today)?.outfit, !outfit.isEmpty {
+            // The reminder or the widget already said this one.
+            stored = Choice(showing: outfit)
         }
     }
 
-    private func ids(_ outfit: [Category: Item]) -> [Category: UUID] { outfit.mapValues(\.id) }
+    private func ids(_ outfit: [Category: Item]) -> Stylist.Outfit { outfit.mapValues(\.id) }
+
+    /// Changes the day's choice: today's is stored, a later day's waits for "Plan this".
+    private func change(_ rack: Rack, _ edit: (inout Choice) -> Void) {
+        // Hold what is showing first, or matching colours to the new piece would move the other rows.
+        var c = rack.choice
+        c.show(ids(rack.outfit))
+        edit(&c)
+        withAnimation(.smooth(duration: 0.35)) {
+            if isToday { stored = c } else { draft = c }
+        }
+    }
+
+    private func remember(_ rack: Rack) {
+        if isToday { withAnimation(.smooth) { history.append((ids(rack.outfit), rack.choice.without)) } }
+    }
 
     /// Skips shuffles that would land on the outfit already showing.
-    private func shuffle(_ outfit: [Category: Item]) {
-        let before = ids(outfit)
+    private func shuffle(_ rack: Rack) {
+        let before = ids(rack.outfit)
+        var c = rack.choice
+        if showsPlan { c = Choice() }
+        c.shuffle()
+        var n = isToday ? shuffles : draftShuffle
+        for _ in 0..<4 {
+            n += 1
+            if ids(self.rack(c, shuffle: n).outfit) != before { break }
+        }
+        remember(rack)
         withAnimation(.smooth(duration: 0.35)) {
-            if isToday {
-                picksRaw = ""
-                for _ in 0..<12 {
-                    shuffles += 1
-                    if ids(self.outfit) != before { history.append(before); break }
-                }
-            } else {
-                for _ in 0..<12 {
-                    planShuffle += 1
-                    let next = ids(suggestion(planShuffle))
-                    if next != before { planPicks = next; break }
-                }
+            if isToday { stored = c; shuffles = n } else { draft = c; draftShuffle = n }
+        }
+    }
+
+    private func choose(_ item: Item, in rack: Rack) {
+        guard rack.outfit[item.category]?.id != item.id else { return }
+        remember(rack)
+        change(rack) { $0.pick(item.category, item.id) }
+    }
+
+    private func leaveOut(_ c: Category, in rack: Rack) {
+        guard rack.outfit[c] != nil else { return }
+        remember(rack)
+        change(rack) { $0.leaveOut(c) }
+    }
+
+    /// Between a dress and a top with a bottom. Says so when that lets go of something kept.
+    private func switchDress(_ rack: Rack) {
+        let toDress = rack.outfit[.dress] == nil
+        let gone: [Category] = toDress ? [.top, .bottom] : [.dress]
+        let options = rack.choices.filter { !gone.contains($0.category) }
+        let next = Stylist.pick(options, weather: dayWeather, day: Plan.key(selected), today: today, taste: taste).outfit
+        let wanted: [Category] = toDress ? [.dress] : [.top, .bottom]
+        guard wanted.contains(where: { next[$0] != nil }) else { return }
+        let before = rack.choice, released = gone.compactMap { c in rack.choice.kept[c].flatMap { id in items.first { $0.id == id } } }
+        remember(rack)
+        change(rack) { c in for w in wanted { if let item = next[w] { c.pick(w, item.id) } } }
+        if isToday, let first = released.first {
+            toast = Toast(text: "Let go of the \(first.name.lowercasedFirst).") {
+                history = Array(history.dropLast())
+                stored = before
             }
         }
     }
 
-    private func choose(_ item: Item, over outfit: [Category: Item]) {
-        guard outfit[item.category]?.id != item.id else { return }
-        guard isToday else { planPicks[item.category] = item.id; return }
-        withAnimation(.smooth) { history.append(ids(outfit)) }
-        pin(item.category, item.id)
-    }
-
-    /// Shows a piece today without changing whether that row is kept.
-    private func pin(_ c: Category, _ id: UUID) {
-        var k = kept, p = Kept.decode(picksRaw)
-        if k[c] != nil { k[c] = id; keptRaw = Kept.encode(k) } else { p[c] = id; picksRaw = Kept.encode(p) }
-    }
-
-    private func toggleKeep(_ c: Category, _ outfit: [Category: Item]) {
-        guard let id = outfit[c]?.id else { return }
-        var k = kept, p = Kept.decode(picksRaw)
-        if k[c] == nil { k[c] = id; p[c] = nil } else { k[c] = nil; p[c] = id }
-        keptRaw = Kept.encode(k)
-        picksRaw = Kept.encode(p)
+    private func toggleKeep(_ c: Category, in rack: Rack) {
+        guard let id = rack.outfit[c]?.id else { return }
+        change(rack) { if $0.kept[c] == nil { $0.keep(c, id) } else { $0.release(c) } }
     }
 
     private func goBack() {
         withAnimation(.smooth(duration: 0.35)) {
             guard let last = history.popLast() else { return }
-            for (c, id) in last { pin(c, id) }
+            stored.restore(last.ids, without: last.without)
+        }
+    }
+
+    private func skip(_ a: Item, _ b: Item, in rack: Rack) {
+        let before = rack.choice, shuffled = shuffles, planned = draft, clash = Clash(Pair(a.id, b.id))
+        context.insert(clash)
+        // Let go of one of the two: the one that isn't kept, else the later one.
+        change(rack) { c in c.drop(c.kept[a.category] == nil && c.kept[b.category] != nil ? a.category : b.category, orPicked: [a.category, b.category]) }
+        toast = Toast(text: "CLO will skip that pair.") {
+            context.delete(clash)
+            if isToday { stored = before; shuffles = shuffled } else { draft = planned }
         }
     }
 
     private func savePlan(_ outfit: [Category: Item]) {
         if let plan { context.delete(plan) }
         context.insert(Plan(day: selected, itemIDs: Category.allCases.compactMap { outfit[$0]?.id }))
-        planPicks = [:]
+        draft = nil
         toast = Toast(text: "Planned for \(selected.formatted(.dateTime.weekday(.wide))).")
     }
 
@@ -288,7 +396,10 @@ struct TodayView: View {
             item.lastWorn = .now
             item.wornCount += 1
         }
+        // Waits for the toast, so its Undo isn't covered.
+        askNext = !asked && !reminds
         toast = Toast(text: "Have a good day.") {
+            askNext = false
             for (item, last, count) in before {
                 item.lastWorn = last
                 item.wornCount = count
@@ -314,6 +425,76 @@ struct TodayView: View {
     }
 }
 
+/// Pieces side by side with one in the middle. Placed by offset: by ID, SwiftUI misplaces either the first piece or the middle ones.
+private struct Carousel<Content: View>: View {
+    let options: [Item]
+    let current: UUID?
+    let slot: CGFloat
+    let margin: CGFloat
+    let onPick: (Item) -> Void
+    @ViewBuilder let content: (Item) -> Content
+    @State private var position: ScrollPosition
+    /// The piece in the middle right now, while swiping.
+    @State private var middle: Int
+    /// Only a finger picks. The row also comes to rest after CLO moves it.
+    @State private var swiped = false
+
+    init(options: [Item], current: UUID?, slot: CGFloat, margin: CGFloat, onPick: @escaping (Item) -> Void, @ViewBuilder content: @escaping (Item) -> Content) {
+        (self.options, self.current, self.slot, self.margin, self.onPick, self.content) = (options, current, slot, margin, onPick, content)
+        let i = options.firstIndex { $0.id == current } ?? 0
+        _position = State(initialValue: ScrollPosition(x: CGFloat(i) * slot))
+        _middle = State(initialValue: i)
+    }
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: 0) {
+                ForEach(options) { item in
+                    content(item)
+                        .contentShape(.rect)
+                        .onTapGesture { onPick(item) }
+                        .scrollTransition(.interactive.threshold(.visible(0.95)), axis: .horizontal) { view, phase in
+                            view.opacity(1 - min(0.65, abs(phase.value)))
+                        }
+                }
+            }
+            .padding(.horizontal, margin)
+        }
+        .scrollTargetBehavior(SlotSnap(slot: slot))
+        .scrollPosition($position)
+        .scrollIndicators(.hidden)
+        .onScrollGeometryChange(for: Int.self) { Int(($0.contentOffset.x / slot).rounded()) } action: { middle = $1 }
+        // The first layout, a new size, or a piece added or removed.
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.width } action: { _, _ in centre() }
+        .onScrollPhaseChange { _, phase in
+            if phase == .interacting { swiped = true }
+            guard phase == .idle, swiped else { return }
+            swiped = false
+            if options.indices.contains(middle), options[middle].id != current { onPick(options[middle]) }
+        }
+        .sensoryFeedback(.selection, trigger: middle)
+        // A swipe under way is over: the piece it was heading for may have moved.
+        .onChange(of: options.map(\.id)) { swiped = false; centre() }
+        .onChange(of: current) {
+            swiped = false
+            withAnimation(.smooth(duration: 0.35)) { centre() }
+        }
+    }
+
+    private func centre() {
+        guard let i = options.firstIndex(where: { $0.id == current }) else { return }
+        position.scrollTo(x: CGFloat(i) * slot)
+    }
+}
+
+/// Stops with a piece in the middle. Every slot is the same width and the row is padded to centre the first.
+nonisolated struct SlotSnap: ScrollTargetBehavior {
+    let slot: CGFloat
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        target.rect.origin.x = (target.rect.minX / slot).rounded() * slot
+    }
+}
+
 /// One swipeable row of the open closet. The centred piece is the one you wear.
 struct RackRow: View {
     let category: Category
@@ -324,22 +505,8 @@ struct RackRow: View {
     let onPick: (Item) -> Void
     let onKeep: () -> Void
     let onAdd: () -> Void
-    @State private var centred: UUID?
-
-    init(category: Category, options: [Item], current: Item?, kept: Bool?,
-         onPick: @escaping (Item) -> Void, onKeep: @escaping () -> Void, onAdd: @escaping () -> Void) {
-        self.category = category
-        self.options = options
-        self.current = current
-        self.kept = kept
-        self.onPick = onPick
-        self.onKeep = onKeep
-        self.onAdd = onAdd
-        _centred = State(initialValue: current?.id)
-    }
-
-    private var hangs: Bool { category != .shoes }
-    private var railTop: CGFloat { category == .top ? 18 : 6 }
+    private var hangs: Bool { category.hangs }
+    private var railTop: CGFloat { category == .bottom ? 6 : 18 }
 
     var body: some View {
         GeometryReader { g in
@@ -352,28 +519,9 @@ struct RackRow: View {
                         .padding(.top, hangs ? railTop + 18 : 20)
                         .padding(.bottom, 12)
                 } else {
-                    ScrollView(.horizontal) {
-                        LazyHStack(spacing: 0) {
-                            ForEach(options) { item in
-                                piece(item)
-                                    .frame(width: slot, height: g.size.height)
-                                    .contentShape(.rect)
-                                    .onTapGesture { onPick(item) }
-                                    .scrollTransition(.interactive.threshold(.visible(0.95)), axis: .horizontal) { view, phase in
-                                        view.opacity(1 - min(0.65, abs(phase.value)))
-                                    }
-                            }
-                        }
-                        .scrollTargetLayout()
+                    Carousel(options: options, current: current?.id, slot: slot, margin: (g.size.width - slot) / 2, onPick: onPick) { item in
+                        piece(item).frame(width: slot, height: g.size.height)
                     }
-                    .contentMargins(.horizontal, (g.size.width - slot) / 2, for: .scrollContent)
-                    .scrollTargetBehavior(.viewAligned)
-                    .scrollPosition(id: $centred, anchor: .center)
-                    .scrollIndicators(.hidden)
-                    .onScrollPhaseChange { _, phase in
-                        if phase == .idle, let item = options.first(where: { $0.id == centred }), item.id != current?.id { onPick(item) }
-                    }
-                    .sensoryFeedback(.selection, trigger: centred)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(category.singular)
                     .accessibilityValue(current?.name ?? "None")
@@ -382,7 +530,6 @@ struct RackRow: View {
             }
             .overlay(alignment: .bottomTrailing) { if let kept, current != nil { keepButton(kept) } }
         }
-        .onChange(of: current?.id) { _, id in withAnimation(.smooth(duration: 0.35)) { centred = id } }
     }
 
     private func piece(_ item: Item) -> some View {
@@ -416,9 +563,81 @@ struct RackRow: View {
     }
 
     private func step(_ direction: AccessibilityAdjustmentDirection) {
-        guard let i = options.firstIndex(where: { $0.id == current?.id }) else { return }
+        guard let i = options.firstIndex(where: { $0.id == current?.id }) else {
+            if let first = options.first { onPick(first) }
+            return
+        }
         let next = i + (direction == .increment ? 1 : -1)
         if options.indices.contains(next) { onPick(options[next]) }
+    }
+}
+
+/// Under the rack: switch to a dress, or add a jacket and a bag. Only shows what the person owns.
+struct ExtrasStrip: View {
+    let outfit: [Category: Item]
+    let choices: [Item]
+    let onDress: () -> Void
+    let onPick: (Item) -> Void
+    let onLeaveOut: (Category) -> Void
+
+    private func has(_ c: Category) -> Bool { outfit[c] != nil || choices.contains { $0.category == c } }
+
+    var body: some View {
+        let dress = has(.dress) && (has(.top) || has(.bottom)), extras = Category.extras.filter(has)
+        if dress || !extras.isEmpty {
+            HStack(spacing: 8) {
+                if dress {
+                    let on = outfit[.dress] != nil
+                    Button(action: onDress) {
+                        Text("Dress").modifier(StripPill(on: on))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                    .accessibilityHint(on ? "Switches to a top and bottom" : "Switches to a dress")
+                }
+                ForEach(extras) { menu($0) }
+            }
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        }
+    }
+
+    private func menu(_ c: Category) -> some View {
+        let current = outfit[c]
+        return Menu {
+            Picker(c.singular, selection: Binding { current?.id } set: { id in
+                if let item = choices.first(where: { $0.id == id }) { onPick(item) } else { onLeaveOut(c) }
+            }) {
+                Text("No \(c.singular.lowercased())").tag(UUID?.none)
+                ForEach(choices.filter { $0.category == c || $0.id == current?.id }) { Text($0.name).tag(Optional($0.id)) }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                if let current, let ui = ItemImages.image(for: current) {
+                    Image(uiImage: ui).resizable().scaledToFit().frame(width: 28, height: 32)
+                } else {
+                    Image(systemName: "plus").font(.system(size: 12, weight: .semibold))
+                }
+                Text(c.singular)
+            }
+            .modifier(StripPill(on: false))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(c.singular)
+        .accessibilityValue(current?.name ?? "None")
+    }
+}
+
+private struct StripPill: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View {
+        content
+            .font(.dm(14, .semibold))
+            .lineLimit(1)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: Height.tap)
+            .foregroundStyle(on ? Color.cream : Color.walnut)
+            .background(on ? Color.walnut : Color.beige.opacity(0.6), in: Capsule())
+            .contentShape(.capsule)
     }
 }
 

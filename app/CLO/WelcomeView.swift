@@ -102,7 +102,7 @@ struct WelcomeView: View {
     // MARK: Step 1
 
     private var pickPieces: some View {
-        let missing = Category.allCases.filter { c in !Sample.pieces.contains { $0.category == c && picked.contains($0.asset) } }
+        let missing = Category.core.filter { c in !Sample.pieces.contains { $0.category == c && picked.contains($0.asset) } }
         return StepFrame(
             step: 1,
             title: "Pick pieces like yours",
@@ -111,7 +111,7 @@ struct WelcomeView: View {
         ) {
             Cabinet(radius: 22) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
-                    ForEach(Sample.pieces, id: \.asset) { piece in
+                    ForEach(Sample.starter, id: \.asset) { piece in
                         let selected = picked.contains(piece.asset)
                         Button {
                             if selected { picked.remove(piece.asset) } else { picked.insert(piece.asset) }
@@ -147,7 +147,7 @@ struct WelcomeView: View {
                 .padding(.top, 10)
             }
             HStack(spacing: 8) {
-                ForEach(Category.allCases) { c in
+                ForEach(Category.core) { c in
                     let done = !missing.contains(c)
                     Label(c.singular, systemImage: done ? "checkmark" : "circle.dashed")
                         .font(.dm(14, .semibold))

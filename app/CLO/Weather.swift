@@ -2,7 +2,7 @@ import CoreLocation
 import Foundation
 import Observation
 
-struct Weather: Codable, Equatable {
+nonisolated struct Weather: Codable, Equatable, Sendable {
     var tempC: Double
     var feelsC: Double
     var humidity: Double
@@ -61,7 +61,16 @@ final class WeatherStore {
 
     /// Today uses live weather; other days use the daily forecast, or the manual override.
     func on(_ day: Date) -> Weather? {
-        if mode != .auto || Calendar.current.isDateInToday(day) { return current }
+        if Calendar.current.isDateInToday(day) { return current }
+        if mode != .auto {
+            guard var w = current else { return nil }
+            // "Rain at 4 PM" is about today.
+            if w.rainAt != nil {
+                w.rainAt = nil
+                w.rainLikely = true
+            }
+            return w
+        }
         return days[Plan.key(day)]
     }
 

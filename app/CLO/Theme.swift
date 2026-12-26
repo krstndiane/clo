@@ -1,17 +1,5 @@
 import SwiftUI
 
-extension Color {
-    init(hex: UInt32) {
-        self.init(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
-    }
-}
-
-extension Font {
-    static func dm(_ size: CGFloat, _ weight: Font.Weight = .regular, relativeTo style: TextStyle = .body) -> Font {
-        .custom("DM Sans", size: size, relativeTo: style).weight(weight)
-    }
-}
-
 enum Theme {
     static func setup() {
         let nav = UINavigationBarAppearance()
