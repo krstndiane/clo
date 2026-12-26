@@ -1,6 +1,6 @@
 # Free vs premium (proposed)
 
-Source: notebook sketch, 2026-12-17 (`docs/notes/free-vs-premium-sketch-2026-12-17.jpg`). Nothing here is decided yet.
+Source: notebook sketch, 2026-12-17 (`docs/notes/free-vs-premium-sketch-2026-12-17.jpg`). This is the original proposal. The split that shipped is in `docs/decisions.md` (2026-12-17): the planner, dress codes and liking are free; unlimited pieces and posting are Premium.
 
 ## What the sketch says
 
