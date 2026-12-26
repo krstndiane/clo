@@ -49,6 +49,9 @@ Swift lives in `app/CLO/Theme.swift`. Kotlin lives in `android/app/src/main/java
 | Outline button | `.buttonStyle(.outline)` | `OutlineButton` | `.btn.outline` |
 | Round icon | `RoundIcon` | `RoundIcon` | `.round` |
 | Chip | `Chip` | `Chip` | `.chip` |
+| Pill button | `.buttonStyle(.pill)`, `.pillDark` | `PillButton` | `.pill` |
+| Add slot | `AddSlot` | `AddSlot` | `.add-slot` |
+| Tag bar | `TagBar` | `TagBar` | `.tagbar` |
 | Screen header | `ScreenHeader` | `ScreenHeader` | `.hdr` |
 | Toast | `ToastView` + `Toast` | `ToastView` + `Toast` | `.toast` |
 
@@ -56,7 +59,7 @@ Previews: the `Kit` preview at the end of `Theme.swift`, and `KitGallery` on And
 
 ## Rules
 
-- Wood only where clothes are shown. Text and controls sit on cream.
+- Wood only where clothes are shown. Text and controls sit on cream. Piece names and add slots are the only words on wood, in ink.
 - Warm light is a glow, never text. Sage is never small text.
 - Tap targets are at least 44 pt/dp.
 - Text scales with the reader's text size. Swift fonts use `relativeTo:`; Compose uses `sp`.

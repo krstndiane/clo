@@ -27,6 +27,7 @@ struct AddView: View {
     @Environment(\.modelContext) private var context
     @Environment(AppModel.self) private var app
     @Environment(Store.self) private var store
+    @Environment(Cloud.self) private var cloud
     @Query private var items: [Item]
     @State private var picks: [PhotosPickerItem] = []
     @State private var drafts: [Draft] = []
@@ -40,13 +41,9 @@ struct AddView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             ScreenHeader(title: "Add pieces",
-                         subtitle: drafts.isEmpty ? "One piece per photo, on a plain background." : "Check each one, then add.") {
+                         subtitle: drafts.isEmpty ? "\(items.count) in your closet" : "Check each one, then add") {
                 if drafts.contains(where: \.ready) {
-                    Button("Add all") { addAll() }
-                        .font(.dm(15, .semibold))
-                        .padding(.horizontal, 14).frame(minHeight: 40)
-                        .foregroundStyle(Color.cream)
-                        .background(Color.walnut, in: Capsule())
+                    Button("Add all") { addAll() }.buttonStyle(.pillDark)
                 }
             }
             if drafts.isEmpty { landing } else { review }
@@ -81,38 +78,72 @@ struct AddView: View {
     // MARK: Landing
 
     private var landing: some View {
-        VStack(spacing: 14) {
-            Cabinet {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                demo
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Snap it. CLO cuts it out.").font(.cloHeading).foregroundStyle(Color.walnut)
+                    Text("One piece per photo, on a plain background, in natural light.").font(.dm(15)).foregroundStyle(Color.oak)
+                }
+                Text("What are you adding?").font(.dm(15, .semibold)).padding(.top, 2)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        Chip(title: "Not sure", selected: app.addCategory == nil) { app.addCategory = nil }
+                        ForEach(Category.allCases) { c in
+                            Chip(title: c.singular, selected: app.addCategory == c) { app.addCategory = c }
+                        }
+                    }
+                }
                 VStack(spacing: 10) {
-                    Hanger().frame(width: 90, height: 38).opacity(0.9)
-                    Text("Lay it flat or hang it up.\nNatural light works best.")
-                        .font(.dm(15)).multilineTextAlignment(.center).foregroundStyle(Color.beige)
+                    if !store.isPremium, spotsLeft <= 5 {
+                        Button { paywall = true } label: {
+                            Text(spotsLeft > 0 ? "\(spotsLeft) free \(spotsLeft == 1 ? "spot" : "spots") left. See Premium" : "Your free closet is full. See Premium")
+                                .font(.dm(14, .medium))
+                        }
+                    }
+                    if store.canAdd(count: items.count) {
+                        Button { showCamera = true } label: { Label("Take a photo", image: "icon-camera") }
+                            .buttonStyle(.filled)
+                            .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
+                        PhotosPicker(selection: $picks, maxSelectionCount: store.isPremium ? 20 : max(1, min(20, spotsLeft)), matching: .images) {
+                            Label("Choose from photos", image: "icon-photos")
+                        }
+                        .buttonStyle(.outline)
+                    } else {
+                        Button("See Premium") { paywall = true }.buttonStyle(.filled)
+                    }
+                    Text(cloud.isSignedIn ? "Photos back up to your account." : "Photos stay on this phone.").font(.dm(13)).foregroundStyle(Color.oak)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay { Brackets().padding(22) }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 4)
             }
-            if let c = app.addCategory {
-                Label("Adding \(c.addPhrase)", systemImage: "tag").font(.dm(14, .medium)).foregroundStyle(Color.oak)
-            }
-            if !store.isPremium, spotsLeft <= 5 {
-                Button { paywall = true } label: {
-                    Text(spotsLeft > 0 ? "\(spotsLeft) free spots left. See Premium" : "Your free closet is full. See Premium")
-                        .font(.dm(14, .medium))
-                }
-            }
-            if store.canAdd(count: items.count) {
-                Button { showCamera = true } label: { Label("Take a photo", image: "icon-camera") }
-                    .buttonStyle(.filled)
-                    .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
-                PhotosPicker(selection: $picks, maxSelectionCount: store.isPremium ? 20 : max(1, min(20, spotsLeft)), matching: .images) {
-                    Label("Choose from photos", image: "icon-photos")
-                }
-                .buttonStyle(.outline)
-            } else {
-                Button("See Premium") { paywall = true }.buttonStyle(.filled)
-            }
-            Text("Photos stay on this phone.").font(.dm(13)).foregroundStyle(Color.oak).frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
         }
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+        .contentMargins(.horizontal, 20, for: .scrollContent)
+        .padding(.horizontal, -20)
+    }
+
+    /// A photo on the left, the same piece hung up on the right.
+    private var demo: some View {
+        HStack(spacing: 12) {
+            Image("sample-jeans").resizable().scaledToFit().padding(22)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(LinearGradient(colors: [.cream, .beige, .tan.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: Radius.cabinet))
+                .shadow(color: .walnut.opacity(0.15), radius: 7, y: 5)
+                .rotationEffect(.degrees(-2))
+            Image(systemName: "arrow.right").font(.system(size: 20, weight: .medium)).foregroundStyle(Color.oak)
+            Cabinet {
+                VStack(spacing: -13) {
+                    Hanger().frame(width: 84, height: 33)
+                    Image("sample-jeans").resizable().scaledToFit().shadow(color: .black.opacity(0.3), radius: 6, y: 6)
+                }
+                .padding(.top, 20).padding(.bottom, 14)
+            }
+        }
+        .frame(height: 208)
+        .accessibilityHidden(true)
     }
 
     // MARK: Review list
@@ -163,7 +194,7 @@ struct AddView: View {
         guard let i = drafts.firstIndex(where: { $0.id == id }) else { return }
         guard let result else { drafts[i].failed = true; return }
         drafts[i].result = result
-        if let c = result.category { drafts[i].category = c }
+        if drafts[i].category == nil { drafts[i].category = result.category }
         if let color = result.color { drafts[i].color = color }
         if let closed = result.closed { drafts[i].closed = closed }
         if drafts[i].name.isEmpty, let c = drafts[i].category {
@@ -214,9 +245,9 @@ struct DraftRow: View {
                         Image(uiImage: ui).resizable().scaledToFit().padding(8)
                             .shadow(color: .black.opacity(0.3), radius: 4, y: 4)
                     } else if draft.failed {
-                        Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.cream)
+                        Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.walnut)
                     } else {
-                        ProgressView().tint(.cream)
+                        ProgressView().tint(.walnut)
                     }
                 }
                 .frame(width: 96, height: 118)
@@ -241,12 +272,12 @@ struct DraftRow: View {
                         Image(systemName: "chevron.up.chevron.down").font(.system(size: 10))
                     }
                     .font(.dm(14, .medium))
-                    .foregroundStyle(draft.category == nil ? Color.red : Color.walnut)
+                    .foregroundStyle(draft.category == nil ? Color.danger : Color.walnut)
                     .padding(.horizontal, 10).frame(minHeight: 32)
                     .background(Color.beige.opacity(0.7), in: Capsule())
                 }
                 if draft.failed {
-                    Text("Couldn't read this photo.").font(.dm(13)).foregroundStyle(.red)
+                    Text("Couldn't read this photo.").font(.dm(13)).foregroundStyle(Color.danger)
                 } else if draft.result != nil, draft.result?.cutout == nil {
                     Text("Background kept. Tap Retry or use a plainer photo.").font(.dm(12)).foregroundStyle(Color.oak)
                 }
@@ -311,23 +342,6 @@ struct DraftDetail: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
         }
-    }
-}
-
-/// Viewfinder corners from the branding mock.
-struct Brackets: View {
-    var body: some View {
-        GeometryReader { g in
-            let l: CGFloat = 26, w = g.size.width, h = g.size.height
-            Path { p in
-                p.move(to: CGPoint(x: 0, y: l)); p.addLine(to: .zero); p.addLine(to: CGPoint(x: l, y: 0))
-                p.move(to: CGPoint(x: w - l, y: 0)); p.addLine(to: CGPoint(x: w, y: 0)); p.addLine(to: CGPoint(x: w, y: l))
-                p.move(to: CGPoint(x: w, y: h - l)); p.addLine(to: CGPoint(x: w, y: h)); p.addLine(to: CGPoint(x: w - l, y: h))
-                p.move(to: CGPoint(x: l, y: h)); p.addLine(to: CGPoint(x: 0, y: h)); p.addLine(to: CGPoint(x: 0, y: h - l))
-            }
-            .stroke(Color.cream.opacity(0.9), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-        }
-        .allowsHitTesting(false)
     }
 }
 

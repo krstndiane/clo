@@ -17,9 +17,10 @@ struct CommunityView: View {
         VStack(alignment: .leading, spacing: 14) {
             ScreenHeader(title: "Community", subtitle: "Looks from people's own closets") {
                 if cloud.isSignedIn {
-                    RoundIcon(image: Image("icon-add"), label: "Post a look") {
+                    Button("Post a look") {
                         if store.isPremium { composing = true } else { paywall = true }
                     }
+                    .buttonStyle(.pill)
                 }
             }
             if !cloud.isConfigured {
@@ -37,13 +38,15 @@ struct CommunityView: View {
                 }
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 22) {
+                    LazyVStack(spacing: 14) {
                         ForEach(posts) { post in
                             PostCard(post: post, onReport: { reporting = post }, onBlock: { block(post) }, onDelete: { delete(post) })
                         }
                     }
                     .padding(.bottom, 20)
                 }
+                .contentMargins(.horizontal, 20, for: .scrollContent)
+                .padding(.horizontal, -20)
                 .scrollIndicators(.hidden)
                 .refreshable { await load() }
             }
@@ -136,7 +139,12 @@ struct PostCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            HStack(spacing: 8) {
+                Text(post.username.prefix(1).uppercased())
+                    .font(.dm(14, .bold)).foregroundStyle(Color.walnut)
+                    .frame(width: 34, height: 34)
+                    .background(Color.beige, in: Circle())
+                    .accessibilityHidden(true)
                 Text("@\(post.username)").font(.dm(15, .semibold))
                 Text(post.created_at.formatted(.relative(presentation: .named))).font(.dm(13)).foregroundStyle(Color.oak)
                 Spacer()
@@ -155,18 +163,18 @@ struct PostCard: View {
             AsyncImage(url: cloud.imageURL(post)) { image in
                 image.resizable().scaledToFill()
             } placeholder: {
-                Wood().overlay { ProgressView().tint(.cream) }
+                Wood().overlay { ProgressView().tint(.walnut) }
             }
             .frame(maxWidth: .infinity)
             .aspectRatio(4 / 5, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .clipShape(RoundedRectangle(cornerRadius: Radius.cabinet))
+            .shadow(color: .walnut.opacity(0.2), radius: 8, y: 5)
             .onTapGesture(count: 2) { toggleLike() }
-            HStack(spacing: 4) {
+            HStack(alignment: .top, spacing: 0) {
+                Text(post.caption).font(.dm(15))
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 Button(action: toggleLike) {
-                    Image(systemName: isLiked ? "heart.fill" : "heart")
-                        .font(.system(size: 20))
-                        .foregroundStyle(isLiked ? Color.oak : Color.walnut)
-                        .frame(width: 44, height: 44)
+                    Image(systemName: isLiked ? "heart.fill" : "heart").font(.system(size: 20)).frame(width: 44, height: 44)
                 }
                 .accessibilityLabel(isLiked ? "Unlike" : "Like")
                 .sensoryFeedback(.impact(weight: .light), trigger: isLiked)
@@ -174,14 +182,10 @@ struct PostCard: View {
                     ShareLink(item: url) {
                         Image(systemName: "square.and.arrow.up").font(.system(size: 19)).frame(width: 44, height: 44)
                     }
-                    .foregroundStyle(Color.walnut)
                     .accessibilityLabel("Share")
                 }
-                Spacer()
             }
-            if !post.caption.isEmpty {
-                Text(post.caption).font(.dm(15))
-            }
+            .foregroundStyle(Color.walnut)
         }
     }
 
@@ -290,7 +294,7 @@ struct Composer: View {
                     .padding(12)
                     .background(Color.beige.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
                     .onChange(of: caption) { caption = String(caption.prefix(200)) }
-                if failed { Text("Couldn't post. Check your connection and try again.").font(.dm(14)).foregroundStyle(.red) }
+                if failed { Text("Couldn't post. Check your connection and try again.").font(.dm(14)).foregroundStyle(Color.danger) }
                 Button { post() } label: {
                     if sending { ProgressView().tint(.cream) } else { Text("Post to community") }
                 }

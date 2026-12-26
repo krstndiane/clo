@@ -10,15 +10,17 @@ extension Color {
     static let cream = Color(hex: 0xF7F1E7)
     static let warmLight = Color(hex: 0xFFD68C)
     static let sage = Color(hex: 0x7C8466)
+    static let danger = Color(hex: 0xA63A2B)
+    static let dangerSoft = Color(hex: 0xF6E1DA)
 }
 
 enum WoodTone {
-    static let grain: [Color] = [Color(hex: 0x5A3A25), Color(hex: 0x6B4528), Color(hex: 0x553521), Color(hex: 0x6E4829), Color(hex: 0x4E311F)]
-    static let grainLight = Color(hex: 0xC08A5A)
-    static let frame: [Color] = [Color(hex: 0x2E1C12), Color(hex: 0x4A2F1F)]
-    static let rail: [Color] = [Color(hex: 0xE2C38C), Color(hex: 0xB08A52), Color(hex: 0x8A6A3A)]
-    static let shelf: [Color] = [Color(hex: 0xB4875B), Color(hex: 0x8A5F3B), Color(hex: 0x6A4529)]
-    static let hanger: [Color] = [Color(hex: 0xE2C38C), Color(hex: 0xA57E4C)]
+    static let grain: [Color] = [Color(hex: 0xB8946B), Color(hex: 0xC09C72), Color(hex: 0xB28D64), Color(hex: 0xBD986E), Color(hex: 0xAD8860)]
+    static let grainLight = Color(hex: 0xE3C9A3)
+    static let frame: [Color] = [Color(hex: 0x3B2418), Color(hex: 0x4A2F1F)]
+    static let rail: [Color] = [Color(hex: 0xF0D4A0), Color(hex: 0xC79A5E), Color(hex: 0xA87A45)]
+    static let shelf: [Color] = [Color(hex: 0x8A5F3B), Color(hex: 0x7A4F31), Color(hex: 0x5E3B26)]
+    static let hanger: [Color] = [Color(hex: 0x7A4F31), Color(hex: 0x5A3A25)]
     static let lightCore = Color(hex: 0xFFE9BE)
 }
 
@@ -56,7 +58,7 @@ enum Radius {
 
 enum Height {
     static let button: CGFloat = 52
-    static let toast: CGFloat = 50
+    static let toast: CGFloat = 52
     static let tap: CGFloat = 44
     static let chip: CGFloat = 36
 }

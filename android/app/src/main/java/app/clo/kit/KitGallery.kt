@@ -54,6 +54,14 @@ fun KitGallery() {
                 OutlineButton("Shuffle", onClick = { toast = Toast("New idea ready.") {} }, Modifier.weight(1f))
                 FilledButton("Wear this", onClick = { toast = Toast("Marked as worn today.") {} }, Modifier.weight(1f))
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.S)) {
+                PillButton("Done", onClick = {}); PillButton("Sign in", onClick = {}, dark = true)
+            }
+            AddSlot("Add shoes", onClick = {}, Modifier.fillMaxWidth().height(90.dp))
+            var tab by remember { mutableStateOf(0) }
+            TagBar(listOf("Today", "Closet", "Add", "Community", "You").map { t ->
+                TagEntry(t) { c -> Canvas(Modifier.size(18.dp)) { drawCircle(c, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())) } }
+            }, tab, onSelect = { tab = it })
             CloType.run { listOf(Display, Title, Heading, Subheading, Button, Body, Label, Caption, Small) }.forEach {
                 CloText("Open your closet.", it, CloColor.Walnut)
             }

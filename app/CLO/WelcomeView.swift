@@ -40,12 +40,19 @@ struct WelcomeView: View {
                 let heroHeight = min(width * 1.25, geometry.size.height * 0.58)
 
                 VStack(spacing: 0) {
-                    Text("CLO")
-                        .font(.dm(27, .light))
-                        .tracking(10)
-                        .padding(.leading, 10)
-                        .foregroundStyle(Color.walnut)
-                        .padding(.vertical, 14)
+                    HStack(spacing: 6) {
+                        Image(decorative: "logo-mark")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(height: 40)
+                            .accessibilityHidden(true)
+                        Text("CLO")
+                            .font(.dm(27, .light))
+                            .tracking(10)
+                            .padding(.leading, 10)
+                            .foregroundStyle(Color.walnut)
+                    }
+                    .padding(.vertical, 10)
 
                     Color.walnut
                         .frame(height: heroHeight)
@@ -103,7 +110,7 @@ struct WelcomeView: View {
             back: { step = 0 }
         ) {
             Cabinet(radius: 22) {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 10) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
                     ForEach(Sample.pieces, id: \.asset) { piece in
                         let selected = picked.contains(piece.asset)
                         Button {
@@ -112,21 +119,21 @@ struct WelcomeView: View {
                             Image(piece.asset)
                                 .resizable()
                                 .scaledToFit()
-                                .shadow(color: .black.opacity(0.35), radius: 5, y: 5)
-                                .padding(10)
-                                .frame(height: 106)
+                                .shadow(color: .black.opacity(0.3), radius: 5, y: 5)
+                                .padding(9)
+                                .frame(height: 114)
                                 .frame(maxWidth: .infinity)
-                                .background(selected ? Color.warmLight.opacity(0.18) : .clear, in: .rect(cornerRadius: 12))
+                                .background(selected ? Color.cream.opacity(0.45) : .clear, in: .rect(cornerRadius: Radius.button))
                                 .overlay {
-                                    RoundedRectangle(cornerRadius: 12)
-                                        .strokeBorder(selected ? Color.warmLight : .clear, lineWidth: 2)
+                                    RoundedRectangle(cornerRadius: Radius.button)
+                                        .strokeBorder(selected ? Color.walnut : .clear, lineWidth: 2.5)
                                 }
                                 .overlay(alignment: .topTrailing) {
                                     if selected {
                                         Image(systemName: "checkmark.circle.fill")
-                                            .foregroundStyle(Color.walnut, Color.cream)
-                                            .font(.system(size: 20))
-                                            .padding(6)
+                                            .foregroundStyle(Color.cream, Color.walnut)
+                                            .font(.system(size: 21))
+                                            .padding(5)
                                     }
                                 }
                                 .contentShape(.rect)
@@ -136,14 +143,23 @@ struct WelcomeView: View {
                         .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
-                .padding(14)
+                .padding(10)
                 .padding(.top, 10)
             }
-            Text(missing.isEmpty ? "\(picked.count) pieces picked" : "Still need: " + missing.map { $0.singular.lowercased() }.joined(separator: ", "))
-                .font(.dm(14, .medium))
-                .foregroundStyle(Color.walnut)
+            HStack(spacing: 8) {
+                ForEach(Category.allCases) { c in
+                    let done = !missing.contains(c)
+                    Label(c.singular, systemImage: done ? "checkmark" : "circle.dashed")
+                        .font(.dm(14, .semibold))
+                        .foregroundStyle(done ? Color.walnut : Color.oak)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .background(done ? Color.beige : .clear, in: Capsule())
+                        .overlay { if !done { Capsule().strokeBorder(Color.tan, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])) } }
+                        .accessibilityLabel("\(c.singular), \(done ? "picked" : "still needed")")
+                }
+            }
         } actions: {
-            Button("Next") {
+            Button(missing.first.map { "Pick \($0.addPhrase) to continue" } ?? "Next") {
                 seeded.forEach(context.delete)
                 seeded = Sample.pieces.filter { picked.contains($0.asset) }.compactMap { piece in
                     guard let data = UIImage(named: piece.asset)?.pngData() else { return nil }
@@ -257,10 +273,13 @@ private struct StepFrame<Content: View, Actions: View>: View {
                     .font(.dm(13, .medium))
             }
             .overlay {
-                Text("CLO")
-                    .font(.dm(23, .light))
-                    .tracking(9)
-                    .padding(.leading, 9)
+                HStack(spacing: 2) {
+                    Image(decorative: "logo-mark").resizable().scaledToFit().frame(height: 32)
+                    Text("CLO")
+                        .font(.dm(23, .light))
+                        .tracking(9)
+                        .padding(.leading, 9)
+                }
                     .accessibilityHidden(true)
                     .allowsHitTesting(false)
             }
@@ -287,6 +306,9 @@ private struct StepFrame<Content: View, Actions: View>: View {
                 .padding(.vertical, 6)
             }
             .scrollBounceBehavior(.basedOnSize)
+            // Room for the cabinet shadow at the sides.
+            .contentMargins(.horizontal, 18, for: .scrollContent)
+            .padding(.horizontal, -18)
 
             VStack(spacing: 8) {
                 actions

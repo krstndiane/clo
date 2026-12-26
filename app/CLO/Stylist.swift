@@ -29,14 +29,19 @@ enum Stylist {
         return scored.filter { $0.1 >= best - 3 }.map(\.0)
     }
 
+    /// Pieces the day's dress code lets you wear.
+    static func allowed(_ items: [Item], code: DressCode) -> [Item] {
+        code == .campus ? items.filter { $0.campusOK && ($0.category != .shoes || $0.closed) } : items
+    }
+
     static func pick(_ items: [Item], weather: Weather?, kept: [Category: UUID], shuffle: Int,
                      day: String, today: Date, code: DressCode = .free) -> [Category: Item] {
         if code == .uniform { return [:] }
-        let items = code == .campus ? items.filter { $0.campusOK && ($0.category != .shoes || $0.closed) } : items
+        let items = allowed(items, code: code)
         var out: [Category: Item] = [:]
         var period = Int.max
         for c in Category.allCases {
-            if let id = kept[c], let k = items.first(where: { $0.id == id }) {
+            if let id = kept[c], let k = items.first(where: { $0.id == id && $0.category == c }) {
                 out[c] = k
                 continue
             }

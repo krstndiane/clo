@@ -1,5 +1,6 @@
 package app.clo.kit
 
+import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -11,8 +12,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -28,21 +32,31 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -53,10 +67,14 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.clo.R
-import kotlinx.coroutines.delay
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
+import kotlinx.coroutines.delay
 
 // Mirrors app/CLO/Theme.swift. Keep names and behaviour in step.
 
@@ -79,14 +97,14 @@ fun Wood(modifier: Modifier = Modifier) {
         fun r(a: Float, b: Float) = a + rng.nextFloat() * (b - a)
         for (i in 0 until (size.width / 3.dp.toPx()).toInt()) {
             val x0 = i * 3.dp.toPx() + r(-1f, 1f)
-            val amp = r(0.5f, 4f).dp.toPx(); val freq = r(0.004f, 0.015f); val phase = r(0f, 6.28f)
+            val amp = r(0.3f, 2f).dp.toPx(); val freq = r(0.004f, 0.015f); val phase = r(0f, 6.28f)
             val p = Path().apply {
                 moveTo(x0, 0f)
                 var y = 0f
                 while (y <= size.height + 8) { lineTo(x0 + amp * sin(y / density * freq + phase), y); y += 8.dp.toPx() }
             }
             val tone = if (rng.nextFloat() > 0.5f) Color.Black else WoodTone.GrainLight
-            drawPath(p, tone.copy(alpha = r(0.04f, 0.14f)), style = Stroke(r(0.5f, 2.2f).dp.toPx()))
+            drawPath(p, tone.copy(alpha = r(0.02f, 0.08f)), style = Stroke(r(0.5f, 2.2f).dp.toPx()))
         }
     }
 }
@@ -94,7 +112,7 @@ fun Wood(modifier: Modifier = Modifier) {
 @Composable
 fun LightStrip(modifier: Modifier = Modifier, inset: Float = 18f) {
     Canvas(modifier.fillMaxWidth().height(150.dp)) {
-        drawRect(Brush.verticalGradient(listOf(CloColor.WarmLight.copy(alpha = 0.32f), Color.Transparent)))
+        drawRect(Brush.verticalGradient(listOf(CloColor.WarmLight.copy(alpha = 0.5f), Color.Transparent)))
         val y = 9.5.dp.toPx(); val x = inset.dp.toPx()
         for ((w, a) in listOf(14f to 0.25f, 6f to 0.6f)) {
             drawLine(CloColor.WarmLight.copy(alpha = a), Offset(x, y), Offset(size.width - x, y), w.dp.toPx(), StrokeCap.Round)
@@ -105,7 +123,7 @@ fun LightStrip(modifier: Modifier = Modifier, inset: Float = 18f) {
 
 /** Lit wooden frame. Wood only appears where clothes are shown. */
 @Composable
-fun Cabinet(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+fun Cabinet(modifier: Modifier = Modifier, lit: Boolean = true, content: @Composable BoxScope.() -> Unit) {
     val shape = RoundedCornerShape(Radius.Cabinet)
     Box(
         modifier
@@ -114,8 +132,8 @@ fun Cabinet(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> U
             .border(5.dp, Brush.verticalGradient(WoodTone.Frame), shape),
     ) {
         Wood(Modifier.matchParentSize())
+        if (lit) LightStrip(Modifier.align(Alignment.TopCenter))
         content()
-        LightStrip(Modifier.align(Alignment.TopCenter))
     }
 }
 
@@ -133,17 +151,24 @@ fun Shelf(modifier: Modifier = Modifier) = Box(
         .background(Brush.verticalGradient(WoodTone.Shelf)),
 )
 
+/** Wooden shoulders on a brass hook. */
 @Composable
-fun Hanger(modifier: Modifier = Modifier.size(60.dp, 40.dp)) {
+fun Hanger(modifier: Modifier = Modifier.size(84.dp, 33.dp)) {
     Canvas(modifier) {
-        val cx = size.width / 2; val s = size.height
-        val p = Path().apply {
-            moveTo(cx - s * 0.16f, s * 0.2f)
-            quadraticTo(cx - s * 0.16f, 0f, cx, 0f)
-            quadraticTo(cx + s * 0.2f, s * 0.08f, cx, s * 0.45f)
-            lineTo(0f, s); lineTo(size.width, s); close()
+        val cx = size.width / 2; val h = size.height
+        val hook = Path().apply {
+            moveTo(cx, h * 0.42f)
+            cubicTo(cx, h * 0.26f, cx + h * 0.15f, h * 0.26f, cx + h * 0.15f, h * 0.12f)
+            cubicTo(cx + h * 0.15f, -h * 0.01f, cx - h * 0.08f, -h * 0.01f, cx - h * 0.12f, h * 0.1f)
         }
-        drawPath(p, Brush.verticalGradient(WoodTone.Hanger), style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(hook, WoodTone.Rail[2], style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
+        val wood = Path().apply {
+            moveTo(cx, h * 0.36f)
+            cubicTo(cx - h * 0.2f, h * 0.38f, 0f, h * 0.82f, 0f, h)
+            lineTo(size.width, h)
+            cubicTo(size.width, h * 0.82f, cx + h * 0.2f, h * 0.38f, cx, h * 0.36f)
+        }
+        drawPath(wood, Brush.verticalGradient(WoodTone.Hanger, startY = h * 0.42f, endY = h))
     }
 }
 
@@ -178,10 +203,42 @@ fun OutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
         Box(
             modifier.then(press).fillMaxWidth().defaultMinSize(minHeight = Height.Button)
                 .background(if (onWood) Color.Transparent else CloColor.Cream, shape)
-                .border(1.5.dp, if (onWood) CloColor.Cream.copy(alpha = 0.6f) else CloColor.Tan, shape),
+                .border(1.5.dp, if (onWood) CloColor.Walnut.copy(alpha = 0.6f) else CloColor.Tan, shape),
             contentAlignment = Alignment.Center,
-        ) { CloText(text, CloType.Button, if (onWood) CloColor.Cream else CloColor.Walnut) }
+        ) { CloText(text, CloType.Button, CloColor.Walnut) }
     }
+
+/** Small header action: Sign in, Done, Post a look. */
+@Composable
+fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, dark: Boolean = false) =
+    Pressable(onClick, 0.75f) { press ->
+        Box(
+            modifier.then(press).defaultMinSize(minHeight = Height.Tap)
+                .background(if (dark) CloColor.Walnut else CloColor.Beige, CircleShape)
+                .padding(horizontal = 15.dp),
+            contentAlignment = Alignment.Center,
+        ) { CloText(text, CloType.Label.copy(fontWeight = FontWeight.SemiBold), if (dark) CloColor.Cream else CloColor.Walnut) }
+    }
+
+/** Dashed "add" slot. Fills the space it is given. */
+@Composable
+fun AddSlot(title: String, onClick: () -> Unit, modifier: Modifier = Modifier) = Column(
+    modifier.clip(RoundedCornerShape(Radius.Button))
+        .clickable(role = Role.Button, onClick = onClick)
+        .drawBehind {
+            val w = 1.5.dp.toPx()
+            drawRoundRect(
+                CloColor.Walnut.copy(alpha = 0.55f), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(Radius.Button.toPx()),
+                Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))),
+            )
+        }
+        .padding(6.dp),
+    verticalArrangement = Arrangement.Center,
+    horizontalAlignment = Alignment.CenterHorizontally,
+) {
+    val style = CloType.Label.copy(fontWeight = FontWeight.SemiBold)
+    CloText("+", style); CloText(title, style)
+}
 
 @Composable
 fun RoundIcon(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: @Composable () -> Unit) = Box(
@@ -215,6 +272,69 @@ fun ScreenHeader(title: String, modifier: Modifier = Modifier, subtitle: String?
         trailing()
     }
 
+class TagEntry(val title: String, val icon: @Composable (Color) -> Unit)
+
+/** Bottom navigation: the open tab hangs from a brass rail like a clothes tag. */
+@Composable
+fun TagBar(entries: List<TagEntry>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val resolver = LocalContext.current.contentResolver
+    var x by remember { mutableFloatStateOf(selected.toFloat()) }
+    var angle by remember { mutableFloatStateOf(0f) }
+    // Speeds of the hook and the swing, kept so a tap mid-swing carries on.
+    val speed = remember { floatArrayOf(0f, 0f) }
+    // Same spring and pendulum as TagSwing in Theme.swift, 77 points per tab.
+    LaunchedEffect(selected) {
+        if (Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f) {
+            x = selected.toFloat(); angle = 0f; speed.fill(0f)
+            return@LaunchedEffect
+        }
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            val h = min(1 / 30f, (now - last) / 1e9f) / 8
+            last = now
+            repeat(8) {
+                val push = 230 * (selected - x) * 77 - 27 * speed[0]
+                speed[0] += push * h; x += speed[0] * h / 77
+                speed[1] += (-150 * sin(angle) - 6.5f * speed[1] + push * 0.0105f * cos(angle)) * h
+                angle = (angle + speed[1] * h).coerceIn(-0.5f, 0.5f)
+            }
+            if (abs(selected - x) < 0.002f && abs(speed[0]) < 1 && abs(angle) < 0.002f && abs(speed[1]) < 0.01f) break
+        }
+        x = selected.toFloat(); angle = 0f; speed.fill(0f)
+    }
+    fun cover(i: Int) = (1 - abs(x - i) * 2).coerceIn(0f, 1f)
+    BoxWithConstraints(modifier.fillMaxWidth().background(CloColor.Beige).height(66.dp)) {
+        val tab = maxWidth / entries.size
+        Box(Modifier.fillMaxWidth().height(7.dp).background(Brush.verticalGradient(WoodTone.Rail)))
+        Row {
+            entries.forEachIndexed { i, e ->
+                TagFace(e, CloColor.Oak, Modifier.size(tab, 66.dp)
+                    .clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { onSelect(i) }
+                    .semantics { this.selected = i == selected }
+                    .padding(top = 12.dp).alpha(1 - cover(i)))
+            }
+        }
+        Box(
+            Modifier.offset(x = tab * x + (tab - min(74f, tab.value).dp) / 2, y = (-3).dp).size(min(74f, tab.value).dp, 67.dp)
+                .graphicsLayer { rotationZ = Math.toDegrees(angle.toDouble()).toFloat(); transformOrigin = TransformOrigin(0.5f, 0.1f) }
+                .clearAndSetSemantics {},
+        ) {
+            Box(Modifier.align(Alignment.TopCenter).size(11.dp, 24.dp).border(2.5.dp, WoodTone.Rail[2], RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp)))
+            Box(Modifier.padding(top = 17.dp).fillMaxSize().shadow(5.dp, RoundedCornerShape(12.dp)).background(CloColor.Walnut, RoundedCornerShape(12.dp))) {
+                entries.forEachIndexed { i, e -> TagFace(e, CloColor.Cream, Modifier.fillMaxSize().alpha(cover(i))) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TagFace(entry: TagEntry, color: Color, modifier: Modifier) =
+    Column(modifier, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(25.dp), contentAlignment = Alignment.Center) { entry.icon(color) }
+        CloText(entry.title, CloType.Small.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold), color)
+    }
+
 data class Toast(val text: String, val id: Long = System.nanoTime(), val undo: (() -> Unit)? = null)
 
 @Composable
@@ -223,7 +343,7 @@ fun ToastView(toast: Toast?, onDismiss: () -> Unit, modifier: Modifier = Modifie
     AnimatedVisibility(toast != null, modifier, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
         val t = toast ?: return@AnimatedVisibility
         Row(
-            Modifier.padding(horizontal = Space.Screen).padding(bottom = Space.S)
+            Modifier.padding(horizontal = Space.Screen).padding(bottom = Space.M)
                 .fillMaxWidth().defaultMinSize(minHeight = Height.Toast)
                 .background(CloColor.Walnut, RoundedCornerShape(Radius.Button))
                 .padding(horizontal = 18.dp),

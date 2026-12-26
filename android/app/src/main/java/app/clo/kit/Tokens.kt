@@ -16,15 +16,17 @@ object CloColor {
     val Cream = Color(0xFFF7F1E7)
     val WarmLight = Color(0xFFFFD68C)
     val Sage = Color(0xFF7C8466)
+    val Danger = Color(0xFFA63A2B)
+    val DangerSoft = Color(0xFFF6E1DA)
 }
 
 object WoodTone {
-    val Grain = listOf(Color(0xFF5A3A25), Color(0xFF6B4528), Color(0xFF553521), Color(0xFF6E4829), Color(0xFF4E311F))
-    val GrainLight = Color(0xFFC08A5A)
-    val Frame = listOf(Color(0xFF2E1C12), Color(0xFF4A2F1F))
-    val Rail = listOf(Color(0xFFE2C38C), Color(0xFFB08A52), Color(0xFF8A6A3A))
-    val Shelf = listOf(Color(0xFFB4875B), Color(0xFF8A5F3B), Color(0xFF6A4529))
-    val Hanger = listOf(Color(0xFFE2C38C), Color(0xFFA57E4C))
+    val Grain = listOf(Color(0xFFB8946B), Color(0xFFC09C72), Color(0xFFB28D64), Color(0xFFBD986E), Color(0xFFAD8860))
+    val GrainLight = Color(0xFFE3C9A3)
+    val Frame = listOf(Color(0xFF3B2418), Color(0xFF4A2F1F))
+    val Rail = listOf(Color(0xFFF0D4A0), Color(0xFFC79A5E), Color(0xFFA87A45))
+    val Shelf = listOf(Color(0xFF8A5F3B), Color(0xFF7A4F31), Color(0xFF5E3B26))
+    val Hanger = listOf(Color(0xFF7A4F31), Color(0xFF5A3A25))
     val LightCore = Color(0xFFFFE9BE)
 }
 
@@ -62,7 +64,7 @@ object Radius {
 
 object Height {
     val Button = 52.dp
-    val Toast = 50.dp
+    val Toast = 52.dp
     val Tap = 44.dp
     val Chip = 36.dp
 }

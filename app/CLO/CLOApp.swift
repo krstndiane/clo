@@ -16,6 +16,13 @@ final class AppModel {
     var screen = Screen.today
     /// Set when another screen sends the person to Add for a missing piece.
     var addCategory: Category?
+    /// The day on the Today rack. Later days are for planning.
+    var rackDay = Date.now.startOfDay
+
+    func showToday() {
+        rackDay = Date.now.startOfDay
+        screen = .today
+    }
 
     func add(_ category: Category? = nil) {
         addCategory = category
@@ -62,14 +69,30 @@ struct RootView: View {
 
 struct MainTabs: View {
     @Environment(AppModel.self) private var app
+    @State private var typing = false
     var body: some View {
         @Bindable var app = app
-        TabView(selection: $app.screen) {
-            Tab("Today", image: "icon-today", value: .today) { TodayView() }
-            Tab("Closet", image: "icon-closet", value: .closet) { ClosetView() }
-            Tab("Add", image: "icon-add", value: .add) { AddView() }
-            Tab("Community", image: "icon-community", value: .community) { CommunityView() }
-            Tab("You", image: "icon-profile", value: .you) { YouView() }
+        // The bar overlays instead of stacking so the keyboard can cover it.
+        ZStack(alignment: .bottom) {
+            TabView(selection: $app.screen) {
+                Tab(value: .today) { TodayView().toolbarVisibility(.hidden, for: .tabBar) }
+                Tab(value: .closet) { ClosetView().toolbarVisibility(.hidden, for: .tabBar) }
+                Tab(value: .add) { AddView().toolbarVisibility(.hidden, for: .tabBar) }
+                Tab(value: .community) { CommunityView().toolbarVisibility(.hidden, for: .tabBar) }
+                Tab(value: .you) { YouView().toolbarVisibility(.hidden, for: .tabBar) }
+            }
+            .padding(.bottom, typing ? 0 : 66)
+            TagBar(entries: [
+                .init(id: .today, title: "Today", icon: "icon-today"),
+                .init(id: .closet, title: "Closet", icon: "icon-closet"),
+                .init(id: .add, title: "Add", icon: "icon-add"),
+                .init(id: .community, title: "Community", icon: "icon-community"),
+                .init(id: .you, title: "You", icon: "icon-profile"),
+            ], selection: $app.screen)
+            .ignoresSafeArea(.keyboard)
         }
+        .background(Color.cream.ignoresSafeArea())
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
     }
 }
