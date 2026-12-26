@@ -122,32 +122,47 @@ const rails = kinds.map((kind, row) => {
   }
   track.onpointerdown = event => {
     if (!event.isPrimary || event.button !== 0) return
-    cancelAnimationFrame(frame)
     drag = {id: event.pointerId, x: event.clientX, from: position, last: event.clientX, time: event.timeStamp, speed: 0}
   }
   track.onpointermove = event => {
     if (drag?.id !== event.pointerId) return
+    // The button was let go outside the rail.
+    if (!event.buttons) { drag = null; return }
     const dx = event.clientX - drag.x
-    if (!drag.active && Math.abs(dx) < 6) return
-    drag.active = true
-    track.setPointerCapture(event.pointerId)
+    if (!drag.active) {
+      if (Math.abs(dx) < 6) return
+      // Take over from wherever a spin has got to.
+      cancelAnimationFrame(frame)
+      drag.active = true
+      drag.x = event.clientX
+      drag.from = position
+      track.setPointerCapture(event.pointerId)
+      return
+    }
     drag.speed = (event.clientX - drag.last) / Math.max(1, event.timeStamp - drag.time)
     drag.last = event.clientX
     drag.time = event.timeStamp
     position = drag.from - dx / cards[0].offsetWidth
     draw()
   }
-  track.onpointerup = track.onpointercancel = event => {
+  const settle = to => {
+    glide(to, 420)
+    choose(row * 3 + ((to % 3) + 3) % 3)
+  }
+  track.onpointerup = event => {
     if (drag?.id !== event.pointerId) return
     const {active, speed} = drag
     drag = null
+    if (active) return settle(Math.round(position - Math.max(-1.4, Math.min(1.4, speed * 1.1))))
     const box = track.getBoundingClientRect()
-    const slot = cards[0].offsetWidth
-    let to = Math.round(position)
-    if (active) to = Math.round(position - Math.max(-1.4, Math.min(1.4, speed * 1.1)))
-    else if (event.type === 'pointerup') to += Math.round((event.clientX - box.left - box.width / 2) / slot)
-    glide(to, 420)
-    choose(row * 3 + ((to % 3) + 3) % 3)
+    const by = Math.round((event.clientX - box.left - box.width / 2) / cards[0].offsetWidth)
+    if (by) settle(Math.round(position) + by)
+  }
+  // Scrolling the page past the closet cancels the pointer. Only a real drag changes the piece.
+  track.onpointercancel = event => {
+    if (drag?.id !== event.pointerId) return
+    if (drag.active) settle(Math.round(position))
+    drag = null
   }
   keep.onclick = () => {
     kept[row] = !kept[row]
@@ -235,7 +250,7 @@ const week = [
   ['Friday', 'Dress code', '', 'Nothing to pick. Enjoy the easy morning.']
 ]
 $('#days').innerHTML = week.map(([day, why, look, note]) => `<li><svg class="hanger" aria-hidden="true"><use href="#hook"/></svg>
-  ${look ? figure(look) : '<span class="fit"><span class="off">Uniform day</span></span>'}<div><h3>${day}</h3><b>${why}</b><p>${note}</p></div></li>`).join('')
+  ${look ? figure(look).replace('class="fit"', `class="fit" role="img" aria-label="${describe(look)}"`) : '<span class="fit"><span class="off">Uniform day</span></span>'}<div><h3>${day}</h3><b>${why}</b><p>${note}</p></div></li>`).join('')
 
 for (const step of $('#steps').children) step.onclick = () => {
   for (const other of $('#steps').children) other.setAttribute('aria-expanded', other === step)
@@ -325,6 +340,13 @@ update()
     draw()
     if (moving) requestAnimationFrame(swing)
   }
+  const size = () => tag.style.setProperty('--w', links[current].offsetWidth + 'px')
+  function refit() {
+    hang()
+    if (current < 0) return
+    size()
+    if (!moving) { x = goal(); draw() }
+  }
   function hang() {
     let next = -1
     sections.forEach((section, i) => { if (section.getBoundingClientRect().top < innerHeight * .45) next = i })
@@ -338,12 +360,13 @@ update()
     if (next < 0) return
     links[next].setAttribute('aria-current', 'true')
     tag.firstElementChild.textContent = links[next].textContent
-    tag.style.setProperty('--w', links[next].offsetWidth + 'px')
+    size()
     if (fresh || reduce.matches) { moving = false; x = goal(); v = angle = spin = 0; draw() }
     else if (!moving) { moving = true; last = performance.now(); requestAnimationFrame(swing) }
   }
   addEventListener('scroll', hang, {passive: true})
-  addEventListener('resize', () => { hang(); if (current >= 0 && !moving) { x = goal(); draw() } })
+  addEventListener('resize', refit)
+  document.fonts.ready.then(refit)
   hang()
 }
 
@@ -399,7 +422,7 @@ function draw() {
 
 function measure() {
   const section = $('#looks')
-  start = section.offsetTop
+  start = section.offsetTop - parseFloat(getComputedStyle(spread).top)
   distance = section.offsetHeight - spread.offsetHeight
   width = strip.clientWidth
   height = strip.clientHeight
