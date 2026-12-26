@@ -2,6 +2,7 @@
 
 Newest first. One line each, with the date.
 
+- 2026-12-26 The website is hosted on Cloudflare as static files at https://clo-closet.geraldberongoy04.workers.dev. Publish with `make deploy`. The account is pinned in `website/wrangler.jsonc`, so a different Cloudflare login fails instead of publishing elsewhere.
 - 2026-12-26 Website pricing is one photo of an open walnut aparador, the 2C logo in real life, with Free, monthly and yearly to pick on the wall beside it. The closet fills with the pick: a few pieces on Free, full on monthly, packed on yearly. Premium is $5 a month or $55 a year, in US dollars. The StoreKit test file matches. A closet slider and hanging plan tags were tried and dropped as too busy. The opening headline, line and button are now one centred block above the C, L, O. The wardrobe photos are AI-generated.
 - 2026-12-26 The landing page keeps the photographic C, L, O opening and the CLO footer, and gets a new middle. The sample closet is now a light oak aparador with swipeable rails, like the app. It replaces the draggable circle and the flat lay (supersedes 2026-12-20). New sections: all 27 outfits from nine pieces, four app steps with one iPhone, and a sample week for weather and campus rules. "One shirt, three plans" becomes the plan buttons above the closet.
 - 2026-12-26 The website uses the 2C aparador and the hanging tag too, so it matches the app. This replaces the folded C.

@@ -33,7 +33,7 @@ Filipino students deciding what to wear around heat, rain, commuting and campus 
 | `app/` | SwiftUI iOS app (XcodeGen). See `app/README.md` |
 | `android/` | Compose kit and gallery app. See `android/README.md` |
 | `supabase/schema.sql` | Database, storage and security rules |
-| `website/` | Static marketing site. Run `make website` to build `dist/` |
+| `website/` | Static marketing site. Run `make website` to build `dist/`, `make deploy` to publish it to Cloudflare |
 | `prototypes/` | Interactive HTML prototypes, QA reports, screenshots |
 | `design/` | Branding plan PDF and the superseded v1 board |
 
