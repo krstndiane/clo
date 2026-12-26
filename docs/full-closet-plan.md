@@ -76,10 +76,18 @@ Second opinion: Codex Astra 6.3 reviewed this plan and the code it touches. What
 - **[A]** suggested "In the laundry" before colours. Good idea and next in line, but outside these four.
 - **[A]** suggested leaving pictures and the Lock Screen widget for later. Kept: pictures fall back to text, and the Lock Screen widget only shows if someone adds it.
 
-## Checks
+## Checks and results
 
-- Unit tests: outfit shapes, kept pieces, colour rules, blocked pairs, shuffle variety, old closets, schedule (uniform days, plans, past times), snapshot round trip, splitting and pair joining, type from outline.
-- Real photos through the splitter on this Mac, since the Simulator has no Neural Engine.
-- Simulator: every changed screen, small phone, large text, Reduce Motion, VoiceOver labels, and an update over the current version with data.
-- Second opinion on this plan, then on the finished code: Codex Astra 6.3.
-- Then the real iPhone: back up the closet, install over it, compare.
+| Check | Result |
+|---|---|
+| Unit tests: outfit shapes, colours, skipped pairs, shuffle, days, schedule, snapshot, splitting | 34 pass |
+| Older closet opened by the new version | Pass, in a test and in the Simulator |
+| Splitter on this Mac | 28 of 29 pieces with the right type, 7 photos. The photos were AI-made, so real ones still need a try |
+| Changed screens, small iPhone, very large text | Pass in the Simulator |
+| VoiceOver names on Today | Every control has one. Not listened to with VoiceOver on |
+| Reduce Motion | Works, but rows still slide as they did before |
+| Reminder | Delivered in the Simulator, without its picture: the Simulator couldn't make the thumbnail |
+| Home Screen widgets | Small and medium pass |
+| Codex Astra 6.3 | One round on this plan, five on the code, ended on merge |
+| Lock Screen and tinted widgets | Not checked |
+| Real iPhone: camera, splitting, reminder picture | Not checked. Back up the closet, install over it, compare |

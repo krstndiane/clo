@@ -404,4 +404,14 @@ struct StylistTests {
         #expect(days.timeline(from: days[2].date.addingTimeInterval(60)).first?.day == days[2])
         #expect([MorningDay]().timeline(from: noon).map(\.day) == [nil])
     }
+
+    @Test func theSnapshotReadsBackAsWritten() throws {
+        let day = MorningDay(date: today, reason: "Light top for the heat.", names: "Blue oxford", temperature: "31°", symbol: "sun.max",
+                             picture: "x.png", ids: ["Tops": UUID(), "Bottoms": UUID()])
+        let back = try JSONDecoder().decode([MorningDay].self, from: JSONEncoder().encode([day]))
+        #expect(back == [day])
+        #expect(back[0].card == "x.jpg" && back[0].isOutfit && back[0].outfit.count == 2)
+        // The widget can't see `Category`, so its names have to match.
+        #expect(Kind.dress.rawValue == "Dresses" && Kind.top.rawValue == "Tops" && Kind.bottom.rawValue == "Bottoms")
+    }
 }
