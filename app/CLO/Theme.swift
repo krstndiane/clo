@@ -174,7 +174,6 @@ struct FilledButton: ButtonStyle {
 
 struct OutlineButton: ButtonStyle {
     var onWood = false
-    @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.cloButton)
@@ -182,9 +181,15 @@ struct OutlineButton: ButtonStyle {
             .foregroundStyle(Color.walnut)
             .background(onWood ? Color.clear : Color.cream, in: RoundedRectangle(cornerRadius: Radius.button))
             .overlay(RoundedRectangle(cornerRadius: Radius.button).strokeBorder(onWood ? Color.walnut.opacity(0.6) : Color.tan, lineWidth: 1.5))
-            .opacity(!isEnabled ? 0.45 : configuration.isPressed ? 0.75 : 1)
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .modifier(DimWhenDisabled())
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
     }
+}
+
+private struct DimWhenDisabled: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+    func body(content: Content) -> some View { content.opacity(isEnabled ? 1 : 0.45) }
 }
 
 extension ButtonStyle where Self == FilledButton {
