@@ -277,26 +277,31 @@ class TagEntry(val title: String, val icon: @Composable (Color) -> Unit)
 /** Bottom navigation: the open tab hangs from a brass rail like a clothes tag. */
 @Composable
 fun TagBar(entries: List<TagEntry>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val scale = LocalContext.current.let { Settings.Global.getFloat(it.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }
+    val resolver = LocalContext.current.contentResolver
     var x by remember { mutableFloatStateOf(selected.toFloat()) }
     var angle by remember { mutableFloatStateOf(0f) }
+    // Speeds of the hook and the swing, kept so a tap mid-swing carries on.
+    val speed = remember { floatArrayOf(0f, 0f) }
     // Same spring and pendulum as TagSwing in Theme.swift, 77 points per tab.
     LaunchedEffect(selected) {
-        if (scale == 0f) { x = selected.toFloat(); angle = 0f; return@LaunchedEffect }
-        var v = 0f; var spin = 0f; var last = withFrameNanos { it }
+        if (Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f) {
+            x = selected.toFloat(); angle = 0f; speed.fill(0f)
+            return@LaunchedEffect
+        }
+        var last = withFrameNanos { it }
         while (true) {
             val now = withFrameNanos { it }
             val h = min(1 / 30f, (now - last) / 1e9f) / 8
             last = now
             repeat(8) {
-                val push = 230 * (selected - x) * 77 - 27 * v
-                v += push * h; x += v * h / 77
-                spin += (-150 * sin(angle) - 6.5f * spin + push * 0.0105f * cos(angle)) * h
-                angle = (angle + spin * h).coerceIn(-0.5f, 0.5f)
+                val push = 230 * (selected - x) * 77 - 27 * speed[0]
+                speed[0] += push * h; x += speed[0] * h / 77
+                speed[1] += (-150 * sin(angle) - 6.5f * speed[1] + push * 0.0105f * cos(angle)) * h
+                angle = (angle + speed[1] * h).coerceIn(-0.5f, 0.5f)
             }
-            if (abs(selected - x) < 0.002f && abs(v) < 1 && abs(angle) < 0.002f && abs(spin) < 0.01f) break
+            if (abs(selected - x) < 0.002f && abs(speed[0]) < 1 && abs(angle) < 0.002f && abs(speed[1]) < 0.01f) break
         }
-        x = selected.toFloat(); angle = 0f
+        x = selected.toFloat(); angle = 0f; speed.fill(0f)
     }
     fun cover(i: Int) = (1 - abs(x - i) * 2).coerceIn(0f, 1f)
     BoxWithConstraints(modifier.fillMaxWidth().background(CloColor.Beige).height(66.dp)) {

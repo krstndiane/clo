@@ -6,6 +6,7 @@ struct TodayView: View {
     @Environment(AppModel.self) private var app
     @Environment(WeatherStore.self) private var weather
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.scenePhase) private var phase
     @Query(sort: \Item.added) private var items: [Item]
     @Query private var looks: [Look]
     @Query private var plans: [Plan]
@@ -15,7 +16,6 @@ struct TodayView: View {
     @AppStorage("today.picks") private var picksRaw = ""
     @AppStorage(Kept.key) private var keptRaw = ""
     @AppStorage(DressCode.key) private var codesRaw = DressCode.standard
-    @State private var selected = Date.now.startOfDay
     @State private var planPicks: [Category: UUID] = [:]
     @State private var planShuffle = 0
     @State private var history: [[Category: UUID]] = []
@@ -24,10 +24,19 @@ struct TodayView: View {
     @State private var toast: Toast?
 
     private var today: Date { Date.now.startOfDay }
+    private var selected: Date { app.rackDay }
     private var isToday: Bool { Calendar.current.isDate(selected, inSameDayAs: .now) }
     private var code: DressCode { anyway ? .free : DressCode.of(selected, in: codesRaw) }
     private var plan: Plan? { plans.first { Calendar.current.isDate($0.day, inSameDayAs: selected) } }
-    private var kept: [Category: UUID] { Kept.decode(keptRaw) }
+    /// Skips pieces that were deleted, moved to another category or aren't allowed today.
+    private var kept: [Category: UUID] {
+        let choices = Stylist.allowed(items, code: code)
+        return Kept.decode(keptRaw).filter { c, id in choices.contains { $0.id == id && $0.category == c } }
+    }
+    private var canShuffle: Bool {
+        let kept = kept, choices = Stylist.allowed(items, code: code)
+        return Category.allCases.contains { c in (!isToday || kept[c] == nil) && choices.count { $0.category == c } > 1 }
+    }
     private var dayWeather: Weather? { weather.on(selected) }
 
     private var outfit: [Category: Item] {
@@ -71,6 +80,7 @@ struct TodayView: View {
         .animation(.smooth, value: toast?.id)
         .animation(.smooth, value: selected)
         .onAppear(perform: rollDay)
+        .onChange(of: phase) { if phase == .active { rollDay() } }
         .onChange(of: selected) {
             planShuffle = 0
             planPicks = [:]
@@ -78,7 +88,7 @@ struct TodayView: View {
         }
         .task { await weather.refresh() }
         .sheet(isPresented: $planning) {
-            WeekPlanner(items: items, plans: plans, today: isToday ? outfit : [:]) { selected = $0 }
+            WeekPlanner(items: items, plans: plans, today: isToday ? outfit : [:]) { app.rackDay = $0 }
         }
         .sensoryFeedback(.impact(weight: .light), trigger: shuffles + planShuffle)
     }
@@ -88,7 +98,7 @@ struct TodayView: View {
     private var header: some View {
         HStack(spacing: 8) {
             if !isToday {
-                RoundIcon(systemName: "chevron.left", label: "Back to today") { selected = today }
+                RoundIcon(systemName: "chevron.left", label: "Back to today") { app.rackDay = today }
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(isToday ? "Today" : selected.formatted(.dateTime.weekday(.wide)))
@@ -178,7 +188,7 @@ struct TodayView: View {
             Button { shuffle(outfit) } label: { Label("Shuffle", image: "icon-shuffle") }
                 .buttonStyle(.outline)
                 .containerRelativeFrame(.horizontal) { w, _ in (w - 50) * 0.4 }
-                .disabled(isToday && kept.count == Category.allCases.count)
+                .disabled(!canShuffle)
             if isToday {
                 Button { wear(outfit) } label: {
                     if worn { Label("Worn today", systemImage: "checkmark") } else { Text("Wear this") }
@@ -203,6 +213,7 @@ struct TodayView: View {
 
     private func rollDay() {
         let key = Plan.key(.now)
+        if selected < today { app.rackDay = today }
         guard day != key else { return }
         day = key
         shuffles = 0
@@ -221,17 +232,16 @@ struct TodayView: View {
         let before = ids(outfit)
         withAnimation(.smooth(duration: 0.35)) {
             if isToday {
-                history.append(before)
                 picksRaw = ""
                 for _ in 0..<12 {
                     shuffles += 1
-                    if ids(self.outfit) != before { break }
+                    if ids(self.outfit) != before { history.append(before); break }
                 }
             } else {
                 for _ in 0..<12 {
                     planShuffle += 1
-                    planPicks = ids(suggestion(planShuffle))
-                    if planPicks != before { break }
+                    let next = ids(suggestion(planShuffle))
+                    if next != before { planPicks = next; break }
                 }
             }
         }

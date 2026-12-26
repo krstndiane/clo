@@ -18,7 +18,7 @@ struct LooksGrid: View {
                     Text("No saved looks yet").font(.dm(18, .semibold))
                     Text("Tap the bookmark on Today to keep an outfit you like.")
                         .font(.dm(15)).foregroundStyle(Color.oak).multilineTextAlignment(.center)
-                    Button("Go to Today") { app.screen = .today }
+                    Button("Go to Today") { app.showToday() }
                         .buttonStyle(.outline).frame(maxWidth: 220).padding(.top, 6)
                 }
                 .padding(30)
@@ -41,7 +41,7 @@ struct LooksGrid: View {
                                 Button("Remove", systemImage: "trash", role: .destructive) { remove(look) }
                             }
                         }
-                        AddSlot(title: "Make one\non Today") { app.screen = .today }
+                        AddSlot(title: "Make one\non Today") { app.showToday() }
                             .frame(height: 226)
                             .frame(maxHeight: .infinity, alignment: .top)
                     }
@@ -70,7 +70,7 @@ struct LooksGrid: View {
                 .padding(.horizontal, 9).padding(.vertical, 3)
                 .background(Color.walnut, in: Capsule())
         case .worn(let day):
-            Text("Worn \(day.formatted(.relative(presentation: .named)))").font(.dm(13)).foregroundStyle(Color.oak).lineLimit(1)
+            Text("Worn \(day.daysAgo)").font(.dm(13)).foregroundStyle(Color.oak).lineLimit(1)
         case .saved(let day):
             Text("Saved \(day.formatted(.dateTime.month(.abbreviated).day()))").font(.dm(13)).foregroundStyle(Color.oak)
         }
@@ -95,6 +95,15 @@ func names(_ pieces: [Item]) -> String {
 /// "Blue oxford and wide denim". Shoes are left out to keep it short.
 func shortName(_ pieces: [Item]) -> String {
     pieces.prefix(2).enumerated().map { $0 == 0 ? $1.name : $1.name.lowercasedFirst }.joined(separator: " and ")
+}
+
+extension Date {
+    /// "today", "yesterday", "3 days ago". Counts calendar days, not hours.
+    var daysAgo: String {
+        let f = RelativeDateTimeFormatter()
+        f.dateTimeStyle = .named
+        return f.localizedString(from: DateComponents(day: Calendar.current.dateComponents([.day], from: Date.now.startOfDay, to: startOfDay).day))
+    }
 }
 
 /// What to say under a look: the next plan, else the last day all of it was worn, else when it was saved.
@@ -175,7 +184,7 @@ struct LookSheet: View {
             }
             Button {
                 keptRaw = Kept.encode(Dictionary(pieces.map { ($0.category, $0.id) }, uniquingKeysWith: { a, _ in a }))
-                app.screen = .today
+                app.showToday()
                 dismiss()
             } label: { Label("Wear this today", image: "icon-closet") }
             .buttonStyle(.filled)

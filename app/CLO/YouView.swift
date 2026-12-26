@@ -442,8 +442,12 @@ struct Paywall: View {
             }
             if products.isEmpty {
                 if loaded {
-                    Text("Premium isn't on sale in this test build. Turn on Premium (testing) in You > Privacy and data to try it.")
+                    #if DEBUG
+                    Text("Premium isn't on sale in this test build. Turn on Premium (testing) in the last row of You to try it.")
                         .font(.dm(14)).foregroundStyle(Color.oak)
+                    #else
+                    Text("Premium isn't available yet.").font(.dm(14)).foregroundStyle(Color.oak)
+                    #endif
                 } else {
                     ProgressView().frame(maxWidth: .infinity)
                 }

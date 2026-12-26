@@ -300,17 +300,20 @@ struct ItemSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             HStack(spacing: 10) {
-                Button("Delete", role: .destructive) { confirmDelete = true }
-                    .font(.cloButton)
-                    .foregroundStyle(Color.danger)
-                    .frame(width: 100, height: Height.button)
-                    .background(Color.dangerSoft, in: RoundedRectangle(cornerRadius: Radius.button))
-                    .buttonStyle(.plain)
+                Button(role: .destructive) { confirmDelete = true } label: {
+                    Text("Delete")
+                        .font(.cloButton)
+                        .foregroundStyle(Color.danger)
+                        .padding(.horizontal, 24)
+                        .frame(minHeight: Height.button)
+                        .background(Color.dangerSoft, in: RoundedRectangle(cornerRadius: Radius.button))
+                }
+                .buttonStyle(.plain)
                 Button("Build today around this") {
                     var k = Kept.decode(keptRaw)
                     k[item.category] = item.id
                     keptRaw = Kept.encode(k)
-                    app.screen = .today
+                    app.showToday()
                     dismiss()
                 }
                 .buttonStyle(.filled)

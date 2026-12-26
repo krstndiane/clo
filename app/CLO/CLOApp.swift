@@ -16,6 +16,13 @@ final class AppModel {
     var screen = Screen.today
     /// Set when another screen sends the person to Add for a missing piece.
     var addCategory: Category?
+    /// The day on the Today rack. Later days are for planning.
+    var rackDay = Date.now.startOfDay
+
+    func showToday() {
+        rackDay = Date.now.startOfDay
+        screen = .today
+    }
 
     func add(_ category: Category? = nil) {
         addCategory = category
@@ -62,6 +69,7 @@ struct RootView: View {
 
 struct MainTabs: View {
     @Environment(AppModel.self) private var app
+    @State private var typing = false
     var body: some View {
         @Bindable var app = app
         // The bar overlays instead of stacking so the keyboard can cover it.
@@ -73,7 +81,7 @@ struct MainTabs: View {
                 Tab(value: .community) { CommunityView().toolbarVisibility(.hidden, for: .tabBar) }
                 Tab(value: .you) { YouView().toolbarVisibility(.hidden, for: .tabBar) }
             }
-            .padding(.bottom, 66)
+            .padding(.bottom, typing ? 0 : 66)
             TagBar(entries: [
                 .init(id: .today, title: "Today", icon: "icon-today"),
                 .init(id: .closet, title: "Closet", icon: "icon-closet"),
@@ -84,5 +92,7 @@ struct MainTabs: View {
             .ignoresSafeArea(.keyboard)
         }
         .background(Color.cream.ignoresSafeArea())
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
     }
 }
