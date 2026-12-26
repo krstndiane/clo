@@ -263,6 +263,9 @@ class Outline(
             // Android has no system classifier for shoes and bags, so their shape has to say it.
             if (loop > 0.9 && legs > 0.9 || tall > 2.4 || tall < 0.42) return Category.Shoes
             if (loop > 0.5 && waist < 0.35) return Category.Bag
+            // Two handles, then straight sides. Nothing worn is that square.
+            val body = fill.subList(8, 17)
+            if (start < 0.25 && body.min() > body.max() * 0.85) return Category.Bag
             // Long sleeves can hang past a hem and look like a short gap, but never on something tall.
             if (legs > 0.5 || legs > 0.2 && tall > 1.25) return Category.Bottom
             // As wide at the waistband as at the hem, and long: trousers folded in half, or a long skirt.
@@ -270,8 +273,9 @@ class Outline(
             val widens = waist < hem * 0.75
             // A waistband is as wide as the hips right away. Straps and shoulders aren't.
             if (widens && start > waist * 0.8 && tall < 1.6) return Category.Bottom
-            // Straps are narrower than a hood.
-            if (widens && start < waist * 0.6 && tall > 1.15) return Category.Dress
+            // A hood is narrow for longer than a collar, and wider than straps.
+            if (widens && waist < 0.45 && start > waist * 0.6 && tall < 1.4) return Category.Jacket
+            if (widens && start < waist * 0.8 && tall > 1.15) return Category.Dress
             if (tall > 1.6) return Category.Dress
             return if (tall < 1.35) Category.Top else null
         }

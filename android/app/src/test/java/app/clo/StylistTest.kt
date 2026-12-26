@@ -313,6 +313,8 @@ class StylistTest {
         assertEquals(Category.Dress, Outline(1.9, bands { 0.3 + 0.5 * it }, 0.0).kind)
         assertEquals(Category.Bottom, Outline(1.62, bands { 0.68 + 0.3 * it }, 0.0).kind)
         assertEquals(Category.Top, Outline(1.3, bands { 0.7 }, 0.0).kind)
+        // A hoodie, from a photo.
+        assertEquals(Category.Jacket, Outline(0.95, listOf(.1, .23, .3, .33, .34, .35, .5, .6, .6, .7, .7, .8, .8, .9, .9, .9, .8, .8, .3, .1), 0.11).kind)
         // Two shoes with a gap all the way down, and a tote with handles.
         assertEquals(Category.Shoes, Outline(1.36, bands { 0.8 }, 1.0, 1.0).kind)
         assertEquals(Category.Bag, Outline(1.61, bands { if (it < 0.4) 0.13 else 1.0 }, 0.0, 0.73).kind)

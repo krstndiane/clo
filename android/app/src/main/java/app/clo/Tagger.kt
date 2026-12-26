@@ -93,6 +93,7 @@ object Tagger {
         val crop = scaled(Bitmap.createBitmap(photo, area.left, area.top, area.width(), area.height()), 1000)
         val w = crop.width; val h = crop.height; val px = crop.pixels(w, h)
         val alpha = FloatArray(px.size)
+        var shoes = piece.shoes
         for (t in piece.taps) {
             // Only the shape that was tapped, with a little room for its soft rim.
             val own = t.mask.grow(2)
@@ -100,17 +101,30 @@ object Tagger {
                 val x = (b.x0 + (i % w + 0.5) / w * b.width).toFloat(); val y = (b.y0 + (i / w + 0.5) / h * b.height).toFloat()
                 if (own.on[(y * own.h).toInt().coerceAtMost(own.h - 1) * own.w + (x * own.w).toInt().coerceAtMost(own.w - 1)]) t.soft.at(x, y) else 0f
             }
-            val again = model?.let { closer(it, crop, ((t.x - b.x0) / b.width).toFloat(), ((t.y - b.y0) / b.height).toFloat()) }
-            val best = if (again != null && !loses(px, first, again)) again else first
+            val looks = mutableListOf<FloatArray>()
+            var best = first
+            var x = ((t.x - b.x0) / b.width).toFloat(); var y = ((t.y - b.y0) / b.height).toFloat()
+            // Two shoes count as one piece from afar and two up close, so what a closer look leaves out gets a look of its own.
+            while (model != null && looks.size < 3) {
+                val look = closer(model, crop, x, y) ?: break
+                // Later looks only fill in what the first look from afar already covered.
+                looks += if (looks.isEmpty()) look else FloatArray(px.size) { if (first[it] > 0.3f) look[it] else 0f }
+                val seen = FloatArray(px.size) { i -> looks.maxOf { it[i] } }
+                val lost = lost(px, first, seen, w, h)
+                if (lost == null) { best = seen; break }
+                x = lost.first; y = lost.second
+            }
+            if (looks.size == 2 && best !== first && areShoes(looks[0], looks[1], w, h)) shoes = true
             for (i in alpha.indices) alpha[i] = max(alpha[i], best[i])
         }
+        fillPinholes(alpha, w, h)
         for (i in px.indices) px[i] = px[i] and 0xFFFFFF or (((alpha[i] - 0.35f) / 0.4f).coerceIn(0f, 1f) * 255).toInt().shl(24)
         val box = opaque(px, w, h) ?: return Result(original ?: save(context, crop, Bitmap.CompressFormat.JPEG), null, null, null)
         val cut = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888).let { Bitmap.createBitmap(it, box.left, box.top, box.width(), box.height()) }
         val outline = Outline.of(cut.height.toDouble() / cut.width, cut.pixels(100, 100).let { p -> BooleanArray(p.size) { p[it] ushr 24 > 127 } })
         return Result(
             original ?: save(context, crop, Bitmap.CompressFormat.JPEG), save(context, cut, Bitmap.CompressFormat.PNG),
-            if (piece.shoes) Category.Shoes else if (piece.taps.size > 1) null else outline.kind, mainColor(cut.pixels(48, 48)),
+            if (shoes) Category.Shoes else if (piece.taps.size > 1) null else outline.kind, mainColor(cut.pixels(48, 48)),
         )
     }
 
@@ -121,17 +135,44 @@ object Tagger {
         return FloatArray(soft.v.size) { if (own.on[it]) soft.v[it] else 0f }
     }
 
-    /** The closer look sometimes drops part of the piece itself: then what it lost looks like the piece and not like the floor. */
-    private fun loses(px: IntArray, first: FloatArray, again: FloatArray): Boolean {
+    /** The inside of a shoe can read as floor. A bag's handles leave a larger hole, which stays. */
+    private fun fillPinholes(alpha: FloatArray, w: Int, h: Int) {
+        val g = Grid.of(w, h, 160); val v = Soft(w, h, alpha).shrink(g)
+        val gaps = Mask(g.w, g.h, BooleanArray(v.size) { v[it] <= 0.5f }); val small = (v.size - gaps.count) * 0.04
+        val seen = Mask(g.w, g.h); val holes = Mask(g.w, g.h)
+        for (i in v.indices) if (gaps.on[i] && !seen.on[i]) {
+            val hole = gaps.part(i % g.w, i / g.w)
+            val fill = hole.edge == 0.0 && hole.count < small
+            hole.on.forEachIndexed { j, on -> if (on) { seen.on[j] = true; if (fill) holes.on[j] = true } }
+        }
+        if (holes.on.none { it }) return
+        val wide = holes.grow(2)
+        for (i in alpha.indices) if (wide.on[(i / w * g.h / h) * g.w + i % w * g.w / w]) alpha[i] = 1f
+    }
+
+    /** The middle of what a closer look left out, if that looks like the piece and not like the floor. */
+    private fun lost(px: IntArray, first: FloatArray, seen: FloatArray, w: Int, h: Int): kotlin.Pair<Float, Float>? {
         val sums = Array(3) { DoubleArray(4) }
         for (i in px.indices) {
-            val k = if (first[i] > 0.8f && again[i] < 0.3f) 0 else if (again[i] > 0.8f) 1 else if (first[i] < 0.1f && again[i] < 0.1f) 2 else continue
+            val k = if (first[i] > 0.8f && seen[i] < 0.3f) 0 else if (seen[i] > 0.8f) 1 else if (first[i] < 0.1f && seen[i] < 0.1f) 2 else continue
             sums[k][0] += (px[i] shr 16 and 255).toDouble(); sums[k][1] += (px[i] shr 8 and 255).toDouble(); sums[k][2] += (px[i] and 255).toDouble(); sums[k][3] += 1.0
         }
-        val (lost, kept, floor) = sums
-        if (lost[3] < 0.02 * (kept[3] + 1) || kept[3] == 0.0 || floor[3] == 0.0) return false
+        val (gone, kept, floor) = sums
+        if (gone[3] < 0.06 * (kept[3] + 1) || kept[3] == 0.0 || floor[3] == 0.0) return null
         fun away(a: DoubleArray, b: DoubleArray) = (0..2).sumOf { val d = a[it] / a[3] - b[it] / b[3]; d * d }
-        return away(lost, kept) < away(lost, floor)
+        if (away(gone, kept) >= away(gone, floor)) return null
+        val g = Grid.of(w, h)
+        val left = Mask(g.w, g.h, BooleanArray(g.w * g.h) { val i = (it / g.w * h / g.h) * w + it % g.w * w / g.w; first[i] > 0.8f && seen[i] < 0.3f })
+        val d = left.depth(); val middle = d.indices.maxBy { d[it] }
+        return if (d[middle] < 2) null else (middle % g.w + 0.5f) / g.w to (middle / g.w + 0.5f) / g.h
+    }
+
+    /** Two long shapes of one size that don't touch. */
+    private fun areShoes(a: FloatArray, b: FloatArray, w: Int, h: Int): Boolean {
+        val (one, two) = listOf(a, b).map { v -> Mask(w, h, BooleanArray(v.size) { v[it] > 0.5f }) }
+        fun long(m: Mask): Boolean { val x = m.box.width * w; val y = m.box.height * h; return max(x, y) > min(x, y) * 1.7 }
+        val less = min(one.count, two.count)
+        return less > 0.55 * max(one.count, two.count) && one.overlap(two) < 0.1 * less && long(one) && long(two)
     }
 
     private fun segmenter(context: Context) = InteractiveSegmenter.createFromOptions(
