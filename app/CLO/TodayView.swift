@@ -511,7 +511,7 @@ struct WeatherChip: View {
             HStack(spacing: 5) {
                 Image(systemName: w?.symbol ?? "cloud.sun")
                 if let w {
-                    Text("\(Int(w.tempC.rounded()))°" + (w.rainText.map { " · \($0)" } ?? ""))
+                    Text("\(Int(w.tempC.rounded()))°" + (w.rainText.map { " · \($0.replacing("Rain at", with: "Rain"))" } ?? ""))
                 } else {
                     Text(weather.loading ? "…" : "Set weather")
                 }
@@ -520,6 +520,7 @@ struct WeatherChip: View {
             .foregroundStyle(Color.walnut)
             .padding(.horizontal, 13)
             .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .frame(minHeight: Height.tap)
             .background(Color.beige, in: Capsule())
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
