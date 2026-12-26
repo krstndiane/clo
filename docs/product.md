@@ -62,7 +62,7 @@ Can wait: social sharing, shopping, cross-device sync, outfit calendar.
 
 ## Website
 
-The landing page in `website/` opens with a photographic CLO wordmark. Scroll to unfold the lookbook and reveal a draggable circle of nine garments. Select a portrait or a garment to see the outfit as a flat lay. Visitors can save outfits in this browser and pack from one shared checklist. The footer links to the checklist after the first save. Three iPhone simulator captures show My closet, Today and Saved looks using the website’s sample wardrobe. Three campus looks, a walkthrough and an FAQ follow. The campaign and clothing images are AI-generated. The iPhone app is in development.
+The landing page in `website/` opens with a photographic CLO wordmark that unfolds into three looks as you scroll. The sample closet is a light oak aparador: swipe tops, bottoms and shoes, keep a piece, shuffle the rest or start from a plan. A wall shows all 27 outfits from the nine pieces, and any of them opens in the closet. Four steps show the iPhone app, a sample week covers weather and campus rules, then come pricing and an FAQ. Visitors can save outfits in this browser and pack from one shared checklist. The campaign and clothing images are AI-generated. The iPhone app is in development.
 
 ## Prototype status (2026-12-19)
 
