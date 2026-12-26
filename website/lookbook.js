@@ -1,5 +1,5 @@
 const $ = selector => document.querySelector(selector)
-const names = ['Blue Oxford', 'Striped knit', 'Red cardigan', 'Wide-leg jeans', 'Ivory trousers', 'Black skirt', 'Loafers', 'Sneakers', 'Mary Janes']
+const names = ['Blue Oxford', 'Striped knit', 'Red cardigan', 'Wide-leg jeans', 'Ivory trousers', 'Black skirt', 'Loafers', 'Sneakers', 'Mary Janes', 'White uniform blouse', 'Navy uniform skirt']
 const kinds = ['top', 'bottom', 'shoes']
 const valid = key => typeof key === 'string' && /^[012][345][678]$/.test(key)
 const key = () => outfit.join('')
@@ -247,10 +247,10 @@ const week = [
   ['Tuesday', 'Rain at 4 PM', '036', 'Closed shoes may help.'],
   ['Wednesday', 'Campus rules', '246', 'Every piece is OK for campus.'],
   ['Thursday', '31°, cloudy', '148', 'Resting Monday’s sneakers.'],
-  ['Friday', 'Dress code', '', 'Nothing to pick. Enjoy the easy morning.']
+  ['Friday', 'Uniform day', [9, 10, 8], 'Nothing to pick. Enjoy the easy morning.']
 ]
 $('#days').innerHTML = week.map(([day, why, look, note]) => `<li><svg class="hanger" aria-hidden="true"><use href="#hook"/></svg>
-  ${look ? figure(look).replace('class="fit"', `class="fit" role="img" aria-label="${describe(look)}"`) : '<span class="fit"><span class="off">Uniform day</span></span>'}<div><h3>${day}</h3><b>${why}</b><p>${note}</p></div></li>`).join('')
+  ${figure(look).replace('class="fit"', `class="fit" role="img" aria-label="${describe(look)}"`)}<div><h3>${day}</h3><b>${why}</b><p>${note}</p></div></li>`).join('')
 
 for (const step of $('#steps').children) step.onclick = () => {
   for (const other of $('#steps').children) other.setAttribute('aria-expanded', other === step)

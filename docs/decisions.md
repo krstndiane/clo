@@ -2,6 +2,7 @@
 
 Newest first. One line each, with the date.
 
+- 2026-12-26 Friday in the sample week shows a uniform: a white blouse, navy pleated skirt and the black Mary Janes. It replaces an empty hanger with a tag. The uniform is AI-generated, with no school crest, and is not part of the nine sample pieces.
 - 2026-12-26 Links on the landing page glide to their section with native CSS smooth scrolling. Keyboard focus and reduced motion stay instant. No scroll library.
 - 2026-12-26 The landing page ends at night: the aparador in a dark room with its door ajar, "Sleep in. Your outfit’s ready.", one button and the cream CLO wordmark. It replaces the cream link footer. The two night photos are AI-generated. FAQ answers are cards that open one at a time.
 - 2026-12-26 The website is hosted on Cloudflare as static files at https://clo-closet.geraldberongoy04.workers.dev. Publish with `make deploy`. The account is pinned in `website/wrangler.jsonc`, so a different Cloudflare login fails instead of publishing elsewhere.
