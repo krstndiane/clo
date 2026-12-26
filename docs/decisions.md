@@ -2,6 +2,7 @@
 
 Newest first. One line each, with the date.
 
+- 2026-12-26 Landing page motion on scroll stays small: section headings rise once and the sample week’s clothes swing once on their hangers. Nothing replays, and reduced motion turns it off.
 - 2026-12-26 Friday in the sample week shows a uniform: a white blouse, navy pleated skirt and the black Mary Janes. It replaces an empty hanger with a tag. The uniform is AI-generated, with no school crest, and is not part of the nine sample pieces.
 - 2026-12-26 Links on the landing page glide to their section with native CSS smooth scrolling. Keyboard focus and reduced motion stay instant. No scroll library.
 - 2026-12-26 The app uses the website’s nine AI-generated sample pieces, three each of tops, bottoms and shoes. They replace the team mockup cutouts, whose rights were unconfirmed. A black skirt and black Mary Janes replace the cargo pants and black cardigan. The old cutouts remain in `prototypes/` and git history.
