@@ -126,7 +126,7 @@ object Morning {
                 }
             } catch (_: IOException) {
                 // The week already written down, its pictures and its alarms stay as they are.
-                if (!stuck) app.toast = Toast("Couldn't update your morning outfits. Your phone is out of space.")
+                if (!stuck && !app.closet.unsaved) app.toast = Toast("Couldn't update your morning outfits. Your phone is out of space.")
                 null
             }
             // Everything was deleted meanwhile. The pass that follows clears up.

@@ -57,7 +57,7 @@ object Tagger {
                 val all = Piece(found, found.map { it.mask.box }.reduce(Box::union), false)
                 Photo(result(context, null, photo, all, original), parts)
             }
-        } ?: none
+        } ?: none.also { checkRoom(context) }
     }
 
     /** The piece under one point of the photo, chosen by the person. Null when nothing is there. Throws like `analyze`. */
@@ -72,8 +72,16 @@ object Tagger {
                 if (mask.count == 0) return@use null
                 result(context, model, photo, Piece(listOf(Splitter.Found(mask, soft, x, y)), mask.box, false), null)
             }
-        }
+        } ?: null.also { checkRoom(context) }
     }
+
+    /** A full phone fails in many words, so ask it directly. */
+    fun hasRoom(context: Context) = File(folder(context), "room").let { f ->
+        try { Closet.write(f, ByteArray(512 * 1024)); f.delete(); true } catch (_: IOException) { false }
+    }
+
+    /** The model also fails on a full phone, and calls it something else. */
+    private fun checkRoom(context: Context) { if (!hasRoom(context)) throw IOException("No room") }
 
     /** A photo is never lost to a phone that can't run the model. */
     private fun <T> guard(work: () -> T): T? = try { work() } catch (e: IOException) { throw e } catch (e: Exception) { null } catch (e: LinkageError) { null } catch (e: OutOfMemoryError) { null }
@@ -140,7 +148,7 @@ object Tagger {
     /** The inside of a shoe can read as floor. A bag's handles leave a larger hole, which stays. */
     private fun fillPinholes(alpha: FloatArray, w: Int, h: Int) {
         val g = Grid.of(w, h, 160); val v = Soft(w, h, alpha).shrink(g)
-        val gaps = Mask(g.w, g.h, BooleanArray(v.size) { v[it] <= 0.5f }); val small = (v.size - gaps.count) * 0.04
+        val gaps = Mask(g.w, g.h, BooleanArray(v.size) { v[it] <= 0.85f }); val small = (v.size - gaps.count) * 0.04
         val seen = Mask(g.w, g.h); val holes = Mask(g.w, g.h)
         for (i in v.indices) if (gaps.on[i] && !seen.on[i]) {
             val hole = gaps.part(i % g.w, i / g.w)

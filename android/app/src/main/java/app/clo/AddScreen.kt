@@ -155,9 +155,8 @@ class Drafts(private val app: AppModel) {
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             sweep()
-            // Android says it only in words.
-            val full = e is IOException && listOf("ENOSPC", "EDQUOT").any { it in e.message.orEmpty() }
-            return edit(d.id) { copy(problem = if (full) "No space left. Free some up, then retry." else UNREADABLE) }
+            val room = withContext(Dispatchers.IO) { Tagger.hasRoom(context) }
+            return edit(d.id) { copy(problem = if (room) UNREADABLE else "Your phone is out of space. Free some up, then retry.") }
         }
         val i = app.drafts.indexOfFirst { it.id == d.id }
         when {
