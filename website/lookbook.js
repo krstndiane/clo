@@ -252,6 +252,22 @@ const week = [
 $('#days').innerHTML = week.map(([day, why, look, note]) => `<li><svg class="hanger" aria-hidden="true"><use href="#hook"/></svg>
   ${figure(look).replace('class="fit"', `class="fit" role="img" aria-label="${describe(look)}"`)}<div><h3>${day}</h3><b>${why}</b><p>${note}</p></div></li>`).join('')
 
+// Headings rise and the week's clothes swing, once each, as they scroll into view.
+if (!reduce.matches) {
+  const seen = new IntersectionObserver(entries => {
+    for (const {isIntersecting, target} of entries) {
+      if (!isIntersecting) continue
+      seen.unobserve(target)
+      target.classList.add('seen')
+    }
+  }, {rootMargin: '0px 0px -10%'})
+  for (const heading of document.querySelectorAll('.lead, #promise > div, #faq h2')) {
+    heading.classList.add('rise')
+    seen.observe(heading)
+  }
+  for (const day of $('#days').children) seen.observe(day)
+}
+
 for (const step of $('#steps').children) step.onclick = () => {
   for (const other of $('#steps').children) other.setAttribute('aria-expanded', other === step)
   ;[...$('#phone').children].forEach((shot, i) => shot.classList.toggle('on', i === +step.dataset.shot))

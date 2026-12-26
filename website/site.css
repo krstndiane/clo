@@ -390,6 +390,20 @@ header nav:has(a[aria-current]:focus-visible) .tag b { outline: 3px solid var(--
   #days li { scroll-snap-align: start; }
 }
 
+/* Once per visit, from lookbook.js. Without it everything stays visible. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  .rise { transition: opacity .7s ease-out, translate .7s cubic-bezier(.2, .7, .2, 1); }
+  .rise:not(.seen) { opacity: 0; translate: 0 24px; }
+  #days .seen :is(.hanger, .fit) { animation: sway 1.7s ease-in-out; }
+  #days .hanger { transform-origin: 50% 0; }
+  #days .fit { transform-origin: 50% -8%; }
+  #days li:nth-child(2) * { animation-delay: .09s; }
+  #days li:nth-child(3) * { animation-delay: .18s; }
+  #days li:nth-child(4) * { animation-delay: .27s; }
+  #days li:nth-child(5) * { animation-delay: .36s; }
+}
+@keyframes sway { 20% { rotate: 3deg; } 48% { rotate: -2deg; } 74% { rotate: 1deg; } }
+
 /* Promise */
 #promise { display: grid; grid-template-columns: 1.15fr 1fr; align-items: end; gap: 7%; padding-top: 0; }
 #promise img { height: min(84svh, 860px); object-fit: cover; object-position: 50% 18%; border-radius: 26px; }
