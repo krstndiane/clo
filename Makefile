@@ -39,3 +39,7 @@ website: check ## Build the static landing page in dist/
 	cp website/lookbook.js website/*.webp website/*.png dist/
 	sed 's|\.\./kit/|kit/|g' website/site.css > dist/site.css
 	sed 's|\.\./kit/|kit/|g' website/index.html > dist/index.html
+
+.PHONY: deploy
+deploy: website ## Publish dist/ to Cloudflare
+	npx wrangler deploy --config website/wrangler.jsonc
