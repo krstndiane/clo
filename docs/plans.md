@@ -38,7 +38,7 @@ About 6 weeks away, with no stack chosen and no interviews done, the scope shoul
 
 ## Price
 
-2026-12-26: Premium is $5 a month or $55 a year (12 months for the price of 11). Shown on the website. Still to do: set the matching App Store price for the Philippines and update `app/CLO/Products.storekit`, which still has the ₱99 and ₱799 test prices.
+2026-12-26: Premium is $5 a month or $55 a year, in US dollars (12 months for the price of 11). The website and `app/CLO/Products.storekit` match. Still to do: create the products in App Store Connect with these as the US price. The App Store shows and charges each country in its own currency, so check the peso price it sets for the Philippines.
 
 ## Open questions
 
