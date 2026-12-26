@@ -82,7 +82,7 @@ The landing page in `website/` opens with a photographic CLO wordmark that unfol
   - Add: camera or up to 20 photos, reviewed on one list with Retry, category check and "Add all". On-device background removal and tag guesses.
   - Community: feed, like (no counts), share, report, block, delete own post, composer from a saved look. Needs Supabase.
   - You: pieces waiting for a turn, campus week, weather, premium, email-code sign-in, backup and restore. Username, delete account and stored data are in Privacy and data.
-- 10 unit tests pass. Walked through in the iPhone 17 Pro Simulator.
+- 12 unit tests pass. Walked through in the iPhone 17 Pro Simulator.
 - "AI" means Apple's on-device Vision only: background removal, a clothing-type guess and a colour name. Outfit picks are rules (weather, dress code, rotation), not learning.
 - Not done: Supabase project not connected yet; real-device check of background removal; App Store Connect products for real purchases; moderation review tool for reported posts.
 
@@ -90,4 +90,4 @@ The landing page in `website/` opens with a photographic CLO wordmark that unfol
 
 - `kit/`: tokens in `tokens.json` generate Swift, Kotlin and CSS. `kit/index.html` shows every token and component, with a working Today screen.
 - `android/`: Compose port of the kit and a gallery app. Builds and runs on an API 35 emulator. No product screens.
-- `make verify` passes: token check, 10 iOS unit tests, Android build.
+- `make verify` passes: token check, 12 iOS unit tests, Android build.
