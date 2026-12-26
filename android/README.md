@@ -15,7 +15,7 @@ Everything is in `app/src/main/java/app/clo/`:
 | File | What | iOS |
 |---|---|---|
 | `Models.kt`, `Tone.kt`, `Stylist.kt`, `Weather.kt` | Clothes, colours, outfit picking, Open-Meteo | Same names |
-| `Closet.kt` | The closet: one JSON file written atomically, plus a picture per piece | SwiftData |
+| `Closet.kt` | The closet: one JSON file written atomically, plus a picture per piece. Pictures are saved before the file names them and deleted after it stops | SwiftData |
 | `AppModel.kt`, `MainActivity.kt` | What is on screen, the tabs, the start of a new day | `CLOApp.swift` |
 | `TodayScreen.kt`, `ClosetScreen.kt`, `AddScreen.kt`, `YouScreen.kt`, `WelcomeScreen.kt` | The screens. Looks and the piece page are in `ClosetScreen.kt` | `*View.swift` |
 | `Splitter.kt`, `Tagger.kt` | Finds and cuts out each piece in a photo, then guesses its kind and colour | Same names |

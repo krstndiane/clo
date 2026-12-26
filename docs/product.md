@@ -91,7 +91,7 @@ The landing page in `website/` opens with a photographic CLO wordmark that unfol
 ## Android status (2026-12-27)
 
 - `android/`: the iOS app in Jetpack Compose, 4 tabs (Today, Closet, Add, You), Android 9 and newer. Offline, and everything stays on the phone.
-- Same outfit rules, planner, looks, campus week, weather, 30-piece limit, 6:30 AM reminder and home screen widget as iOS. 35 JVM tests pass, ported from the iOS ones.
+- Same outfit rules, planner, looks, campus week, weather, 30-piece limit, 6:30 AM reminder and home screen widget as iOS. 43 JVM tests pass: the iOS cases, plus a full phone and CLO closed halfway.
 - Splitting: all 16 pieces found in four AI-made test photos, 15 with the right kind. A denim jacket read as a top. Sandals are found but marked as closed shoes.
 - Checked on an Android 15 emulator at 412 × 915 and 360 × 640, with text at 1.5 times, and with animations off.
 - Not done: a real phone, TalkBack by ear, Community, sign-in, backup, Premium, a Lock Screen widget and a store build.
