@@ -15,7 +15,6 @@ body {
   margin: auto;
   max-width: 1550px;
   padding: 0 var(--edge);
-  overflow-x: clip;
 }
 a, button {
   font: var(--type-label);
@@ -103,7 +102,8 @@ header { height: var(--bar); gap: var(--space-xxl); position: sticky; top: 0; z-
 header nav { margin-left: auto; gap: var(--space-xxl); }
 header nav a, header nav button, header .saved { font: var(--type-button); }
 
-html { scroll-padding-top: 96px; }
+/* Room for the sticky header. On the content only: on html, focusing a header link scrolls the page. */
+:is(main, footer), :is(main, footer) * { scroll-margin-top: 96px; }
 #looks {
   --cover: min(110vw, 100svh - var(--bar));
   height: calc(var(--cover) + min(32vw, 64svh));
@@ -183,57 +183,52 @@ html { scroll-padding-top: 96px; }
 #checklist { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-xs); }
 #checklist label { font: var(--type-label); }
 
+/* The page opens in the morning and ends at night. */
 footer {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-xxl);
-  padding-top: clamp(28px, 4vw, 56px);
+  --night: #1F110A;
+  position: relative; isolation: isolate; overflow: clip;
+  /* Full width, with the content still on the page grid. */
+  margin-inline: calc(50% - 50cqw); padding-inline: max(var(--edge), 50cqw - 775px + var(--edge));
+  background: var(--night); color: var(--cream);
 }
-.signature p {
-  font: var(--type-heading);
-  line-height: 1.12;
-  letter-spacing: -.025em;
-  color: var(--walnut);
-}
-footer nav {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  align-items: start;
-  margin: 0;
-}
-footer h3 {
-  font: var(--type-caption);
-  color: var(--oak);
-  margin: var(--space-s) 0;
-}
+footer :focus-visible { outline-color: var(--cream); }
+.night { position: absolute; z-index: -1; top: 0; right: 0; width: min(100%, 1700px); }
+.night img { height: auto; mask-image: linear-gradient(#000 80%, transparent); }
+@media (min-width: 1701px) { .night { mask-image: linear-gradient(90deg, transparent, #000 30%); } }
+.goodnight { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; height: min(60vw, 930px); width: 54%; }
+.goodnight h2 { font-size: clamp(44px, 6vw, 96px); }
+.goodnight p { margin: var(--space-xl) 0; text-wrap: balance; font-size: clamp(16px, 1.3vw, 19px); }
+footer .primary, footer .primary:hover { background: var(--cream); color: var(--walnut); }
+footer .primary:hover { background: var(--beige); }
+footer nav { justify-content: flex-start; align-items: flex-start; gap: clamp(40px, 9vw, 150px); margin: 0; }
+footer h3 { font: var(--type-caption); letter-spacing: 0; color: var(--tan); margin-bottom: var(--space-xs); }
 footer nav :is(a, button):not([hidden]) { display: flex; width: fit-content; }
-footer :is(a, button):hover { color: var(--oak); }
-.credit {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-s);
-  padding-top: var(--space-l);
-  border-top: var(--rule);
-  font: var(--type-caption);
-  color: var(--oak);
-}
+footer :is(a, button):not(.primary):hover { color: var(--tan); }
+.credit { display: flex; align-items: center; justify-content: space-between; gap: var(--space-s); margin-block: var(--space-xxl) var(--space-l); font: var(--type-caption); color: var(--tan); }
 .credit a { white-space: nowrap; }
-@media (max-width: 600px) {
-  footer { grid-template-columns: 1fr; gap: var(--space-xl); }
-
+@media (min-width: 761px) {
+  footer nav > div { display: grid; grid-template-columns: repeat(2, auto); column-gap: var(--space-xxl); }
+  footer h3 { grid-column: 1 / -1; }
+}
+@media (max-width: 860px) { #faq h2 { margin-bottom: var(--space-xl); } }
+@media (max-width: 760px) {
+  .night { top: 210px; }
+  .night img { mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); }
+  .goodnight { justify-content: flex-start; width: auto; height: calc(210px + 142vw); padding-top: 56px; }
+  .goodnight h2 { font-size: clamp(38px, 11.4vw, 60px); }
+  .goodnight p { margin: var(--space-l) 0 var(--space-xl); max-width: 32ch; }
+  footer nav { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-l); }
 }
 
-html { container-type: inline-size; }
+html { container-type: inline-size; overflow-x: clip; background: var(--cream); }
 .endmark {
-  grid-column: 1 / -1;
+  display: block;
   margin-inline: calc(50% - 50cqw);
   overflow: hidden;
   outline-offset: -4px;
-  color: var(--walnut);
+  color: var(--cream);
 }
-footer .endmark:hover { color: var(--walnut); }
+footer .endmark:not(.primary):hover { color: var(--cream); }
 .endmark svg {
   width: 100%;
   height: auto;
@@ -431,9 +426,19 @@ header nav:has(a[aria-current]:focus-visible) .tag b { outline: 3px solid var(--
   .wall h2 { margin-bottom: var(--space-xl); }
   .perks { grid-template-columns: 1fr; gap: var(--space-xl); }
 }
-#faq { display: grid; grid-template-columns: 42% 1fr; align-items: start; gap: 7%; padding-top: 0; }
+#faq { display: grid; grid-template-columns: 36% 1fr; align-items: start; gap: 7%; padding-top: 0; }
 #faq h2 { font-size: clamp(2.35em, 4.4vw, 4.4em); color: var(--walnut); }
-#faq p { max-width: 56ch; }
+#faq p { max-width: 56ch; margin: 0; padding: 0 0 20px; font-size: 16px; }
+#faq details { padding: 0 22px; border: 0; border-radius: 20px; background: color-mix(in srgb, var(--beige) 55%, var(--cream)); }
+#faq details + details { margin-top: 10px; }
+#faq details[open] { background: var(--beige); }
+#faq summary { min-height: 64px; gap: var(--space-l); font: var(--type-subheading); letter-spacing: -.01em; color: var(--walnut); }
+#faq summary::after { content: ''; flex: none; width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(var(--walnut), var(--walnut)) center / 13px 2px no-repeat, linear-gradient(var(--walnut), var(--walnut)) center / 2px 13px no-repeat, var(--cream); transition: rotate .25s; }
+#faq details[open] summary::after { rotate: 45deg; }
+@media (max-width: 760px) {
+  #faq details { padding-inline: 18px; }
+  #faq summary { min-height: 58px; font-size: 16px; letter-spacing: -.02em; gap: var(--space-s); }
+}
 @media (max-width: 860px) {
   #promise, #faq { grid-template-columns: 1fr; gap: var(--space-xl); }
   #promise img { height: 118vw; }
