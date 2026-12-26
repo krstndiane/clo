@@ -304,6 +304,11 @@ function renderSaved() {
   }
 }
 
+const describePlan = () => { $('#plan-note').textContent = $('#plan :checked').value }
+$('#plan').onchange = describePlan
+// Browsers can bring back an earlier pick.
+addEventListener('pageshow', describePlan)
+
 document.querySelectorAll('[data-look]').forEach(button => {
   button.onclick = () => openCloset(button.dataset.look, 1)
 })

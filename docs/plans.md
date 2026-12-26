@@ -1,6 +1,6 @@
 # Free vs premium (proposed)
 
-Source: notebook sketch, 2026-12-17 (`docs/notes/free-vs-premium-sketch-2026-12-17.jpg`). Nothing here is decided yet.
+Source: notebook sketch, 2026-12-17 (`docs/notes/free-vs-premium-sketch-2026-12-17.jpg`). This is the original proposal. The split that shipped is in `docs/decisions.md` (2026-12-17): the planner, dress codes and liking are free; unlimited pieces and posting are Premium.
 
 ## What the sketch says
 
@@ -35,6 +35,10 @@ About 6 weeks away, with no stack chosen and no interviews done, the scope shoul
 - **Free:** up to ~30 items, daily weather-aware outfit from your own closet, keep and shuffle, saved looks.
 - **Premium (later):** unlimited items, calendar planner, dress-code schedules, outfit history and stats.
 - **Not at launch:** community and social posting.
+
+## Price
+
+2026-12-26: Premium is $5 a month or $55 a year (12 months for the price of 11). Shown on the website. Still to do: set the matching App Store price for the Philippines and update `app/CLO/Products.storekit`, which still has the ₱99 and ₱799 test prices.
 
 ## Open questions
 
