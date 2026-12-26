@@ -18,7 +18,7 @@ Not validated. Run interviews before building for this group alone.
 
 1. **Add** clothes once: photo, background removed, tagged (category, colour, warmth).
 2. **Open** CLO in the morning: Today shows an outfit on the wardrobe rail with a short reason ("Rain later. Closed shoes may help.").
-3. **Adjust**: keep one piece and shuffle the rest, or tap a piece to swap it.
+3. **Adjust**: swipe a row to change a piece, or keep one and shuffle the rest.
 4. **Wear** it (with Undo) or save the look.
 5. CLO learns what you wear and rotates what you skip.
 
@@ -27,11 +27,11 @@ Not validated. Run interviews before building for this group alone.
 | Screen | Purpose |
 |---|---|
 | Welcome | One-line promise, then starter pieces, campus week and weather. |
-| Today | Weather + day context, suggested outfit in the lit wardrobe, Keep / Shuffle / Swap / Wear. |
+| Today | Weather + day context, a swipeable rack with the suggested outfit, Keep / Shuffle / Wear, week planner. |
 | Closet | Pieces by category with filters, plus saved Looks. |
 | Add | Camera or photos, background removal, editable tags. |
 | Community | Feed of shared looks. Like, share, report. |
-| You | Account, backup, premium, campus week, weather. |
+| You | Pieces waiting for a turn, campus week, weather, plan, backup, privacy and data. |
 
 Navigation: bottom tab bar (Today, Closet, Add, Community, You). See `docs/decisions.md` 2026-12-17.
 
@@ -73,16 +73,16 @@ The landing page in `website/` opens with a photographic CLO wordmark. Scroll to
 - `prototypes/wardrobe-prototype-2026-12-16.html`: all screens above plus a Product vision view. 28 Chromium checks pass, offline. Weather and outfit logic are simulated. Safari and real phones untested.
 - `prototypes/mobile-prototype-2026-12-16.html`: phone-first redesign (current). Welcome, Today with Shuffle/Wear above bottom tabs, keep/swap sheets, closet shelves, camera/library Add, Saved; Product vision moved to settings. 104 Chromium + WebKit checks pass at 360–430 px widths, offline. Real camera, notched devices and real weather still untested.
 
-## App status (2026-12-17)
+## App status (2026-12-26)
 
 - `app/`: SwiftUI iOS app, 5 tabs.
   - Onboarding: pick starter pieces, campus week, weather permission with Manila fallback. Sign in to restore.
-  - Today: week strip planner, live weather and 7-day forecast, dress-code line, uniform days, keep/swap, shuffle with undo, save, wear with undo, progress banner under 9 pieces.
-  - Closet: Pieces (lit shelves, filters, edit, "OK for campus") and Looks (share as image, plan for a day, post).
+  - Today: swipeable tops, bottoms and shoes, Keep per row, shuffle and swipe with undo, save, wear with undo, live weather and 7-day forecast, dress-code line, uniform days, week planner sheet.
+  - Closet: Pieces (lit shelves, a named grid per category, edit, "OK for campus", looks that use a piece, progress card under 9 pieces) and Looks (planned or worn status, share as image, plan for a day, post).
   - Add: camera or up to 20 photos, reviewed on one list with Retry, category check and "Add all". On-device background removal and tag guesses.
   - Community: feed, like (no counts), share, report, block, delete own post, composer from a saved look. Needs Supabase.
-  - You: email-code sign-in, username, backup and restore, delete account, premium, campus week, weather.
-- 8 unit tests pass. Walked through in the iPhone 17 Pro Simulator.
+  - You: pieces waiting for a turn, campus week, weather, premium, email-code sign-in, backup and restore. Username, delete account and stored data are in Privacy and data.
+- 10 unit tests pass. Walked through in the iPhone 17 Pro Simulator.
 - "AI" means Apple's on-device Vision only: background removal, a clothing-type guess and a colour name. Outfit picks are rules (weather, dress code, rotation), not learning.
 - Not done: Supabase project not connected yet; real-device check of background removal; App Store Connect products for real purchases; moderation review tool for reported posts.
 
@@ -90,4 +90,4 @@ The landing page in `website/` opens with a photographic CLO wordmark. Scroll to
 
 - `kit/`: tokens in `tokens.json` generate Swift, Kotlin and CSS. `kit/index.html` shows every token and component, with a working Today screen.
 - `android/`: Compose port of the kit and a gallery app. Builds and runs on an API 35 emulator. No product screens.
-- `make verify` passes: token check, 8 iOS unit tests, Android build.
+- `make verify` passes: token check, 10 iOS unit tests, Android build.

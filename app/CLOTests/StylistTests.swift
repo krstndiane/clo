@@ -77,4 +77,34 @@ struct StylistTests {
         #expect(Tagger.colorName((0.8, 0.1, 0.12)) == "Red")
         #expect(Tagger.colorName((0.15, 0.2, 0.35)) == "Navy")
     }
+
+    @Test func lookStatusPrefersPlanThenWornThenSaved() {
+        let a = item("A", .top), b = item("B", .bottom)
+        let look = Look(itemIDs: [a.id, b.id])
+        #expect(LookStatus(look, pieces: [a, b], plans: [], today: today) == .saved(look.saved))
+        a.lastWorn = today
+        #expect(LookStatus(look, pieces: [a, b], plans: [], today: today) == .saved(look.saved))
+        b.lastWorn = today.addingTimeInterval(3600)
+        #expect(LookStatus(look, pieces: [a, b], plans: [], today: today) == .worn(today))
+        let past = Plan(day: today.addingTimeInterval(-3 * 86_400), itemIDs: [a.id, b.id])
+        let next = Plan(day: today.addingTimeInterval(3 * 86_400), itemIDs: [b.id, a.id])
+        #expect(LookStatus(look, pieces: [a, b], plans: [past], today: today) == .worn(today))
+        #expect(LookStatus(look, pieces: [a, b], plans: [past, next], today: today) == .planned(next.day))
+    }
+
+    @Test(arguments: [1, 4]) func tagArrivesFastSwingsAndSettles(tab: Int) {
+        var tag = TagSwing(tab: 0)
+        var frames = 0, widest = 0.0, furthest = 0.0, arrived = 0
+        while tag != TagSwing(tab: tab), frames < 600 {
+            tag.step(toward: tab, dt: 1 / 60)
+            frames += 1
+            widest = max(widest, abs(tag.angle))
+            furthest = max(furthest, tag.x)
+            if arrived == 0, abs(tag.x - Double(tab) * TagSwing.tab) < 2 { arrived = frames }
+        }
+        #expect(arrived > 0 && arrived < 30)
+        #expect(frames < 180)
+        #expect(widest > 0.1 && widest <= 0.5)
+        #expect(furthest < Double(tab) * TagSwing.tab + 2)
+    }
 }

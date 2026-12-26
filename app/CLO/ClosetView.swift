@@ -11,14 +11,13 @@ struct ClosetView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            ScreenHeader(title: "My closet", subtitle: "\(items.count) \(items.count == 1 ? "piece" : "pieces") · \(looks.count) \(looks.count == 1 ? "look" : "looks")") {
-                RoundIcon(image: Image("icon-add"), label: "Add a piece") { app.add(filter) }
-            }
+            ScreenHeader(title: "My closet", subtitle: "\(items.count) \(items.count == 1 ? "piece" : "pieces") · \(looks.count) \(looks.count == 1 ? "look" : "looks")")
             Picker("Show", selection: $showLooks) {
                 Text("Pieces").tag(false)
                 Text("Looks").tag(true)
             }
             .pickerStyle(.segmented)
+            .controlSize(.large)
             if showLooks {
                 LooksGrid()
             } else {
@@ -36,51 +35,116 @@ struct ClosetView: View {
 
     @ViewBuilder
     private var pieces: some View {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    Chip(title: "All", selected: filter == nil) { filter = nil }
-                    ForEach(Category.allCases) { c in
-                        Chip(title: "\(c.rawValue) \(items.count { $0.category == c })", selected: filter == c) { filter = c }
-                    }
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Chip(title: "All", selected: filter == nil) { filter = nil }
+                ForEach(Category.allCases) { c in
+                    Chip(title: "\(c.rawValue) \(items.count { $0.category == c })", selected: filter == c) { filter = c }
                 }
             }
-            Cabinet {
-                if items.isEmpty {
-                    empty
-                } else {
-                    ScrollView {
-                        VStack(spacing: 0) {
-                            if let filter {
-                                let mine = items.filter { $0.category == filter }
-                                if mine.isEmpty {
-                                    ShelfRow(items: [], category: filter, scrolls: false, onTap: { _ in }, onAdd: { app.add(filter) })
-                                }
-                                ForEach(Array(stride(from: 0, to: mine.count, by: 3)), id: \.self) { i in
-                                    ShelfRow(items: Array(mine[i..<min(i + 3, mine.count)]), category: filter, scrolls: false, onTap: { open = $0 }, onAdd: { app.add(filter) })
-                                }
-                            } else {
-                                ForEach(Category.allCases) { c in
-                                    ShelfRow(items: items.filter { $0.category == c }, category: c, scrolls: true, onTap: { open = $0 }, onAdd: { app.add(c) })
-                                }
-                            }
+        }
+        if items.isEmpty {
+            Cabinet { empty }
+        } else if let filter {
+            PieceGrid(items: items.filter { $0.category == filter }, category: filter, onTap: { open = $0 }, onAdd: { app.add(filter) })
+        } else {
+            if items.count < 9 { progress }
+            Cabinet(lit: false) {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(Category.allCases) { c in
+                            ShelfRow(items: items.filter { $0.category == c }, category: c, onTap: { open = $0 }, onAdd: { app.add(c) })
                         }
-                        .padding(.top, 6)
                     }
-                    .scrollIndicators(.hidden)
+                    .padding(.top, 6)
                 }
+                .scrollIndicators(.hidden)
             }
+        }
+    }
+
+    private var progress: some View {
+        let left = 9 - items.count
+        let thin = Category.allCases.min { a, b in items.count { $0.category == a } < items.count { $0.category == b } }
+        return Button { app.add(thin) } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Add \(left) more \(left == 1 ? "piece" : "pieces") for better ideas").font(.dm(14, .semibold))
+                    ProgressView(value: Double(items.count), total: 9).tint(.oak)
+                }
+                Image(systemName: "plus.circle.fill").font(.system(size: 22)).foregroundStyle(Color.walnut)
+            }
+            .padding(12)
+            .background(Color.beige.opacity(0.7), in: RoundedRectangle(cornerRadius: Radius.card))
+        }
+        .buttonStyle(.plain)
     }
 
     private var empty: some View {
-        VStack(spacing: 14) {
-            Text("Your closet is empty.").font(.dm(20, .semibold)).foregroundStyle(Color.cream)
+        VStack(spacing: 12) {
+            Text("Your closet is empty").font(.dm(20, .semibold)).foregroundStyle(Color.walnut)
             Text("Add a top, a bottom and shoes to get your first outfit.")
-                .font(.dm(15)).foregroundStyle(Color.beige).multilineTextAlignment(.center)
-            Button("Add your first piece") { app.add() }
-                .buttonStyle(.filledLight)
-                .frame(maxWidth: 260)
+                .font(.dm(15)).multilineTextAlignment(.center)
+            Button("Add your first piece") { app.add() }.buttonStyle(.filled)
         }
-        .padding(30)
+        .padding(24)
+        .background(Color.cream, in: .rect(cornerRadius: Radius.sheet))
+        .padding(24)
+    }
+}
+
+/// One category, two across, with names. The cabinet is only as tall as its shelves.
+struct PieceGrid: View {
+    let items: [Item]
+    let category: Category
+    let onTap: (Item) -> Void
+    let onAdd: () -> Void
+    private let row: CGFloat = 200
+
+    var body: some View {
+        let rows = items.count / 2 + 1
+        GeometryReader { g in
+            Cabinet {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(0..<rows, id: \.self) { r in
+                            HStack(spacing: 0) {
+                                cell(r * 2)
+                                cell(r * 2 + 1)
+                            }
+                            .frame(height: row)
+                            .overlay(alignment: .bottom) { if r < rows - 1 { Shelf().frame(height: 8) } }
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+                .scrollBounceBehavior(.basedOnSize)
+            }
+            .frame(height: min(CGFloat(rows) * row, g.size.height))
+        }
+    }
+
+    @ViewBuilder
+    private func cell(_ i: Int) -> some View {
+        if i < items.count {
+            Button { onTap(items[i]) } label: {
+                VStack(spacing: 6) {
+                    Garment(item: items[i], alignment: .bottom)
+                    Text(items[i].name).font(.dm(13, .semibold)).foregroundStyle(Color.ink).lineLimit(1)
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 20)
+                .padding(.bottom, 16)
+                .frame(maxWidth: .infinity)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(items[i].name)
+        } else if i == items.count {
+            AddSlot(title: "Add \(category.addPhrase)", action: onAdd).padding(18)
+        } else {
+            Color.clear
+        }
     }
 }
 
@@ -88,7 +152,6 @@ struct ClosetView: View {
 struct ShelfRow: View {
     let items: [Item]
     let category: Category
-    let scrolls: Bool
     let onTap: (Item) -> Void
     let onAdd: () -> Void
 
@@ -98,16 +161,10 @@ struct ShelfRow: View {
         ZStack(alignment: .top) {
             LightStrip(inset: 14)
             if hangs { Rail().padding(.horizontal, 10).padding(.top, 24) }
-            Group {
-                if scrolls {
-                    ScrollView(.horizontal, showsIndicators: false) { row.padding(.horizontal, 12) }
-                } else {
-                    row.frame(maxWidth: .infinity)
-                }
-            }
-            .padding(.top, hangs ? 16 : 30)
+            ScrollView(.horizontal, showsIndicators: false) { row.padding(.horizontal, 12) }
+                .padding(.top, hangs ? 20 : 26)
         }
-        .frame(height: hangs ? 176 : 130, alignment: .top)
+        .frame(height: hangs ? 160 : 112, alignment: .top)
         .overlay(alignment: .bottom) { Shelf() }
     }
 
@@ -115,27 +172,22 @@ struct ShelfRow: View {
         HStack(alignment: hangs ? .top : .bottom, spacing: 6) {
             ForEach(items) { item in
                 Button { onTap(item) } label: {
-                    VStack(spacing: 0) {
-                        if hangs { Hanger().frame(width: 48, height: 22) }
+                    VStack(spacing: hangs ? -9 : 0) {
+                        if hangs { Hanger().frame(width: 58, height: 25) }
                         Garment(item: item, alignment: hangs ? .top : .bottom)
-                            .frame(width: 92, height: hangs ? 124 : 80)
+                            .frame(width: 94, height: hangs ? 112 : 74)
                     }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(item.name)
             }
             if items.isEmpty {
-                Button(action: onAdd) {
-                    Label("Add \(category.addPhrase)", systemImage: "plus")
-                        .font(.dm(14, .medium))
-                        .foregroundStyle(Color.cream.opacity(0.9))
-                        .frame(width: 150, height: 70)
-                        .background(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.cream.opacity(0.5), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])))
-                }
+                AddSlot(title: "Add \(category.addPhrase)", action: onAdd)
+                    .frame(width: 150, height: 70)
                 .padding(.top, hangs ? 30 : 0)
             }
         }
-        .frame(height: hangs ? 148 : 84, alignment: hangs ? .top : .bottom)
+        .frame(height: hangs ? 132 : 74, alignment: hangs ? .top : .bottom)
     }
 }
 
@@ -147,40 +199,55 @@ struct TagFields: View {
     @Binding var closed: Bool
     @Binding var campusOK: Bool
 
+    private var columns: [GridItem] { [GridItem(.flexible(), spacing: 8), GridItem(.flexible())] }
+
     var body: some View {
-        VStack(spacing: 0) {
-            row("Name") {
-                TextField("Name", text: $name).multilineTextAlignment(.trailing).font(.dm(16, .medium))
-            }
-            row("Category") {
-                Picker("Category", selection: $category) {
-                    ForEach(Category.allCases) { Text($0.singular).tag($0) }
+        VStack(spacing: 4) {
+            LazyVGrid(columns: columns, spacing: 8) {
+                card("Name") { TextField("Name", text: $name) }
+                card("Color") { TextField("Color", text: $color) }
+                picker("Category", value: category.singular) {
+                    Picker("Category", selection: $category) {
+                        ForEach(Category.allCases) { Text($0.singular).tag($0) }
+                    }
+                }
+                picker("Warmth", value: warmth.rawValue) {
+                    Picker("Warmth", selection: $warmth) {
+                        ForEach(Warmth.allCases) { Text($0.rawValue).tag($0) }
+                    }
                 }
             }
-            row("Color") {
-                TextField("Color", text: $color).multilineTextAlignment(.trailing).font(.dm(16, .medium))
-            }
-            row("Warmth") {
-                Picker("Warmth", selection: $warmth) {
-                    ForEach(Warmth.allCases) { Text($0.rawValue).tag($0) }
-                }
-            }
-            if category == .shoes {
-                row("Closed shoes") { Toggle("Closed shoes", isOn: $closed).labelsHidden().tint(.oak) }
-            }
-            row("OK for campus") { Toggle("OK for campus", isOn: $campusOK).labelsHidden().tint(.oak) }
+            if category == .shoes { Toggle("Closed shoes", isOn: $closed).frame(minHeight: 46) }
+            Toggle("OK for campus", isOn: $campusOK).frame(minHeight: 46)
         }
-        .pickerStyle(.menu)
+        .font(.dm(15, .medium))
+        .tint(.oak)
     }
 
-    private func row<C: View>(_ label: String, @ViewBuilder _ control: () -> C) -> some View {
-        HStack {
-            Text(label).font(.dm(15)).foregroundStyle(Color.oak)
-            Spacer(minLength: 16)
-            control()
+    private func picker<C: View>(_ label: String, value: String, @ViewBuilder _ options: () -> C) -> some View {
+        Menu(content: options) {
+            card(label) {
+                HStack {
+                    Text(value).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 11))
+                }
+            }
         }
-        .frame(minHeight: 50)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.tan.opacity(0.5)).frame(height: 1) }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityValue(value)
+    }
+
+    private func card<C: View>(_ label: String, @ViewBuilder _ control: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label).font(.dm(12, .medium)).foregroundStyle(Color.oak)
+            control().font(.dm(15, .semibold)).foregroundStyle(Color.ink)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+        .background(Color.beige.opacity(0.6), in: RoundedRectangle(cornerRadius: Radius.card))
     }
 }
 
@@ -189,49 +256,81 @@ struct ItemSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Environment(AppModel.self) private var app
+    @Query(sort: \Look.saved, order: .reverse) private var looks: [Look]
+    @Query private var items: [Item]
     @AppStorage(Kept.key) private var keptRaw = ""
     @State private var confirmDelete = false
+    @State private var look: Look?
 
     private var wornText: String {
-        guard let last = item.lastWorn else { return "Not worn yet." }
+        guard let last = item.lastWorn else { return "Not worn yet" }
         let times = item.wornCount == 1 ? "once" : "\(item.wornCount) times"
-        return "Worn \(times). Last worn \(last.formatted(.relative(presentation: .named)))."
+        return "Worn \(times), last \(last.formatted(.relative(presentation: .named)))"
     }
 
     var body: some View {
-        NavigationStack {
+        let mine = looks.filter { $0.itemIDs.contains(item.id) }
+        VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Cabinet { Garment(item: item).padding(.horizontal, 40).padding(.vertical, 32) }
-                        .frame(height: 300)
+                VStack(alignment: .leading, spacing: 14) {
+                    ScreenHeader(title: item.name.isEmpty ? item.category.singular : item.name, subtitle: wornText) {
+                        Button("Done") { dismiss() }.buttonStyle(.pill)
+                    }
+                    Cabinet { Garment(item: item).padding(.horizontal, 40).padding(.top, 28).padding(.bottom, 20) }
+                        .frame(height: 250)
                     TagFields(name: $item.name, category: $item.category, color: $item.color, warmth: $item.warmth, closed: $item.closed, campusOK: $item.campusOK)
-                    Text(wornText).font(.dm(14)).foregroundStyle(Color.oak)
-                    Button {
-                        var k = Kept.decode(keptRaw)
-                        k[item.category] = item.id
-                        keptRaw = Kept.encode(k)
-                        app.screen = .today
-                        dismiss()
-                    } label: { Label("Build today around this", systemImage: "pin") }
-                    .buttonStyle(.filled)
-                    Button("Delete from closet", role: .destructive) { confirmDelete = true }
-                        .font(.dm(16, .medium))
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                    if !mine.isEmpty {
+                        Text("Looks with this piece").font(.dm(15, .semibold))
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(mine) { l in
+                                    let pieces = l.pieces(from: items)
+                                    Button { look = l } label: {
+                                        Cabinet(radius: Radius.card) { MiniLook(pieces: pieces) }.frame(width: 104, height: 136)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(names(pieces))
+                                }
+                            }
+                        }
+                        .scrollClipDisabled()
+                    }
                 }
                 .padding(20)
             }
-            .background(Color.cream)
-            .navigationTitle(item.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() } }
-            .confirmationDialog("Delete \(item.name.lowercasedFirst)?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) {
+            .scrollDismissesKeyboard(.interactively)
+            HStack(spacing: 10) {
+                Button("Delete", role: .destructive) { confirmDelete = true }
+                    .font(.cloButton)
+                    .foregroundStyle(Color.danger)
+                    .frame(width: 100, height: Height.button)
+                    .background(Color.dangerSoft, in: RoundedRectangle(cornerRadius: Radius.button))
+                    .buttonStyle(.plain)
+                Button("Build today around this") {
+                    var k = Kept.decode(keptRaw)
+                    k[item.category] = item.id
+                    keptRaw = Kept.encode(k)
+                    app.screen = .today
                     dismiss()
-                    context.delete(item)
                 }
-            } message: {
-                Text("Saved looks keep the other pieces.")
+                .buttonStyle(.filled)
             }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
         }
+        .background(Color.cream)
+        .confirmationDialog("Delete \(item.name.lowercasedFirst)?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                dismiss()
+                context.delete(item)
+            }
+        } message: {
+            Text("Saved looks keep the other pieces.")
+        }
+        .sheet(item: $look) { l in
+            LookSheet(look: l, pieces: l.pieces(from: items)) { context.delete(l) }
+        }
+        // A look opened from here can send the person to Today.
+        .onChange(of: app.screen) { dismiss() }
     }
 }

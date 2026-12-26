@@ -19,12 +19,15 @@ Look: a warm wooden wardrobe with soft light from above.
 | Cream | `#F7F1E7` | Main background |
 | Warm light | `#FFD68C` | Glow only, never text |
 | Sage | `#7C8466` | Small accent, never small text |
+| Danger | `#A63A2B` | Delete and errors |
+| Danger soft | `#F6E1DA` | Behind Delete |
 
 Contrast on cream: dark text 12.9:1, Oak 5.0:1, Sage 3.5:1 (not for small text).
 
 ## Type and logo
 
-- Logo: "CLO" in widely spaced capitals. The website pairs it with a folded C in walnut (`website/mark.svg`). Use the symbol alone for the favicon. The app wordmark stays unchanged.
+- Logo: "CLO" in widely spaced capitals. The website pairs it with a folded C in walnut (`website/mark.svg`). Use the symbol alone for the favicon.
+- App: the 2C aparador, a rounded walnut wardrobe with its right door open to warm light. It is the iOS app icon and sits beside the wordmark on the welcome screen. The website still uses the folded C.
 - Open the sample closet with all nine garments on cream. Spiral them into a draggable circle on scroll. Keep the circle still for reduced motion. Show the selected outfit as a flat lay and use iPhone captures for the app controls.
 - The footer closes the lookbook. Show the upper half of the full-width walnut CLO wordmark on cream. The strokes widen slightly as the page ends. With reduced motion, use the final weight throughout.
 - The lookbook cover opens with the headline, one line and a "Try the sample closet" button, then uses the three portraits as the letters C, L and O. Scrolling opens the letters into full photos. With reduced motion, switch directly between the two layouts.
@@ -33,7 +36,9 @@ Contrast on cream: dark text 12.9:1, Oak 5.0:1, Sage 3.5:1 (not for small text).
 ## Lighting, wood, photos
 
 - One warm light strip at the top of each wardrobe space, fading down, soft shadows under clothes.
-- Wood only where clothes are displayed. Text and controls stay on plain cream.
+- Light oak inside, walnut frame outside, so dark and light clothes both stand out.
+- Wood only where clothes are displayed. Text and controls stay on plain cream. Piece names and add slots are the only words on wood, in dark text.
+- The bottom navigation hangs from a brass rail: the open tab is a walnut clothes tag that slides and swings.
 - Real clothes, natural light, plain background, no heavy filters.
 
 ## Voice

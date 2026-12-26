@@ -5,17 +5,22 @@ struct TodayView: View {
     @Environment(\.modelContext) private var context
     @Environment(AppModel.self) private var app
     @Environment(WeatherStore.self) private var weather
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Query(sort: \Item.added) private var items: [Item]
     @Query private var looks: [Look]
     @Query private var plans: [Plan]
     @AppStorage("today.day") private var day = ""
     @AppStorage("today.shuffles") private var shuffles = 0
+    /// Pieces swiped to but not kept, so letting go of Keep doesn't change the outfit.
+    @AppStorage("today.picks") private var picksRaw = ""
     @AppStorage(Kept.key) private var keptRaw = ""
     @AppStorage(DressCode.key) private var codesRaw = DressCode.standard
     @State private var selected = Date.now.startOfDay
+    @State private var planPicks: [Category: UUID] = [:]
     @State private var planShuffle = 0
+    @State private var history: [[Category: UUID]] = []
     @State private var anyway = false
-    @State private var editing: Category?
+    @State private var planning = false
     @State private var toast: Toast?
 
     private var today: Date { Date.now.startOfDay }
@@ -27,34 +32,35 @@ struct TodayView: View {
 
     private var outfit: [Category: Item] {
         if isToday {
-            return Stylist.pick(items, weather: dayWeather, kept: kept, shuffle: shuffles, day: day, today: today, code: code)
+            let fixed = Kept.decode(picksRaw).merging(kept) { _, k in k }
+            return Stylist.pick(items, weather: dayWeather, kept: fixed, shuffle: shuffles, day: day, today: today, code: code)
         }
-        if let plan {
-            return Dictionary(plan.pieces(from: items).map { ($0.category, $0) }, uniquingKeysWith: { a, _ in a })
-        }
-        return Stylist.pick(items, weather: dayWeather, kept: [:], shuffle: planShuffle, day: Plan.key(selected), today: today, code: code)
+        if code == .uniform { return [:] }
+        var out = suggestion(planShuffle)
+        // A planned piece shows even if the dress code would skip it.
+        for item in plan?.pieces(from: items) ?? [] { out[item.category] = item }
+        for (c, id) in planPicks { if let item = items.first(where: { $0.id == id }) { out[c] = item } }
+        return out
+    }
+
+    private func suggestion(_ shuffle: Int) -> [Category: Item] {
+        Stylist.pick(items, weather: dayWeather, kept: [:], shuffle: shuffle, day: Plan.key(selected), today: today, code: code)
     }
 
     var body: some View {
         let outfit = outfit
         VStack(alignment: .leading, spacing: 12) {
             header
-            WeekStrip(selected: $selected, planned: Set(plans.map { Plan.key($0.day) }))
             Cabinet {
-                if code == .uniform {
-                    uniform
-                } else {
-                    OutfitRack(outfit: outfit, kept: isToday ? Set(kept.keys) : [], onTap: { editing = $0 }, onAdd: { app.add($0) })
-                }
+                if code == .uniform { uniform } else { rack(outfit) }
             }
-            .gesture(DragGesture(minimumDistance: 24).onEnded { v in
-                if abs(v.translation.width) > 70, abs(v.translation.width) > abs(v.translation.height) { shuffle() }
-            })
-            .accessibilityAction(named: "Shuffle") { shuffle() }
             if code != .uniform {
                 caption(outfit)
-                if isToday, items.count < 9 { progress }
-                actions(outfit)
+                if outfit.isEmpty {
+                    Button("Add your first piece") { app.add() }.buttonStyle(.filled)
+                } else {
+                    actions(outfit)
+                }
             }
         }
         .padding(.horizontal, 20)
@@ -65,130 +71,130 @@ struct TodayView: View {
         .animation(.smooth, value: toast?.id)
         .animation(.smooth, value: selected)
         .onAppear(perform: rollDay)
-        .onChange(of: selected) { planShuffle = 0; anyway = false }
-        .task { await weather.refresh() }
-        .sheet(item: $editing) { cat in
-            SwapSheet(category: cat, current: outfit[cat], options: items.filter { $0.category == cat },
-                      isKept: isToday ? kept[cat] != nil : plan != nil,
-                      keepTitle: isToday ? "Keep" : "Plan",
-                      onPick: { pick($0, outfit: outfit) },
-                      onRelease: isToday && kept[cat] != nil ? { release(cat) } : nil)
-                .presentationDetents([.height(320)])
+        .onChange(of: selected) {
+            planShuffle = 0
+            planPicks = [:]
+            anyway = false
         }
-        .sensoryFeedback(.selection, trigger: shuffles + planShuffle)
+        .task { await weather.refresh() }
+        .sheet(isPresented: $planning) {
+            WeekPlanner(items: items, plans: plans, today: isToday ? outfit : [:]) { selected = $0 }
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: shuffles + planShuffle)
     }
 
     // MARK: Parts
 
     private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(isToday ? greeting : "Planning ahead").font(.dm(13, .medium)).foregroundStyle(Color.oak)
+        HStack(spacing: 8) {
+            if !isToday {
+                RoundIcon(systemName: "chevron.left", label: "Back to today") { selected = today }
+            }
+            VStack(alignment: .leading, spacing: 1) {
                 Text(isToday ? "Today" : selected.formatted(.dateTime.weekday(.wide)))
-                    .font(.dm(32, .bold, relativeTo: .largeTitle)).foregroundStyle(Color.walnut)
-                Label(code == .free ? "Free dress" : code.title, systemImage: code == .uniform ? "person.crop.rectangle" : "building.columns")
+                    .font(.dm(30, .bold, relativeTo: .largeTitle)).foregroundStyle(Color.walnut)
+                    .accessibilityAddTraits(.isHeader)
+                Text("\(selected.formatted(isToday ? .dateTime.weekday(.abbreviated).month(.abbreviated).day() : .dateTime.month(.abbreviated).day())) · \(code.title)")
                     .font(.dm(13, .medium)).foregroundStyle(Color.oak)
             }
-            Spacer()
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            Spacer(minLength: 0)
             WeatherChip(day: selected)
+            if isToday { RoundIcon(systemName: "calendar", label: "Plan your week") { planning = true } }
         }
     }
 
-    private var greeting: String {
-        switch Calendar.current.component(.hour, from: .now) {
-        case ..<12: "Good morning"
-        case ..<18: "Good afternoon"
-        default: "Good evening"
+    private func rack(_ outfit: [Category: Item]) -> some View {
+        let choices = Stylist.allowed(items, code: code)
+        return GeometryReader { g in
+            VStack(spacing: 0) {
+                ForEach(Category.allCases) { c in
+                    RackRow(category: c,
+                            options: options(c, from: choices, current: outfit[c]),
+                            current: outfit[c],
+                            kept: isToday ? kept[c] != nil : nil,
+                            onPick: { choose($0, over: outfit) },
+                            onKeep: { toggleKeep(c, outfit) },
+                            onAdd: { app.add(c) })
+                        .frame(height: g.size.height * (c == .top ? 0.42 : c == .bottom ? 0.385 : 0.195))
+                }
+            }
         }
+    }
+
+    private func options(_ c: Category, from choices: [Item], current: Item?) -> [Item] {
+        let mine = choices.filter { $0.category == c }
+        guard let current, !mine.contains(where: { $0.id == current.id }) else { return mine }
+        return [current] + mine
     }
 
     private var uniform: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "person.crop.rectangle").font(.system(size: 36, weight: .light)).foregroundStyle(Color.warmLight)
-            Text("Uniform day").font(.dm(22, .semibold)).foregroundStyle(Color.cream)
-            Text("Nothing to pick. Enjoy the easy morning.").font(.dm(15)).foregroundStyle(Color.beige)
+        VStack(spacing: 8) {
+            Text("Uniform day").font(.cloHeading).foregroundStyle(Color.walnut)
+            Text("Nothing to pick. Enjoy the easy morning.").font(.dm(15)).multilineTextAlignment(.center)
             Button("Pick an outfit anyway") { withAnimation(.smooth) { anyway = true } }
-                .font(.dm(15, .semibold))
-                .foregroundStyle(Color.cream)
-                .padding(.horizontal, 16).frame(minHeight: 44)
-                .overlay(Capsule().strokeBorder(Color.cream.opacity(0.6)))
+                .buttonStyle(.pill)
                 .padding(.top, 6)
         }
         .padding(24)
+        .background(Color.cream, in: .rect(cornerRadius: Radius.sheet))
+        .padding(24)
     }
 
-    @ViewBuilder
     private func caption(_ outfit: [Category: Item]) -> some View {
         let pieces = Category.allCases.compactMap { outfit[$0] }
-        VStack(alignment: .leading, spacing: 3) {
-            if pieces.isEmpty {
-                Text("Add a top, a bottom and shoes").font(.dm(17, .semibold))
-                Text("Your first outfit is three pieces away.").font(.dm(14)).foregroundStyle(Color.oak)
-            } else {
-                Text(names(pieces))
-                    .font(.dm(17, .semibold))
-                    .lineLimit(2)
-                Text(!isToday && plan != nil ? "Planned for \(selected.formatted(.dateTime.weekday(.wide)))."
-                     : Stylist.reason(outfit, weather: dayWeather, today: today, code: code))
-                    .font(.dm(14)).foregroundStyle(Color.oak)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var progress: some View {
-        let thin = Category.allCases.min { a, b in items.count { $0.category == a } < items.count { $0.category == b } }
-        return Button { app.add(thin) } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Add \(9 - items.count) more pieces for better ideas").font(.dm(14, .semibold))
-                    ProgressView(value: Double(items.count), total: 9).tint(.oak)
+        return HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                if pieces.isEmpty {
+                    Text("Add a top, a bottom and shoes").font(.dm(17, .semibold))
+                    Text("Your first outfit is three pieces away.").font(.dm(14)).foregroundStyle(Color.oak)
+                } else {
+                    Text(!isToday && plan != nil && planPicks.isEmpty ? "Planned for \(selected.formatted(.dateTime.weekday(.wide)))."
+                         : Stylist.reason(outfit, weather: dayWeather, today: today, code: code))
+                        .font(.dm(17, .semibold)).foregroundStyle(Color.walnut)
+                    Text(names(pieces)).font(.dm(14)).foregroundStyle(Color.oak)
                 }
-                Image(systemName: "plus.circle.fill").font(.system(size: 22)).foregroundStyle(Color.walnut)
             }
-            .padding(12)
-            .background(Color.beige.opacity(0.7), in: RoundedRectangle(cornerRadius: 12))
+            // One line keeps the rack from resizing when Undo appears.
+            .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+            .minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if isToday, !history.isEmpty {
+                RoundIcon(systemName: "arrow.uturn.backward", label: "Previous outfit") { goBack() }
+                    .transition(.scale.combined(with: .opacity))
+            }
+            if isToday, !pieces.isEmpty {
+                RoundIcon(image: Image(isSaved(outfit) ? "icon-saved-fill" : "icon-saved"), label: isSaved(outfit) ? "Remove from looks" : "Save this look") {
+                    toggleSave(outfit)
+                }
+            }
         }
-        .buttonStyle(.plain)
     }
 
     private func actions(_ outfit: [Category: Item]) -> some View {
         let worn = !outfit.isEmpty && outfit.values.allSatisfy { ($0.lastWorn ?? .distantPast) >= today }
         return HStack(spacing: 10) {
+            Button { shuffle(outfit) } label: { Label("Shuffle", image: "icon-shuffle") }
+                .buttonStyle(.outline)
+                .containerRelativeFrame(.horizontal) { w, _ in (w - 50) * 0.4 }
+                .disabled(isToday && kept.count == Category.allCases.count)
             if isToday {
-                RoundIcon(systemName: "arrow.uturn.backward", label: "Previous outfit") {
-                    withAnimation(.smooth(duration: 0.35)) { shuffles = max(0, shuffles - 1) }
-                }
-                .disabled(shuffles == 0)
-                .opacity(shuffles == 0 ? 0.4 : 1)
-                RoundIcon(image: Image(isSaved(outfit) ? "icon-saved-fill" : "icon-saved"), label: isSaved(outfit) ? "Remove from looks" : "Save this look") {
-                    toggleSave(outfit)
-                }
-                Button(action: shuffle) { Label("Shuffle", image: "icon-shuffle") }
-                    .buttonStyle(.outline)
-                    .disabled(outfit.isEmpty)
                 Button { wear(outfit) } label: {
-                    Label {
-                        Text(worn ? "Worn" : "Wear")
-                    } icon: {
-                        worn ? Image(systemName: "checkmark") : Image("icon-closet")
-                    }
+                    if worn { Label("Worn today", systemImage: "checkmark") } else { Text("Wear this") }
                 }
                 .buttonStyle(.filled)
-                .disabled(outfit.isEmpty || worn)
+                .disabled(worn)
                 .opacity(worn ? 0.7 : 1)
-            } else {
-                Button(action: shuffle) { Label("Shuffle", image: "icon-shuffle") }
-                    .buttonStyle(.outline)
-                    .disabled(outfit.isEmpty)
-                if let plan {
-                    Button { context.delete(plan); toast = Toast(text: "Plan cleared.") } label: { Label("Clear plan", systemImage: "xmark") }
-                        .buttonStyle(.filled)
-                } else {
-                    Button { savePlan(outfit) } label: { Label("Plan this", systemImage: "calendar.badge.plus") }
-                        .buttonStyle(.filled)
-                        .disabled(outfit.isEmpty)
+            } else if let plan, planPicks.isEmpty {
+                Button("Clear plan") {
+                    context.delete(plan)
+                    toast = Toast(text: "Plan cleared.")
                 }
+                .buttonStyle(.filled)
+            } else {
+                Button("Plan this") { savePlan(outfit) }
+                    .buttonStyle(.filled)
             }
         }
     }
@@ -201,44 +207,68 @@ struct TodayView: View {
         day = key
         shuffles = 0
         keptRaw = ""
+        picksRaw = ""
+        history = []
         if let plan = plans.first(where: { Calendar.current.isDateInToday($0.day) }) {
-            let ids = plan.pieces(from: items).map { ($0.category, $0.id) }
-            keptRaw = Kept.encode(Dictionary(ids, uniquingKeysWith: { a, _ in a }))
+            keptRaw = Kept.encode(ids(Dictionary(plan.pieces(from: items).map { ($0.category, $0) }, uniquingKeysWith: { a, _ in a })))
         }
     }
 
-    private func shuffle() {
+    private func ids(_ outfit: [Category: Item]) -> [Category: UUID] { outfit.mapValues(\.id) }
+
+    /// Skips shuffles that would land on the outfit already showing.
+    private func shuffle(_ outfit: [Category: Item]) {
+        let before = ids(outfit)
         withAnimation(.smooth(duration: 0.35)) {
             if isToday {
-                shuffles += 1
+                history.append(before)
+                picksRaw = ""
+                for _ in 0..<12 {
+                    shuffles += 1
+                    if ids(self.outfit) != before { break }
+                }
             } else {
-                if let plan { context.delete(plan) }
-                planShuffle += 1
+                for _ in 0..<12 {
+                    planShuffle += 1
+                    planPicks = ids(suggestion(planShuffle))
+                    if planPicks != before { break }
+                }
             }
         }
     }
 
-    private func pick(_ item: Item, outfit: [Category: Item]) {
-        if isToday {
-            var k = kept
-            k[item.category] = item.id
-            withAnimation(.smooth) { keptRaw = Kept.encode(k) }
-        } else {
-            var o = outfit
-            o[item.category] = item
-            withAnimation(.smooth) { savePlan(o) }
-        }
+    private func choose(_ item: Item, over outfit: [Category: Item]) {
+        guard outfit[item.category]?.id != item.id else { return }
+        guard isToday else { planPicks[item.category] = item.id; return }
+        withAnimation(.smooth) { history.append(ids(outfit)) }
+        pin(item.category, item.id)
     }
 
-    private func release(_ c: Category) {
-        var k = kept
-        k[c] = nil
-        withAnimation(.smooth) { keptRaw = Kept.encode(k) }
+    /// Shows a piece today without changing whether that row is kept.
+    private func pin(_ c: Category, _ id: UUID) {
+        var k = kept, p = Kept.decode(picksRaw)
+        if k[c] != nil { k[c] = id; keptRaw = Kept.encode(k) } else { p[c] = id; picksRaw = Kept.encode(p) }
+    }
+
+    private func toggleKeep(_ c: Category, _ outfit: [Category: Item]) {
+        guard let id = outfit[c]?.id else { return }
+        var k = kept, p = Kept.decode(picksRaw)
+        if k[c] == nil { k[c] = id; p[c] = nil } else { k[c] = nil; p[c] = id }
+        keptRaw = Kept.encode(k)
+        picksRaw = Kept.encode(p)
+    }
+
+    private func goBack() {
+        withAnimation(.smooth(duration: 0.35)) {
+            guard let last = history.popLast() else { return }
+            for (c, id) in last { pin(c, id) }
+        }
     }
 
     private func savePlan(_ outfit: [Category: Item]) {
         if let plan { context.delete(plan) }
         context.insert(Plan(day: selected, itemIDs: Category.allCases.compactMap { outfit[$0]?.id }))
+        planPicks = [:]
         toast = Toast(text: "Planned for \(selected.formatted(.dateTime.weekday(.wide))).")
     }
 
@@ -274,34 +304,185 @@ struct TodayView: View {
     }
 }
 
-struct WeekStrip: View {
-    @Binding var selected: Date
-    let planned: Set<String>
+/// One swipeable row of the open closet. The centred piece is the one you wear.
+struct RackRow: View {
+    let category: Category
+    let options: [Item]
+    let current: Item?
+    /// Nil hides the Keep button.
+    let kept: Bool?
+    let onPick: (Item) -> Void
+    let onKeep: () -> Void
+    let onAdd: () -> Void
+    @State private var centred: UUID?
+
+    init(category: Category, options: [Item], current: Item?, kept: Bool?,
+         onPick: @escaping (Item) -> Void, onKeep: @escaping () -> Void, onAdd: @escaping () -> Void) {
+        self.category = category
+        self.options = options
+        self.current = current
+        self.kept = kept
+        self.onPick = onPick
+        self.onKeep = onKeep
+        self.onAdd = onAdd
+        _centred = State(initialValue: current?.id)
+    }
+
+    private var hangs: Bool { category != .shoes }
+    private var railTop: CGFloat { category == .top ? 18 : 6 }
 
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(0..<7, id: \.self) { i in
-                let d = Calendar.current.date(byAdding: .day, value: i, to: Date.now.startOfDay)!
-                let on = Calendar.current.isDate(d, inSameDayAs: selected)
-                Button { selected = d } label: {
-                    VStack(spacing: 4) {
-                        Text(i == 0 ? "Today" : d.formatted(.dateTime.weekday(.abbreviated)))
-                            .font(.dm(11, .medium))
-                            .foregroundStyle(on ? Color.walnut : Color.oak)
-                        Text(d.formatted(.dateTime.day()))
-                            .font(.dm(15, .semibold))
-                            .frame(width: 34, height: 34)
-                            .foregroundStyle(on ? Color.cream : Color.ink)
-                            .background(on ? Color.walnut : Color.clear, in: Circle())
-                        Circle().fill(planned.contains(Plan.key(d)) ? Color.oak : .clear).frame(width: 5, height: 5)
+        GeometryReader { g in
+            let slot = g.size.width * 0.58
+            ZStack(alignment: .top) {
+                if hangs { Rail().padding(.top, railTop) } else { Shelf() }
+                if options.isEmpty {
+                    AddSlot(title: "Add \(category.addPhrase)", action: onAdd)
+                        .frame(width: slot)
+                        .padding(.top, hangs ? railTop + 18 : 20)
+                        .padding(.bottom, 12)
+                } else {
+                    ScrollView(.horizontal) {
+                        LazyHStack(spacing: 0) {
+                            ForEach(options) { item in
+                                piece(item)
+                                    .frame(width: slot, height: g.size.height)
+                                    .contentShape(.rect)
+                                    .onTapGesture { onPick(item) }
+                                    .scrollTransition(.interactive.threshold(.visible(0.95)), axis: .horizontal) { view, phase in
+                                        view.opacity(1 - min(0.65, abs(phase.value)))
+                                    }
+                            }
+                        }
+                        .scrollTargetLayout()
                     }
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentMargins(.horizontal, (g.size.width - slot) / 2, for: .scrollContent)
+                    .scrollTargetBehavior(.viewAligned)
+                    .scrollPosition(id: $centred, anchor: .center)
+                    .scrollIndicators(.hidden)
+                    .onScrollPhaseChange { _, phase in
+                        if phase == .idle, let item = options.first(where: { $0.id == centred }), item.id != current?.id { onPick(item) }
+                    }
+                    .sensoryFeedback(.selection, trigger: centred)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(category.singular)
+                    .accessibilityValue(current?.name ?? "None")
+                    .accessibilityAdjustableAction { step($0) }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(d.formatted(.dateTime.weekday(.wide).month().day()) + (planned.contains(Plan.key(d)) ? ", planned" : ""))
-                .accessibilityAddTraits(on ? .isSelected : [])
             }
+            .overlay(alignment: .bottomTrailing) { if let kept, current != nil { keepButton(kept) } }
         }
+        .onChange(of: current?.id) { _, id in withAnimation(.smooth(duration: 0.35)) { centred = id } }
+    }
+
+    private func piece(_ item: Item) -> some View {
+        VStack(spacing: hangs ? -13 : 0) {
+            if hangs { Hanger().frame(width: 92, height: 36) }
+            Garment(item: item, alignment: hangs ? .top : .bottom)
+        }
+        .padding(.top, hangs ? railTop - 3 : 20)
+        .padding(.bottom, 8)
+        .padding(.horizontal, 6)
+    }
+
+    private func keepButton(_ on: Bool) -> some View {
+        Button(action: onKeep) {
+            Label(on ? "Kept" : "Keep", systemImage: on ? "pin.fill" : "pin")
+                .font(.dm(12, .semibold))
+                .padding(.horizontal, 10)
+                .frame(minHeight: 30)
+                .foregroundStyle(on ? Color.cream : Color.walnut)
+                .background(on ? Color.walnut : Color.cream, in: Capsule())
+                .frame(minHeight: Height.tap)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .padding(.trailing, 10)
+        .padding(.bottom, 2)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .sensoryFeedback(.impact(weight: .light), trigger: on)
+        .accessibilityLabel("Keep \(current?.name.lowercasedFirst ?? "")")
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func step(_ direction: AccessibilityAdjustmentDirection) {
+        guard let i = options.firstIndex(where: { $0.id == current?.id }) else { return }
+        let next = i + (direction == .increment ? 1 : -1)
+        if options.indices.contains(next) { onPick(options[next]) }
+    }
+}
+
+/// The next seven days. Tap one to plan it on the rack.
+struct WeekPlanner: View {
+    let items: [Item]
+    let plans: [Plan]
+    let today: [Category: Item]
+    let onOpen: (Date) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Environment(WeatherStore.self) private var weather
+    @AppStorage(DressCode.key) private var codesRaw = DressCode.standard
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ScreenHeader(title: "Your week", subtitle: "Tap a day to plan it yourself") {
+                Button("Done") { dismiss() }.buttonStyle(.pill)
+            }
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(0..<7, id: \.self) { i in
+                        row(Calendar.current.date(byAdding: .day, value: i, to: Date.now.startOfDay)!, isToday: i == 0)
+                    }
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 24)
+        .background(Color.cream)
+        .presentationDragIndicator(.visible)
+    }
+
+    private func row(_ day: Date, isToday: Bool) -> some View {
+        let code = DressCode.of(day, in: codesRaw)
+        let planned = plans.first { Calendar.current.isDate($0.day, inSameDayAs: day) }?.pieces(from: items) ?? []
+        let pieces = isToday && !today.isEmpty ? Category.allCases.compactMap { today[$0] } : planned
+        let title = code == .uniform ? "Uniform day" : pieces.isEmpty ? "CLO will pick" : shortName(pieces)
+        return Button { onOpen(day); dismiss() } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(isToday ? "Today" : day.formatted(.dateTime.weekday(.abbreviated).day())).font(.dm(15, .semibold))
+                    if let w = weather.on(day) {
+                        Label("\(Int(w.tempC.rounded()))°", systemImage: w.symbol).font(.dm(13)).foregroundStyle(Color.oak)
+                    }
+                }
+                .frame(width: 66, alignment: .leading)
+                Group {
+                    if code == .uniform {
+                        RoundedRectangle(cornerRadius: Radius.card).fill(Color.beige.opacity(0.7))
+                            .overlay { Image(systemName: "person.crop.rectangle").foregroundStyle(Color.oak) }
+                    } else if pieces.isEmpty {
+                        RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Color.tan, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
+                            .overlay { Image(systemName: "plus").foregroundStyle(Color.oak) }
+                    } else {
+                        Cabinet(radius: Radius.card) {
+                            HStack(spacing: 2) { ForEach(pieces) { Garment(item: $0) } }.padding(5).padding(.top, 7)
+                        }
+                    }
+                }
+                .frame(width: 136, height: 82)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.dm(15, .semibold)).lineLimit(2)
+                    Text(code == .uniform ? "Nothing to pick" : code.title).font(.dm(13)).foregroundStyle(Color.oak)
+                }
+                Spacer(minLength: 0)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.vertical, 8)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.tan.opacity(0.4)).frame(height: 1) }
+        .accessibilityLabel("\(day.formatted(.dateTime.weekday(.wide).month().day())), \(title), \(code.title)")
     }
 }
 
@@ -337,126 +518,12 @@ struct WeatherChip: View {
             }
             .font(.dm(13, .semibold))
             .foregroundStyle(Color.walnut)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 36)
-            .background(Color.beige.opacity(0.7), in: Capsule())
+            .padding(.horizontal, 13)
+            .lineLimit(1)
+            .frame(minHeight: Height.tap)
+            .background(Color.beige, in: Capsule())
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
         }
         .accessibilityLabel("Weather: \(w?.summary ?? "not set"). Change")
-    }
-}
-
-/// Top on a hanger, bottom under it, shoes on the shelf. Layout follows the branding mock.
-struct OutfitRack: View {
-    let outfit: [Category: Item]
-    let kept: Set<Category>
-    let onTap: (Category) -> Void
-    let onAdd: (Category) -> Void
-
-    var body: some View {
-        GeometryReader { g in
-            let w = g.size.width, h = g.size.height
-            ZStack {
-                Rail().frame(width: w - 36).position(x: w / 2, y: 30)
-                Shelf().frame(width: w).position(x: w / 2, y: h - 14)
-                if outfit[.top] != nil {
-                    Hanger().frame(width: 74, height: 30).position(x: w / 2, y: 40)
-                }
-                slot(.top, size: CGSize(width: w * 0.66, height: h * 0.40), center: CGPoint(x: w / 2, y: 54 + h * 0.20), align: .top)
-                slot(.bottom, size: CGSize(width: w * 0.52, height: h * 0.42), center: CGPoint(x: w * 0.46, y: h * 0.70 - 6), align: .top)
-                slot(.shoes, size: CGSize(width: w * 0.36, height: h * 0.15), center: CGPoint(x: w * 0.76, y: h - 20 - h * 0.075), align: .bottom)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func slot(_ c: Category, size: CGSize, center: CGPoint, align: Alignment) -> some View {
-        Group {
-            if let item = outfit[c] {
-                Button { onTap(c) } label: {
-                    Garment(item: item, alignment: align)
-                        .overlay(alignment: align == .top ? .topTrailing : .topLeading) {
-                            if kept.contains(c) { KeptBadge() }
-                        }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(item.name)\(kept.contains(c) ? ", kept" : "")")
-                .accessibilityHint("Keep it or swap it")
-                .id(item.id)
-                .transition(.opacity.combined(with: .scale(0.94, anchor: align == .top ? .top : .bottom)))
-            } else {
-                Button { onAdd(c) } label: {
-                    VStack(spacing: 6) {
-                        Image(systemName: "plus")
-                        Text("Add \(c.addPhrase)").font(.dm(14, .medium))
-                    }
-                    .foregroundStyle(Color.cream.opacity(0.9))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.cream.opacity(0.5), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])))
-                    .padding(6)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .frame(width: size.width, height: size.height)
-        .position(center)
-    }
-}
-
-struct KeptBadge: View {
-    var body: some View {
-        Label("Kept", systemImage: "pin.fill")
-            .font(.dm(12, .semibold))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .foregroundStyle(Color.walnut)
-            .background(Color.cream, in: Capsule())
-            .shadow(color: .black.opacity(0.25), radius: 3, y: 2)
-    }
-}
-
-struct SwapSheet: View {
-    let category: Category
-    let current: Item?
-    let options: [Item]
-    let isKept: Bool
-    let keepTitle: String
-    let onPick: (Item) -> Void
-    let onRelease: (() -> Void)?
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(category.rawValue).font(.dm(22, .bold)).foregroundStyle(Color.walnut)
-                Spacer()
-                Text("Tap one to \(keepTitle.lowercased()) it").font(.dm(14)).foregroundStyle(Color.oak)
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(options) { item in
-                        Button { onPick(item); dismiss() } label: {
-                            VStack(spacing: 6) {
-                                Garment(item: item)
-                                    .padding(10)
-                                    .frame(width: 104, height: 124)
-                                    .background(Color.beige, in: RoundedRectangle(cornerRadius: 12))
-                                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(item.id == current?.id ? Color.oak : .clear, lineWidth: 2))
-                                Text(item.name).font(.dm(13)).lineLimit(1).frame(width: 104)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(item.id == current?.id ? .isSelected : [])
-                    }
-                }
-            }
-            if let onRelease {
-                Button("Let CLO pick again") { onRelease(); dismiss() }.buttonStyle(.outline)
-            } else if let current, !isKept || keepTitle == "Keep" {
-                Button("\(keepTitle) the \(current.name.lowercasedFirst)") { onPick(current); dismiss() }.buttonStyle(.filled)
-            }
-        }
-        .padding(20)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(Color.cream)
     }
 }

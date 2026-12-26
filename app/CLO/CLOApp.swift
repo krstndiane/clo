@@ -64,12 +64,25 @@ struct MainTabs: View {
     @Environment(AppModel.self) private var app
     var body: some View {
         @Bindable var app = app
-        TabView(selection: $app.screen) {
-            Tab("Today", image: "icon-today", value: .today) { TodayView() }
-            Tab("Closet", image: "icon-closet", value: .closet) { ClosetView() }
-            Tab("Add", image: "icon-add", value: .add) { AddView() }
-            Tab("Community", image: "icon-community", value: .community) { CommunityView() }
-            Tab("You", image: "icon-profile", value: .you) { YouView() }
+        // The bar overlays instead of stacking so the keyboard can cover it.
+        ZStack(alignment: .bottom) {
+            TabView(selection: $app.screen) {
+                Tab(value: .today) { TodayView().toolbarVisibility(.hidden, for: .tabBar) }
+                Tab(value: .closet) { ClosetView().toolbarVisibility(.hidden, for: .tabBar) }
+                Tab(value: .add) { AddView().toolbarVisibility(.hidden, for: .tabBar) }
+                Tab(value: .community) { CommunityView().toolbarVisibility(.hidden, for: .tabBar) }
+                Tab(value: .you) { YouView().toolbarVisibility(.hidden, for: .tabBar) }
+            }
+            .padding(.bottom, 66)
+            TagBar(entries: [
+                .init(id: .today, title: "Today", icon: "icon-today"),
+                .init(id: .closet, title: "Closet", icon: "icon-closet"),
+                .init(id: .add, title: "Add", icon: "icon-add"),
+                .init(id: .community, title: "Community", icon: "icon-community"),
+                .init(id: .you, title: "You", icon: "icon-profile"),
+            ], selection: $app.screen)
+            .ignoresSafeArea(.keyboard)
         }
+        .background(Color.cream.ignoresSafeArea())
     }
 }

@@ -7,166 +7,242 @@ struct YouView: View {
     @Environment(Cloud.self) private var cloud
     @Environment(Store.self) private var store
     @Environment(WeatherStore.self) private var weather
-    @AppStorage("onboarded") private var onboarded = false
+    @AppStorage(DressCode.key) private var codesRaw = DressCode.standard
     @Query private var items: [Item]
-    @Query private var looks: [Look]
-    @Query private var plans: [Plan]
     @State private var signingIn = false
-    @State private var naming = false
     @State private var paywall = false
     @State private var backingUp = false
+    @State private var open: Item?
+    @State private var note: String?
+
+    private enum Page: Hashable { case campus, privacy }
+
+    /// Longest since worn first. Only pieces rested for two weeks, or never worn.
+    private var waiting: [Item] {
+        items.filter { ($0.lastWorn ?? .distantPast) < Date.now.addingTimeInterval(-14 * 86_400) }
+            .sorted { ($0.lastWorn ?? .distantPast) < ($1.lastWorn ?? .distantPast) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 12) {
+                    header
+                    if !waiting.isEmpty { turn }
+                    campusWeek
+                    settings
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 20)
+            }
+            .scrollIndicators(.hidden)
+            .background(Color.cream)
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: Page.self) { page in
+                switch page {
+                case .campus:
+                    ScrollView { DressCodeEditor().padding(20) }
+                        .background(Color.cream)
+                        .navigationTitle("Campus week")
+                case .privacy: PrivacyView()
+                }
+            }
+            .alert(note ?? "", isPresented: Binding { note != nil } set: { if !$0 { note = nil } }) {}
+            .sheet(isPresented: $signingIn) { SignInView { _ in } }
+            .sheet(isPresented: $paywall) { Paywall(reason: .browsing) }
+            .sheet(item: $open) { ItemSheet(item: $0) }
+        }
+        .tint(.walnut)
+    }
+
+    // MARK: Cards
+
+    private var header: some View {
+        ScreenHeader(title: "You", subtitle: cloud.isSignedIn ? cloud.username.map { "@\($0)" } ?? cloud.email
+                     : cloud.isConfigured ? "Sign in to back up and share looks" : "Your closet lives on this phone") {
+            if cloud.isConfigured, !cloud.isSignedIn {
+                Button("Sign in") { signingIn = true }.buttonStyle(.pillDark)
+            }
+        }
+    }
+
+    private var turn: some View {
+        let shown = Array(waiting.prefix(3))
+        return card("Waiting for a turn", detail: shown.allSatisfy { $0.lastWorn == nil } ? "Not worn yet" : "Not worn lately") {
+            HStack(spacing: 10) {
+                ForEach(0..<3, id: \.self) { i in
+                    if i < shown.count {
+                        Button { open = shown[i] } label: {
+                            Cabinet(radius: Radius.card) { Garment(item: shown[i]).padding(10).padding(.top, 5) }.frame(height: 112)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(shown[i].name)
+                    } else {
+                        Color.clear.frame(height: 112)
+                    }
+                }
+            }
+        }
+    }
+
+    private var campusWeek: some View {
+        NavigationLink(value: Page.campus) {
+            card("Campus week", detail: "Edit") {
+                HStack(spacing: 4) {
+                    ForEach([1, 2, 3, 4, 5, 6, 0], id: \.self) { i in
+                        let code = DressCode(rawValue: String(Array(codesRaw.count == 7 ? codesRaw : DressCode.standard)[i])) ?? .free
+                        VStack(spacing: 2) {
+                            Text(Calendar.current.shortWeekdaySymbols[i]).font(.dm(12, .semibold))
+                            Text(code.short).font(.dm(11))
+                        }
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .foregroundStyle(code == .uniform ? Color.cream : Color.ink)
+                        .background(code == .uniform ? Color.walnut : code == .campus ? Color.tan.opacity(0.45) : Color.cream,
+                                    in: RoundedRectangle(cornerRadius: Radius.small))
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(Calendar.current.weekdaySymbols[i]), \(code.title)")
+                    }
+                }
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var settings: some View {
+        VStack(spacing: 0) {
+            Menu {
+                Picker("Weather", selection: Bindable(weather).mode) {
+                    ForEach(WeatherStore.Mode.allCases) { Text($0.rawValue).tag($0) }
+                }
+                Button { Task { await weather.refresh(askForLocation: true) } } label: { Label("Use my location", image: "icon-location") }
+            } label: {
+                row("Weather", [weather.mode.rawValue, weather.mode == .auto ? weather.live?.place : nil].compactMap { $0 }.joined(separator: ", "))
+            }
+            line
+            Button { if !store.isPremium { paywall = true } } label: {
+                row(store.isPremium ? "Premium" : "Free plan", store.isPremium ? "Unlimited pieces" : "\(items.count) of \(Store.freeLimit) pieces")
+            }
+            if cloud.isConfigured {
+                line
+                Button { cloud.isSignedIn ? backUp() : (signingIn = true) } label: {
+                    row("Backup", backingUp ? "Backing up…" : !cloud.isSignedIn ? "Off" : cloud.lastBackup.map { $0.formatted(.relative(presentation: .named)) } ?? "Back up now")
+                }
+                .disabled(backingUp)
+            }
+            line
+            NavigationLink(value: Page.privacy) { row(cloud.isSignedIn ? "Account and privacy" : "Privacy and data", "") }
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .background(Color.beige.opacity(0.6), in: RoundedRectangle(cornerRadius: Radius.cabinet))
+    }
+
+    private var line: some View { Rectangle().fill(Color.tan.opacity(0.4)).frame(height: 1) }
+
+    private func row(_ title: String, _ value: String) -> some View {
+        HStack(spacing: 8) {
+            Text(title).font(.dm(15, .medium)).foregroundStyle(Color.ink)
+            Spacer()
+            Text(value).font(.dm(14)).foregroundStyle(Color.oak).lineLimit(1)
+            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.oak)
+        }
+        .frame(minHeight: 50)
+        .contentShape(.rect)
+    }
+
+    private func card<C: View>(_ title: String, detail: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(spacing: 10) {
+            HStack {
+                Text(title).font(.dm(16, .semibold)).foregroundStyle(Color.ink)
+                Spacer()
+                Text(detail).font(.dm(13, .medium)).foregroundStyle(Color.oak)
+            }
+            content()
+        }
+        .padding(14)
+        .background(Color.beige.opacity(0.6), in: RoundedRectangle(cornerRadius: Radius.cabinet))
+    }
+
+    private func backUp() {
+        backingUp = true
+        Task {
+            do { try await cloud.backup(context); note = "Backed up." } catch { note = "Backup failed. Try again on Wi-Fi." }
+            backingUp = false
+        }
+    }
+}
+
+/// Account, stored data and the ways to delete them.
+struct PrivacyView: View {
+    @Environment(\.modelContext) private var context
+    @Environment(Cloud.self) private var cloud
+    @Environment(Store.self) private var store
+    @AppStorage("onboarded") private var onboarded = false
+    @State private var naming = false
     @State private var confirmWipe = false
     @State private var confirmDeleteAccount = false
     @State private var note: String?
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    ScreenHeader(title: "You").padding(.horizontal, 20)
-                    profile
-                }
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
-
-                Section("Premium") {
-                    HStack {
-                        Text(store.isPremium ? "Premium" : "Free")
-                        Spacer()
-                        Text(store.isPremium ? "Unlimited pieces" : "\(items.count) of \(Store.freeLimit) pieces")
-                            .foregroundStyle(Color.oak)
-                    }
-                    if !store.isPremium { Button("See Premium") { paywall = true } }
-                    Toggle("Premium (testing)", isOn: Bindable(store).testPremium).tint(.oak)
-                }
-
-                Section {
-                    NavigationLink("Campus week") {
-                        ScrollView { DressCodeEditor().padding(20) }
-                            .background(Color.cream)
-                            .navigationTitle("Campus week")
-                    }
-                    Picker("Weather", selection: Bindable(weather).mode) {
-                        ForEach(WeatherStore.Mode.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    Button("Use my location") { Task { await weather.refresh(askForLocation: true) } }
-                } header: {
-                    Text("Your days")
-                } footer: {
-                    Text("Live weather comes from Open-Meteo. CLO sends only a rough location, or Manila if location is off.")
-                }
-
+        List {
+            Group {
                 if cloud.isSignedIn {
-                    Section {
-                        Button {
-                            backingUp = true
-                            Task {
-                                do { try await cloud.backup(context); note = "Backed up." } catch { note = "Backup failed. Try again on Wi-Fi." }
-                                backingUp = false
-                            }
-                        } label: {
-                            HStack {
-                                Text("Back up now")
-                                Spacer()
-                                if backingUp { ProgressView() }
-                            }
+                    Section("Account") {
+                        Button { naming = true } label: {
+                            LabeledContent("Username", value: cloud.username.map { "@\($0)" } ?? "Pick one")
                         }
-                        .disabled(backingUp)
+                        if let email = cloud.email { LabeledContent("Email", value: email) }
                         Button("Sign out") { Task { await cloud.signOut() } }
-                        Button("Delete account", role: .destructive) { confirmDeleteAccount = true }
-                    } header: {
-                        Text("Account")
-                    } footer: {
-                        Text(cloud.lastBackup.map { "Last backup \($0.formatted(.relative(presentation: .named)))." } ?? "Not backed up yet.")
+                        Button("Delete account", role: .destructive) { confirmDeleteAccount = true }.foregroundStyle(Color.danger)
                     }
                 }
-
                 Section {
                     Button("Add the sample pieces") { Sample.load(into: context) }
-                    Button("Delete everything on this phone", role: .destructive) { confirmWipe = true }
+                    Button("Delete everything on this phone", role: .destructive) { confirmWipe = true }.foregroundStyle(Color.danger)
                 } header: {
                     Text("Closet")
                 } footer: {
-                    Text("Photos stay on this phone unless you sign in to back them up. You can delete them anytime.")
+                    Text("Photos stay on this phone unless you sign in to back them up. You can delete them anytime.\n\nLive weather comes from Open-Meteo. CLO sends only a rough location, or Manila if location is off.")
                 }
-            }
-            .font(.dm(16))
-            .scrollContentBackground(.hidden)
-            .background(Color.cream)
-            .toolbar(.hidden, for: .navigationBar)
-            .alert(note ?? "", isPresented: Binding { note != nil } set: { if !$0 { note = nil } }) {}
-            .sheet(isPresented: $signingIn) { SignInView { _ in } }
-            .sheet(isPresented: $naming) { UsernameSheet() }
-            .sheet(isPresented: $paywall) { Paywall(reason: .browsing) }
-            .confirmationDialog("Delete all clothes, looks and plans on this phone?", isPresented: $confirmWipe, titleVisibility: .visible) {
-                Button("Delete everything", role: .destructive) {
-                    try? context.delete(model: Item.self)
-                    try? context.delete(model: Look.self)
-                    try? context.delete(model: Plan.self)
-                    onboarded = false
+                #if DEBUG
+                Section("Testing") {
+                    Toggle("Premium (testing)", isOn: Bindable(store).testPremium).tint(.oak)
                 }
-            } message: {
-                Text("Your account backup, if any, stays until the next backup.")
+                #endif
             }
-            .confirmationDialog("Delete your CLO account?", isPresented: $confirmDeleteAccount, titleVisibility: .visible) {
-                Button("Delete account", role: .destructive) {
-                    Task {
-                        do { try await cloud.deleteAccount(); note = "Account deleted. Your closet stays on this phone." }
-                        catch { note = "Couldn't delete the account. Try again." }
-                    }
-                }
-            } message: {
-                Text("This removes your backup, posts and likes. It can't be undone.")
-            }
+            .listRowBackground(Color.beige.opacity(0.6))
         }
-    }
-
-    private var profile: some View {
-        VStack(spacing: 14) {
-            ZStack {
-                Circle().fill(Color.beige)
-                if let name = cloud.username {
-                    Text(name.prefix(1).uppercased()).font(.dm(30, .semibold)).foregroundStyle(Color.walnut)
-                } else {
-                    Image("icon-profile").resizable().frame(width: 34, height: 34).foregroundStyle(Color.oak)
-                }
+        .font(.dm(16))
+        .scrollContentBackground(.hidden)
+        .background(Color.cream)
+        .navigationTitle(cloud.isSignedIn ? "Account and privacy" : "Privacy and data")
+        .navigationBarTitleDisplayMode(.inline)
+        .alert(note ?? "", isPresented: Binding { note != nil } set: { if !$0 { note = nil } }) {}
+        .sheet(isPresented: $naming) { UsernameSheet() }
+        .confirmationDialog("Delete all clothes, looks and plans on this phone?", isPresented: $confirmWipe, titleVisibility: .visible) {
+            Button("Delete everything", role: .destructive) {
+                try? context.delete(model: Item.self)
+                try? context.delete(model: Look.self)
+                try? context.delete(model: Plan.self)
+                onboarded = false
             }
-            .frame(width: 76, height: 76)
-            if cloud.isSignedIn {
-                Button { naming = true } label: {
-                    HStack(spacing: 6) {
-                        Text(cloud.username.map { "@\($0)" } ?? "Pick a username").font(.dm(20, .semibold))
-                        Image(systemName: "pencil").font(.system(size: 14))
-                    }
-                }
-                .buttonStyle(.plain)
-                if let email = cloud.email { Text(email).font(.dm(14)).foregroundStyle(Color.oak) }
-            } else {
-                Text("Your closet lives on this phone").font(.dm(18, .semibold))
-                if cloud.isConfigured {
-                    Button("Sign in to back up and join the community") { signingIn = true }
-                        .buttonStyle(.filled)
-                }
-            }
-            HStack {
-                stat(items.count, "Pieces")
-                stat(looks.count, "Looks")
-                stat(plans.filter { $0.day >= Date.now.startOfDay }.count, "Planned")
-            }
-            .padding(.vertical, 12)
-            .background(Color.beige.opacity(0.6), in: RoundedRectangle(cornerRadius: 14))
+        } message: {
+            Text("Your account backup, if any, stays until the next backup.")
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
-    }
-
-    private func stat(_ n: Int, _ label: String) -> some View {
-        VStack(spacing: 2) {
-            Text("\(n)").font(.dm(20, .bold)).foregroundStyle(Color.walnut)
-            Text(label).font(.dm(13)).foregroundStyle(Color.oak)
+        .confirmationDialog("Delete your CLO account?", isPresented: $confirmDeleteAccount, titleVisibility: .visible) {
+            Button("Delete account", role: .destructive) {
+                Task {
+                    do { try await cloud.deleteAccount(); note = "Account deleted. Your closet stays on this phone." }
+                    catch { note = "Couldn't delete the account. Try again." }
+                }
+            }
+        } message: {
+            Text("This removes your backup, posts and likes. It can't be undone.")
         }
-        .frame(maxWidth: .infinity)
     }
 }
 
@@ -190,7 +266,7 @@ struct SignInView: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
                 if sent { codeStep } else { emailStep }
-                if let error { Text(error).font(.dm(14)).foregroundStyle(.red) }
+                if let error { Text(error).font(.dm(14)).foregroundStyle(Color.danger) }
                 Spacer()
             }
             .padding(20)
@@ -326,7 +402,7 @@ struct UsernameSheet: View {
                 .padding(14)
                 .background(Color.beige.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
                 .onChange(of: name) { name = name.lowercased() }
-            if let error { Text(error).font(.dm(14)).foregroundStyle(.red) }
+            if let error { Text(error).font(.dm(14)).foregroundStyle(Color.danger) }
             Button("Save") {
                 Task {
                     do { try await cloud.setUsername(name); dismiss() } catch { self.error = "That name is taken. Try another." }
@@ -366,7 +442,7 @@ struct Paywall: View {
             }
             if products.isEmpty {
                 if loaded {
-                    Text("Premium isn't on sale in this test build. Turn on Premium (testing) in You to try it.")
+                    Text("Premium isn't on sale in this test build. Turn on Premium (testing) in You > Privacy and data to try it.")
                         .font(.dm(14)).foregroundStyle(Color.oak)
                 } else {
                     ProgressView().frame(maxWidth: .infinity)

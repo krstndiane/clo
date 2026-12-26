@@ -99,6 +99,9 @@ enum DressCode: String, CaseIterable, Identifiable {
     var title: String {
         switch self { case .free: "Free dress"; case .campus: "Campus rules"; case .uniform: "Uniform" }
     }
+    var short: String {
+        switch self { case .free: "Free"; case .campus: "Campus"; case .uniform: "Uniform" }
+    }
     var detail: String {
         switch self {
         case .free: "Anything from your closet."
