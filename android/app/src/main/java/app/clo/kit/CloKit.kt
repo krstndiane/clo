@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -329,6 +330,8 @@ fun ScreenHeader(title: String, modifier: Modifier = Modifier, subtitle: String?
         trailing()
     }
 
+val TagBarColor = lerp(CloColor.Beige, CloColor.Cream, 0.45f)
+
 class TagEntry(val title: String, val icon: Int)
 
 /** Bottom navigation: the open tab hangs from a brass rail like a clothes tag. */
@@ -361,15 +364,16 @@ fun TagBar(entries: List<TagEntry>, selected: Int, onSelect: (Int) -> Unit, modi
         x = selected.toFloat(); angle = 0f; speed.fill(0f)
     }
     fun cover(i: Int) = (1 - abs(x - i) * 2).coerceIn(0f, 1f)
-    BoxWithConstraints(modifier.fillMaxWidth().background(CloColor.Beige).height(66.dp)) {
+    BoxWithConstraints(modifier.fillMaxWidth().background(TagBarColor).height(66.dp)) {
         val tab = maxWidth / entries.size
         Box(Modifier.fillMaxWidth().height(7.dp).background(Brush.verticalGradient(WoodTone.Rail)))
         Row {
             entries.forEachIndexed { i, e ->
-                TagFace(e, CloColor.Oak, Modifier.size(tab, 66.dp)
+                Box(Modifier.size(tab, 66.dp)
                     .clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { onSelect(i) }
-                    .semantics { this.selected = i == selected }
-                    .padding(top = 12.dp).alpha(1 - cover(i)))
+                    .clearAndSetSemantics { contentDescription = e.title; this.selected = i == selected }) {
+                    TagFace(e, CloColor.Oak, Modifier.fillMaxSize().padding(top = 12.dp).alpha(1 - cover(i)))
+                }
             }
         }
         Box(

@@ -79,6 +79,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import androidx.core.view.WindowCompat
 import app.clo.R
 import kotlinx.coroutines.launch
 
@@ -141,11 +142,18 @@ fun Sheet(title: String, onClose: () -> Unit, full: Boolean = true, content: @Co
     fun close() { scope.launch { shown.animateTo(0f); onClose() } }
     Dialog(::close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val window = (LocalView.current.parent as DialogWindowProvider).window
+        @Suppress("DEPRECATION")
         SideEffect {
+            window.statusBarColor = android.graphics.Color.TRANSPARENT
+            window.navigationBarColor = android.graphics.Color.TRANSPARENT
+            window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
             window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
             window.setGravity(Gravity.BOTTOM)
             window.setDimAmount(0f)
             window.setWindowAnimations(0)
+            // Under the status bar and the camera hole too, or they stay black.
+            window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
+            WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = true; isAppearanceLightNavigationBars = true }
         }
         LaunchedEffect(Unit) { shown.animateTo(1f) }
         Box(Modifier.fillMaxSize().alpha(shown.value).background(CloColor.Ink.copy(alpha = 0.4f)).clickable(null, null) { close() }.semantics { contentDescription = "Close" })

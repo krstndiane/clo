@@ -188,6 +188,8 @@ fun TodayScreen(app: AppModel) {
         val ids = Category.entries.mapNotNull { rack.ids[it] }
         val existing = data.looks.find { it.itemIDs.toSet() == ids.toSet() }
         closet.change { copy(looks = if (existing != null) looks - existing else looks + Look(ids)) }
+        // A saved look nudges the order Shuffle walks, which would swap the outfit just saved.
+        change { this }
         app.toast = Toast(if (existing != null) "Removed from looks." else "Saved to Looks in your closet.")
     }
 

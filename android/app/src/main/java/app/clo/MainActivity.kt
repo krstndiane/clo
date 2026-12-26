@@ -95,7 +95,7 @@ private fun Tabs(app: AppModel) {
             ToastView(app.toast, { app.toast = null }, Modifier.align(Alignment.BottomCenter))
         }
         // The keyboard covers the bar.
-        if (!WindowInsets.isImeVisible) Box(Modifier.background(CloColor.Beige).navigationBarsPadding()) {
+        if (!WindowInsets.isImeVisible) Box(Modifier.background(TagBarColor).navigationBarsPadding()) {
             TagBar(
                 listOf(TagEntry("Today", R.drawable.ic_today), TagEntry("Closet", R.drawable.ic_closet), TagEntry("Add", R.drawable.ic_add), TagEntry("You", R.drawable.ic_profile)),
                 app.screen.ordinal, { app.screen = Screen.entries[it] },

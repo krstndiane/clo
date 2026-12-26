@@ -217,7 +217,7 @@ fun TagFields(
     // "Cream, black" and anything typed on another phone stays.
     val other = if (Tone.all.any { it.name == color }) emptyList() else listOf(MenuItem(color.ifEmpty { "Not set" }, selected = true) {})
     Row(horizontalArrangement = Arrangement.spacedBy(Space.S)) {
-        TagCard("Name", Modifier.weight(1f)) { Field(name, onName, "Name", CloType.Body.semibold, Modifier.fillMaxWidth().heightIn(min = 28.dp)) }
+        TagCard("Name", Modifier.weight(1f)) { Field(name, onName, "Name", CloType.Body.semibold, Modifier.fillMaxWidth()) }
         TagMenu("Color", color.ifEmpty { "Pick one" }, other + Tone.all.map { t -> MenuItem(t.name, dot = t.cloth, selected = t.name == color) { onColor(t.name) } }, Modifier.weight(1f), tone?.cloth)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(Space.S)) {
@@ -234,7 +234,7 @@ private val Tone.cloth get() = Color(0xFF000000 or hex.toLong())
 
 @Composable
 private fun TagCard(label: String, modifier: Modifier = Modifier, control: @Composable () -> Unit) = Column(
-    modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.Card)).background(CloColor.Beige.copy(alpha = 0.6f)).heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 9.dp),
+    modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.Card)).background(CloColor.Beige.copy(alpha = 0.6f)).heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 9.dp),
     Arrangement.Center,
 ) {
     CloText(label, CloType.Small.medium, CloColor.Oak)

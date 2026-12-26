@@ -126,6 +126,7 @@ object Splitter {
         val done = Mask(w, h); val taken = Mask(w, h)
         val found = mutableListOf<Found>()
         var taps = 0; var turn = 0
+        var back: DoubleArray? = null
 
         fun mark(m: Mask, cx: Int, cy: Int, r: Int) {
             for (y in max(0, cy - r)..min(h - 1, cy + r)) for (x in max(0, cx - r)..min(w - 1, cx + r)) if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r) m.on[y * w + x] = true
@@ -149,7 +150,8 @@ object Splitter {
                 turn++
                 val open = Mask(w, h, BooleanArray(w * h) { !taken.on[it] }).depth()
                 val space = open.indices.maxBy { open[it] }
-                val odd = unlikeBackground(w, h, lab, done)
+                back = background(w, h, lab, done) ?: back
+                val odd = unlike(w, h, lab, done, back)
                 val best = odd.indices.maxBy { odd[it] }
                 val room = open[space] > short / 14
                 val at = if (room && (turn % 3 == 0 || odd[best] < 8)) space else if (odd[best] >= 8) best else break
@@ -178,13 +180,16 @@ object Splitter {
         return found.filter { it.mask.area > largest * 0.06 }
     }
 
-    /** How far each point is from the colour around the edge of the photo, away from what is already settled. */
-    private fun unlikeBackground(w: Int, h: Int, lab: Array<DoubleArray>, done: Mask): DoubleArray {
+    /** The usual colour around the edge of the photo. Null once that is all settled. */
+    private fun background(w: Int, h: Int, lab: Array<DoubleArray>, done: Mask): DoubleArray? {
         val ring = lab.indices.filter { i -> !done.on[i] && (i % w < w / 8 || i % w >= w - w / 8 || i / w < h / 8 || i / w >= h - h / 8) }
-        val free = if (ring.size >= 20) ring else lab.indices.filter { !done.on[it] }
+        return if (ring.size < 20) null else DoubleArray(3) { c -> ring.map { lab[it][c] }.sorted()[ring.size / 2] }
+    }
+
+    /** How far each point is from the background, away from what is already settled. */
+    private fun unlike(w: Int, h: Int, lab: Array<DoubleArray>, done: Mask, back: DoubleArray?): DoubleArray {
         val out = DoubleArray(lab.size)
-        if (free.isEmpty()) return out
-        val back = DoubleArray(3) { c -> free.map { lab[it][c] }.sorted()[free.size / 2] }
+        if (back == null) return out
         val far = DoubleArray(lab.size) { away(lab[it], back) }
         // The least within two steps, so rims and specks don't win.
         for (y in 3 until h - 3) for (x in 3 until w - 3) if (!done.on[y * w + x]) {
