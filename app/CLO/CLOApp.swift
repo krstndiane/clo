@@ -1,12 +1,26 @@
 import SwiftData
 import SwiftUI
+import UserNotifications
 
 @main
 struct CLOApp: App {
-    init() { Theme.setup() }
+    let container: ModelContainer
+    init() {
+        Theme.setup()
+        UNUserNotificationCenter.current().delegate = ReminderTap.shared
+        do { container = try Self.closet() } catch { fatalError("Couldn't open the closet: \(error)") }
+    }
     var body: some Scene {
         WindowGroup { RootView() }
-            .modelContainer(for: [Item.self, Look.self, Plan.self])
+            .modelContainer(container)
+    }
+
+    /// The app group is for the widget's snapshot. Without `.none`, SwiftData would move to it and the closet would look empty.
+    static func closet(at url: URL? = nil) throws -> ModelContainer {
+        let schema = Schema([Item.self, Look.self, Plan.self, Clash.self])
+        let config = url.map { ModelConfiguration(schema: schema, url: $0, cloudKitDatabase: .none) }
+            ?? ModelConfiguration(schema: schema, groupContainer: .none, cloudKitDatabase: .none)
+        return try ModelContainer(for: schema, configurations: config)
     }
 }
 
@@ -18,6 +32,8 @@ final class AppModel {
     var addCategory: Category?
     /// The day on the Today rack. Later days are for planning.
     var rackDay = Date.now.startOfDay
+    /// What the reminder and the widget show for the next seven days.
+    var week = MorningStore.load()
 
     func showToday() {
         rackDay = Date.now.startOfDay
@@ -42,7 +58,7 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if onboarded { MainTabs() } else { WelcomeView() }
+            if onboarded { MainTabs().modifier(MorningKeeper()) } else { WelcomeView() }
         }
         .environment(app)
         .environment(weather)
@@ -51,6 +67,8 @@ struct RootView: View {
         .font(.dm(16))
         .foregroundStyle(Color.ink)
         .tint(.walnut)
+        .onOpenURL { _ in app.showToday() }
+        .onReceive(NotificationCenter.default.publisher(for: ReminderTap.opened)) { _ in app.showToday() }
         .task { await cloud.listen() }
         .onChange(of: phase) {
             if phase == .background, cloud.isSignedIn { Task { try? await cloud.backup(context) } }

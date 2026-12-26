@@ -8,6 +8,8 @@ struct YouView: View {
     @Environment(Store.self) private var store
     @Environment(WeatherStore.self) private var weather
     @AppStorage(DressCode.key) private var codesRaw = DressCode.standard
+    @AppStorage(Morning.onKey) private var morningOn = false
+    @AppStorage(Morning.timeKey) private var morningTime = Morning.standardTime
     @Query private var items: [Item]
     @State private var signingIn = false
     @State private var paywall = false
@@ -15,7 +17,7 @@ struct YouView: View {
     @State private var open: Item?
     @State private var note: String?
 
-    private enum Page: Hashable { case campus, privacy }
+    private enum Page: Hashable { case campus, morning, privacy }
 
     /// Longest since worn first. Only pieces rested for two weeks, or never worn.
     private var waiting: [Item] {
@@ -45,6 +47,7 @@ struct YouView: View {
                     ScrollView { DressCodeEditor().padding(20) }
                         .background(Color.cream)
                         .navigationTitle("Campus week")
+                case .morning: MorningPage()
                 case .privacy: PrivacyView()
                 }
             }
@@ -114,6 +117,11 @@ struct YouView: View {
 
     private var settings: some View {
         VStack(spacing: 0) {
+            NavigationLink(value: Page.morning) {
+                row("Morning outfit", morningOn ? (Calendar.current.date(bySettingHour: morningTime / 60, minute: morningTime % 60, second: 0, of: .now) ?? .now)
+                    .formatted(date: .omitted, time: .shortened) : "Off")
+            }
+            line
             Menu {
                 Picker("Weather", selection: Bindable(weather).mode) {
                     ForEach(WeatherStore.Mode.allCases) { Text($0.rawValue).tag($0) }
@@ -129,7 +137,7 @@ struct YouView: View {
             if cloud.isConfigured {
                 line
                 Button { cloud.isSignedIn ? backUp() : (signingIn = true) } label: {
-                    row("Backup", backingUp ? "Backing up…" : !cloud.isSignedIn ? "Off" : cloud.lastBackup.map { $0.formatted(.relative(presentation: .named)) } ?? "Back up now")
+                    row("Backup", backingUp ? "Backing up…" : !cloud.isSignedIn ? "Off" : cloud.restorePending ? "Restore closet" : cloud.lastBackup.map { $0.formatted(.relative(presentation: .named)) } ?? "Back up now")
                 }
                 .disabled(backingUp)
             }
@@ -170,7 +178,12 @@ struct YouView: View {
     private func backUp() {
         backingUp = true
         Task {
-            do { try await cloud.backup(context); note = "Backed up." } catch { note = "Backup failed. Try again on Wi-Fi." }
+            if cloud.restorePending {
+                do { let n = try await cloud.restore(context); note = n == 0 ? "Nothing to restore yet." : "Your closet is back." }
+                catch { note = "Couldn't restore your closet. Try again on Wi-Fi." }
+            } else {
+                do { try await cloud.backup(context); note = "Backed up." } catch { note = "Backup failed. Try again on Wi-Fi." }
+            }
             backingUp = false
         }
     }
@@ -228,6 +241,10 @@ struct PrivacyView: View {
                 try? context.delete(model: Item.self)
                 try? context.delete(model: Look.self)
                 try? context.delete(model: Plan.self)
+                try? context.delete(model: Clash.self)
+                UserDefaults.standard.removeObject(forKey: Choice.key)
+                Morning.clear()
+                cloud.phoneWiped()
                 onboarded = false
             }
         } message: {
@@ -369,8 +386,10 @@ struct SignInView: View {
         error = nil
         Task {
             do {
+                cloud.restorePending = items.isEmpty
                 try await cloud.verify(email: email, code: code)
                 var restored = 0
+                // If this fails, Backup in You tries again.
                 if items.isEmpty { restored = (try? await cloud.restore(context)) ?? 0 } else { try? await cloud.backup(context) }
                 done(restored)
                 dismiss()

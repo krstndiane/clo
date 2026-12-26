@@ -2,3 +2,6 @@
 // The `/$()/` keeps xcconfig from reading `//` as a comment.
 SUPABASE_URL = https:/$()/YOUR-PROJECT.supabase.co
 SUPABASE_ANON_KEY = YOUR-ANON-KEY
+
+// Your Apple team ID, for installing on an iPhone. It has to be here, not on the command line, or Xcode won't register the widget's app group.
+DEVELOPMENT_TEAM =

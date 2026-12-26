@@ -5,6 +5,10 @@ import SwiftUI
 struct Draft: Identifiable {
     let id = UUID()
     var source: Data
+    /// Shared by the pieces found in one photo.
+    var photo = UUID()
+    /// The photo as one piece, to undo the split.
+    var whole: Tagger.Result?
     var result: Tagger.Result?
     var failed = false
     var useCutout = true
@@ -21,6 +25,20 @@ struct Draft: Identifiable {
         return useCutout ? (result.cutout ?? result.original) : result.original
     }
     var ready: Bool { result != nil && category != nil }
+
+    mutating func fill(from result: Tagger.Result) {
+        self.result = result
+        category = category ?? result.category
+        color = result.color ?? color
+        closed = result.closed ?? closed
+        nameIt()
+    }
+
+    /// "Grey hoodie" is theirs to type. "Grey jacket" is a start.
+    mutating func nameIt() {
+        guard name.isEmpty, let category else { return }
+        name = "\(color.isEmpty ? "New" : color) \(category.singular.lowercased())"
+    }
 }
 
 struct AddView: View {
@@ -35,6 +53,11 @@ struct AddView: View {
     @State private var editing: Draft.ID?
     @State private var paywall = false
     @State private var toast: Toast?
+    /// Photos are read one at a time. Discarding moves on, so waiting photos don't come back.
+    @State private var reading: Task<Void, Never>?
+    @State private var batch = 0
+    /// Photos with a piece already in the closet. Using one of those whole would add that piece twice.
+    @State private var used: Set<UUID> = []
 
     private var spotsLeft: Int { Store.freeLimit - items.count }
 
@@ -58,9 +81,11 @@ struct AddView: View {
         .onChange(of: picks) { _, new in
             guard !new.isEmpty else { return }
             picks = []
-            for p in new {
-                Task {
-                    if let data = try? await p.loadTransferable(type: Data.self) { await analyze(data) }
+            let mine = batch, before = reading
+            reading = Task {
+                await before?.value
+                for p in new where mine == batch {
+                    if let data = try? await p.loadTransferable(type: Data.self), mine == batch { await analyze(data) }
                 }
             }
         }
@@ -83,7 +108,7 @@ struct AddView: View {
                 demo
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Snap it. CLO cuts it out.").font(.cloHeading).foregroundStyle(Color.walnut)
-                    Text("One piece per photo, on a plain background, in natural light.").font(.dm(15)).foregroundStyle(Color.oak)
+                    Text("One piece or a few at once. Lay them flat with space between them.").font(.dm(15)).foregroundStyle(Color.oak)
                 }
                 Text("What are you adding?").font(.dm(15, .semibold)).padding(.top, 2)
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -125,21 +150,42 @@ struct AddView: View {
         .padding(.horizontal, -20)
     }
 
-    /// A photo on the left, the same piece hung up on the right.
+    /// Three pieces laid out in one photo on the left, hung up on the right.
     private var demo: some View {
         HStack(spacing: 12) {
-            Image("sample-jeans").resizable().scaledToFit().padding(22)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(LinearGradient(colors: [.cream, .beige, .tan.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: Radius.cabinet))
-                .shadow(color: .walnut.opacity(0.15), radius: 7, y: 5)
-                .rotationEffect(.degrees(-2))
+            VStack(spacing: 8) {
+                HStack(spacing: 10) {
+                    Image("sample-knit").resizable().scaledToFit().rotationEffect(.degrees(-5))
+                    Image("sample-jeans").resizable().scaledToFit().rotationEffect(.degrees(4))
+                }
+                Image("sample-sneakers").resizable().scaledToFit().frame(height: 62).rotationEffect(.degrees(3))
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(LinearGradient(colors: [.cream, .beige, .tan.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: Radius.cabinet))
+            .shadow(color: .walnut.opacity(0.15), radius: 7, y: 5)
+            .rotationEffect(.degrees(-2))
             Image(systemName: "arrow.right").font(.system(size: 20, weight: .medium)).foregroundStyle(Color.oak)
             Cabinet {
-                VStack(spacing: -13) {
-                    Hanger().frame(width: 84, height: 33)
-                    Image("sample-jeans").resizable().scaledToFit().shadow(color: .black.opacity(0.3), radius: 6, y: 6)
+                VStack(spacing: 0) {
+                    ZStack(alignment: .top) {
+                        Rail().padding(.top, 18)
+                        HStack(spacing: 4) {
+                            ForEach(["sample-knit", "sample-jeans"], id: \.self) { name in
+                                VStack(spacing: -8) {
+                                    Hanger().frame(width: 50, height: 22)
+                                    Image(name).resizable().scaledToFit().shadow(color: .black.opacity(0.3), radius: 4, y: 4)
+                                }
+                                .frame(maxHeight: .infinity, alignment: .top)
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.top, 14)
+                    }
+                    Image("sample-sneakers").resizable().scaledToFit().frame(height: 48)
+                        .shadow(color: .black.opacity(0.3), radius: 4, y: 4)
+                    Shelf()
                 }
-                .padding(.top, 20).padding(.bottom, 14)
             }
         }
         .frame(height: 208)
@@ -153,6 +199,7 @@ struct AddView: View {
             ScrollView {
                 VStack(spacing: 12) {
                     ForEach($drafts) { $d in
+                        if d.whole != nil, drafts.first(where: { $0.photo == d.photo })?.id == d.id { splitNote(d) }
                         DraftRow(draft: $d,
                                  onOpen: { editing = d.id },
                                  onRetry: { retry(d.id) },
@@ -167,9 +214,24 @@ struct AddView: View {
                     Label("More photos", systemImage: "plus")
                 }
                 .buttonStyle(.outline)
-                Button("Discard all") { drafts = [] }.buttonStyle(.outline)
+                Button("Discard all") { batch += 1; drafts = [] }.buttonStyle(.outline)
             }
         }
+    }
+
+    /// Above the first piece of a photo that was split.
+    private func splitNote(_ d: Draft) -> some View {
+        let count = drafts.count { $0.photo == d.photo }
+        return HStack {
+            Text(count == 1 ? "1 piece left from this photo" : "\(count) pieces from one photo").font(.dm(15, .semibold)).foregroundStyle(Color.walnut)
+            Spacer(minLength: 8)
+            if !used.contains(d.photo) {
+                Button("Use as one piece") { merge(d.photo) }
+                    .font(.dm(14, .medium))
+                    .frame(minHeight: Height.tap)
+            }
+        }
+        .padding(.top, 4)
     }
 
     // MARK: Work
@@ -190,28 +252,39 @@ struct AddView: View {
 
     private func run(_ id: Draft.ID) async {
         guard let source = drafts.first(where: { $0.id == id })?.source else { return }
-        let result = await Task.detached(priority: .userInitiated) { Tagger.analyze(source) }.value
+        let photo = await Task.detached(priority: .userInitiated) { Tagger.analyze(source) }.value
         guard let i = drafts.firstIndex(where: { $0.id == id }) else { return }
-        guard let result else { drafts[i].failed = true; return }
-        drafts[i].result = result
-        if drafts[i].category == nil { drafts[i].category = result.category }
-        if let color = result.color { drafts[i].color = color }
-        if let closed = result.closed { drafts[i].closed = closed }
-        if drafts[i].name.isEmpty, let c = drafts[i].category {
-            drafts[i].name = "\(drafts[i].color.isEmpty ? "New" : drafts[i].color) \(c == .shoes ? "shoes" : c.singular.lowercased())"
-        }
+        guard let photo else { drafts[i].failed = true; return }
+        guard photo.parts.count > 1 else { drafts[i].fill(from: photo.whole); return }
+        // The kind chosen before the photo was for one piece, so each part keeps its own guess.
+        let from = drafts[i].photo
+        drafts.replaceSubrange(i...i, with: photo.parts.map { part in
+            var d = Draft(source: source, photo: from, whole: photo.whole)
+            d.fill(from: part)
+            return d
+        })
+    }
+
+    private func merge(_ photo: UUID) {
+        guard let i = drafts.firstIndex(where: { $0.photo == photo }), let whole = drafts[i].whole else { return }
+        var one = Draft(source: drafts[i].source)
+        one.fill(from: whole)
+        drafts.replaceSubrange(i...i, with: [one])
+        drafts.removeAll { $0.photo == photo }
     }
 
     @discardableResult
     private func add(_ id: Draft.ID) -> Bool {
         guard let i = drafts.firstIndex(where: { $0.id == id }), drafts[i].ready, let data = drafts[i].imageData,
               let category = drafts[i].category else { return false }
-        guard store.canAdd(count: items.count) else { paywall = true; return false }
+        // Counted fresh: `items` doesn't update while "Add all" is running.
+        guard store.canAdd(count: (try? context.fetchCount(FetchDescriptor<Item>())) ?? items.count) else { paywall = true; return false }
         let d = drafts[i]
         let item = Item(name: d.name.isEmpty ? category.singular : d.name, category: category, color: d.color,
                         warmth: d.warmth, closed: d.closed, imageData: data)
         item.campusOK = d.campusOK
         context.insert(item)
+        used.insert(d.photo)
         drafts.remove(at: i)
         if drafts.isEmpty {
             app.addCategory = nil
@@ -282,11 +355,13 @@ struct DraftRow: View {
                     Text("Background kept. Tap Retry or use a plainer photo.").font(.dm(12)).foregroundStyle(Color.oak)
                 }
                 HStack(spacing: 8) {
-                    Button(action: onRetry) { Label("Retry", systemImage: "arrow.clockwise") }
-                        .font(.dm(14, .medium))
-                        .padding(.horizontal, 10).frame(minHeight: 34)
-                        .overlay(Capsule().strokeBorder(Color.tan))
-                        .disabled(draft.result == nil && !draft.failed)
+                    if draft.whole == nil {
+                        Button(action: onRetry) { Label("Retry", systemImage: "arrow.clockwise") }
+                            .font(.dm(14, .medium))
+                            .padding(.horizontal, 10).frame(minHeight: 34)
+                            .overlay(Capsule().strokeBorder(Color.tan))
+                            .disabled(draft.result == nil && !draft.failed)
+                    }
                     Button(action: onAdd) { Label("Add", systemImage: "checkmark") }
                         .font(.dm(14, .semibold))
                         .padding(.horizontal, 12).frame(minHeight: 34)
@@ -298,11 +373,7 @@ struct DraftRow: View {
         }
         .padding(10)
         .background(Color.beige.opacity(0.35), in: RoundedRectangle(cornerRadius: 14))
-        .onChange(of: draft.category) {
-            if draft.name.isEmpty, let c = draft.category {
-                draft.name = "\(draft.color.isEmpty ? "New" : draft.color) \(c == .shoes ? "shoes" : c.singular.lowercased())"
-            }
-        }
+        .onChange(of: draft.category) { draft.nameIt() }
     }
 }
 

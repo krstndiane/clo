@@ -1,15 +1,21 @@
 import Foundation
 import SwiftData
 import Testing
+import UIKit
 @testable import CLO
 
 @MainActor
 struct StylistTests {
-    let container = try! ModelContainer(for: Item.self, Look.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+    typealias Kind = CLO.Category
+    func pick(_ items: [Item], _ weather: Weather? = nil, _ choice: Choice = Choice(), shuffle: Int = 0, day: String = "d", code: DressCode = .free, taste: Taste = Taste()) -> [Kind: Item] {
+        Stylist.pick(items, weather: weather, choice: choice, shuffle: shuffle, day: day, today: today, code: code, taste: taste).outfit
+    }
+
+    let container = try! ModelContainer(for: Item.self, Look.self, Plan.self, Clash.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
     let today = Calendar.current.startOfDay(for: .now)
 
-    func item(_ name: String, _ c: CLO.Category, _ w: Warmth = .medium, closed: Bool = true) -> Item {
-        let i = Item(name: name, category: c, color: "", warmth: w, closed: closed, imageData: Data())
+    func item(_ name: String, _ c: CLO.Category, _ w: Warmth = .medium, closed: Bool = true, color: String = "") -> Item {
+        let i = Item(name: name, category: c, color: color, warmth: w, closed: closed, imageData: Data())
         container.mainContext.insert(i)
         return i
     }
@@ -18,7 +24,7 @@ struct StylistTests {
         let items = [item("Tee", .top, .light), item("Shorts", .bottom), item("Sandals", .shoes, closed: false), item("Loafers", .shoes)]
         let rain = Weather(tempC: 27, feelsC: 30, humidity: 90, rainAt: .now.addingTimeInterval(3 * 3600))
         for s in 0..<4 {
-            let o = Stylist.pick(items, weather: rain, kept: [:], shuffle: s, day: "d", today: today)
+            let o = pick(items, rain, shuffle: s)
             #expect(o[.shoes]?.name == "Loafers")
             #expect(Stylist.reason(o, weather: rain, today: today).hasSuffix("Closed shoes may help."))
         }
@@ -28,23 +34,22 @@ struct StylistTests {
         let items = [item("Tee", .top, .light), item("Knit", .top, .warm), item("Jeans", .bottom), item("Sneakers", .shoes)]
         let hot = Weather(tempC: 33, feelsC: 39, humidity: 75)
         for s in 0..<4 {
-            #expect(Stylist.pick(items, weather: hot, kept: [:], shuffle: s, day: "d", today: today)[.top]?.name == "Tee")
+            #expect(pick(items, hot, shuffle: s)[.top]?.name == "Tee")
         }
     }
 
     @Test func keptPieceSurvivesShuffleAndOthersChange() {
         let items = [item("A", .top), item("B", .top), item("C", .bottom), item("D", .bottom), item("E", .shoes), item("F", .shoes)]
-        let kept = [CLO.Category.top: items[0].id]
-        let a = Stylist.pick(items, weather: nil, kept: kept, shuffle: 0, day: "d", today: today)
-        let b = Stylist.pick(items, weather: nil, kept: kept, shuffle: 1, day: "d", today: today)
+        let kept = Choice(keeping: [.top: items[0].id])
+        let a = pick(items, nil, kept), b = pick(items, nil, kept, shuffle: 1)
         #expect(a[.top]?.name == "A" && b[.top]?.name == "A")
         #expect(a[.bottom]?.id != b[.bottom]?.id)
     }
 
     @Test func sameDayIsStable() {
         let items = [item("A", .top), item("B", .top), item("C", .bottom), item("E", .shoes)]
-        let a = Stylist.pick(items, weather: nil, kept: [:], shuffle: 0, day: "2026-12-17", today: today)
-        let b = Stylist.pick(items, weather: nil, kept: [:], shuffle: 0, day: "2026-12-17", today: today)
+        let a = pick(items, day: "2026-12-17")
+        let b = pick(items, day: "2026-12-17")
         #expect(a[.top]?.id == b[.top]?.id)
     }
 
@@ -52,10 +57,10 @@ struct StylistTests {
         let shorts = item("Shorts", .bottom); shorts.campusOK = false
         let items = [item("Tee", .top), shorts, item("Jeans", .bottom), item("Sandals", .shoes, closed: false), item("Loafers", .shoes)]
         for s in 0..<4 {
-            let o = Stylist.pick(items, weather: nil, kept: [:], shuffle: s, day: "d", today: today, code: .campus)
+            let o = pick(items, shuffle: s, code: .campus)
             #expect(o[.bottom]?.name == "Jeans" && o[.shoes]?.name == "Loafers")
         }
-        #expect(Stylist.pick(items, weather: nil, kept: [:], shuffle: 0, day: "d", today: today, code: .uniform).isEmpty)
+        #expect(pick(items, code: .uniform).isEmpty)
     }
 
     @Test func dressCodeByWeekday() {
@@ -65,9 +70,13 @@ struct StylistTests {
         #expect(DressCode.of(monday.addingTimeInterval(86_400), in: raw) == .free)
     }
 
-    @Test func keptRoundTrips() {
-        let id = UUID()
-        #expect(Kept.decode(Kept.encode([.shoes: id])) == [.shoes: id])
+    @Test func choiceRoundTrips() {
+        var c = Choice(keeping: [.shoes: UUID()])
+        c.pick(.top, UUID())
+        c.leaveOut(.jacket)
+        #expect(Choice(rawValue: c.rawValue) == c)
+        #expect(Choice(rawValue: Choice().rawValue) == Choice())
+        #expect(Choice(rawValue: "nonsense") == nil)
     }
 
     @Test func colorNames() {
@@ -76,6 +85,24 @@ struct StylistTests {
         #expect(Tagger.colorName((0.55, 0.68, 0.85)) == "Blue")
         #expect(Tagger.colorName((0.8, 0.1, 0.12)) == "Red")
         #expect(Tagger.colorName((0.15, 0.2, 0.35)) == "Navy")
+        #expect(Tagger.colorName((0.79, 0.78, 0.8)) == "White")
+        #expect(Tagger.colorName((0.74, 0.54, 0.18)) == "Yellow")
+        #expect(Tagger.colorName((0.14, 0.22, 0.19)) == "Dark green")
+    }
+
+    @Test func mostOfThePieceDecidesItsColour() throws {
+        // Black with a white sole along the bottom third.
+        let shoe = UIGraphicsImageRenderer(size: CGSize(width: 90, height: 90)).image { c in
+            UIColor(white: 0.1, alpha: 1).setFill(); c.fill(CGRect(x: 0, y: 0, width: 90, height: 60))
+            UIColor.white.setFill(); c.fill(CGRect(x: 0, y: 60, width: 90, height: 30))
+        }
+        #expect(Tagger.mainColor(try #require(shoe.cgImage)) == "Black")
+        #expect(Sample.pieces.filter { $0.asset != "sample-knit" }.allSatisfy { p in
+            UIImage(named: p.asset)?.cgImage.flatMap(Tagger.mainColor) != nil
+        })
+        for (asset, name) in [("sample-red", "Red"), ("sample-dress", "Sage"), ("sample-hoodie", "Grey"), ("sample-skirt", "Black"), ("sample-oxford", "Blue")] {
+            #expect(Tagger.mainColor(try #require(UIImage(named: asset)?.cgImage)) == name)
+        }
     }
 
     @Test func lookStatusPrefersPlanThenWornThenSaved() {
@@ -111,7 +138,7 @@ struct StylistTests {
     @Test func keptPieceInAnotherCategoryIsIgnored() {
         let shoes = item("Loafers", .shoes)
         let items = [item("A", .top), item("C", .bottom), shoes]
-        let o = Stylist.pick(items, weather: nil, kept: [.top: shoes.id], shuffle: 0, day: "d", today: today)
+        let o = pick(items, nil, Choice(keeping: [.top: shoes.id]))
         #expect(o[.top]?.name == "A" && o[.shoes]?.name == "Loafers")
     }
 
@@ -119,5 +146,262 @@ struct StylistTests {
         #expect(Date.now.daysAgo == "today")
         #expect(today.addingTimeInterval(-60).daysAgo == "yesterday")
         #expect(Calendar.current.date(byAdding: .day, value: -3, to: today)!.addingTimeInterval(82_000).daysAgo == "3 days ago")
+    }
+
+    // MARK: Dresses, jackets and bags
+
+    let hot = Weather(tempC: 33, feelsC: 39, humidity: 75)
+    let cool = Weather(tempC: 19, feelsC: 18, humidity: 60)
+
+    func full() -> [Item] {
+        [item("Tee", .top, .light), item("Jeans", .bottom), item("Dress", .dress, .light), item("Hoodie", .jacket, .warm), item("Sneakers", .shoes), item("Tote", .bag)]
+    }
+
+    @Test func aDressNeverSitsWithATopOrBottom() {
+        let items = full()
+        var seen = Set<String>()
+        for s in 0..<12 {
+            let o = pick(items, shuffle: s)
+            #expect((o[.dress] == nil) == (o[.top] != nil && o[.bottom] != nil))
+            #expect(o[.shoes] != nil)
+            seen.insert(o[.dress] == nil ? "separates" : "dress")
+        }
+        #expect(seen.count == 2)
+    }
+
+    @Test func jacketsWaitForCoolDaysAndBagsAlwaysCome() {
+        let items = full()
+        #expect(pick(items, hot)[.jacket] == nil && pick(items, hot)[.bag] != nil)
+        #expect(pick(items, cool)[.jacket]?.name == "Hoodie")
+        var c = Choice()
+        c.pick(.jacket, items[3].id)
+        c.leaveOut(.bag)
+        for s in 0..<3 {
+            let o = pick(items, hot, c, shuffle: s)
+            #expect(o[.jacket]?.name == "Hoodie" && o[.bag] == nil)
+            c.shuffle()
+        }
+    }
+
+    @Test func keepingEitherKindDecidesTheOutfit() {
+        let items = full()
+        for s in 0..<4 {
+            #expect(pick(items, nil, Choice(keeping: [.dress: items[2].id]), shuffle: s)[.top] == nil)
+            #expect(pick(items, nil, Choice(keeping: [.bottom: items[1].id]), shuffle: s)[.dress] == nil)
+        }
+    }
+
+    @Test func choiceMakesRoomAndUndoPutsEverythingBack() {
+        let top = UUID(), bottom = UUID(), dress = UUID(), shoes = UUID()
+        var c = Choice(keeping: [.bottom: bottom])
+        c.pick(.top, top)
+        c.pick(.shoes, shoes)
+        let before = c.fixed
+        c.pick(.dress, dress)
+        #expect(c.fixed == [.dress: dress, .shoes: shoes])
+        c.leaveOut(.bag)
+        // Showing an outfit without a jacket isn't the same as saying no to jackets.
+        c.show(before)
+        #expect(c.fixed == before && c.without == [.bag])
+        c.restore(before, without: [])
+        #expect(c.without.isEmpty)
+        c.release(.bottom)
+        #expect(c.fixed == before)
+    }
+
+    @Test func halfAClosetStillGetsAnOutfit() {
+        #expect(pick([item("Tee", .top)]).count == 1)
+        #expect(pick([item("Tee", .top), item("Shoes", .shoes)]).count == 2)
+        #expect(pick([item("Dress", .dress), item("Shoes", .shoes), item("Tee", .top)])[.dress] != nil)
+        #expect(pick([]).isEmpty)
+        #expect(pick([item("Tote", .bag)]).isEmpty)
+    }
+
+    // MARK: Colours and pairs
+
+    @Test func coloursKnowNeutralsAndClashes() {
+        func m(_ a: String, _ b: String) -> Double { Tone.match(Tone.parse(a), Tone.parse(b)) }
+        #expect(m("Navy", "Red") > 0 && m("Cream", "Black") > 0)
+        #expect(m("Red", "Burgundy") > 0)
+        #expect(m("Red", "Green") < 0 && m("Purple", "Yellow") < 0)
+        #expect(m("Plaid thing", "Red") == 0 && m("", "") == 0)
+        #expect(Tone.parse("Cream, black").map(\.name) == ["Cream", "Black"])
+        #expect(Tone.parse("maroon").first?.name == "Burgundy")
+        // Every name the camera can guess is one the stylist knows.
+        for h in stride(from: 0.0, to: 1, by: 0.05) {
+            for (r, g, b) in [(1, h, 0.0), (h, 1, 0.1), (0.1, h, 1), (h, 0.1, 1), (0.5, 0.5 * h, 0.2), (h, h, h)] {
+                let name = Tagger.colorName((r, g, b))
+                #expect(!Tone.parse(name).isEmpty, "\(name)")
+            }
+        }
+    }
+
+    @Test func coloursBreakTiesButWeatherWins() {
+        let items = [item("Red tee", .top, .light, color: "Red"), item("Green jeans", .bottom, color: "Green"), item("Cream jeans", .bottom, color: "Cream"), item("Shoes", .shoes, color: "White")]
+        var wins = 0
+        for d in 0..<30 where pick(items, day: "day\(d)")[.bottom]?.name == "Cream jeans" { wins += 1 }
+        #expect(wins >= 25)
+        let warm = [item("Wool", .top, .warm, color: "Cream"), item("Tee", .top, .light, color: "Red"), item("Jeans", .bottom, color: "Green"), item("S", .shoes)]
+        for d in 0..<10 { #expect(pick(warm, hot, day: "day\(d)")[.top]?.name == "Tee") }
+    }
+
+    @Test func aSkippedPairStaysApart() {
+        let items = [item("A", .top), item("B", .top), item("C", .bottom), item("D", .bottom), item("S", .shoes)]
+        let taste = Taste(blocked: [Pair(items[0].id, items[2].id)])
+        for s in 0..<20 {
+            let o = pick(items, shuffle: s, taste: taste)
+            #expect(!(o[.top]?.name == "A" && o[.bottom]?.name == "C"))
+        }
+        #expect(Pair(items[0].id, items[2].id) == Pair(items[2].id, items[0].id))
+    }
+
+    @Test func skippedPairsLookPastTheFrontOfTheRackAndCountAChosenJacket() {
+        // Every light top is skipped with the only bottom. The wool one is far down in this heat but still works.
+        let bottom = item("B", .bottom), wool = item("Wool", .top, .warm), light = (0..<30).map { item("L\($0)", .top, .light) }
+        let r = Stylist.pick([bottom, wool, item("S", .shoes)] + light, weather: hot, day: "d", today: today, taste: Taste(blocked: Set(light.map { Pair($0.id, bottom.id) })))
+        #expect(r.outfit[.top]?.name == "Wool" && !r.onlyBlocked)
+
+        let a = item("A", .top), b = item("B2", .top), jacket = item("J", .jacket), items = [a, b, item("P", .bottom), item("S", .shoes), jacket]
+        for s in 0..<6 {
+            #expect(pick(items, hot, Choice(keeping: [.jacket: jacket.id]), shuffle: s, taste: Taste(blocked: [Pair(a.id, jacket.id)]))[.top]?.name == "B2")
+        }
+    }
+
+    @Test func aPlanFollowsTheDressCodeAndNeverMixesADressIn() {
+        let sandals = item("Sandals", .shoes, closed: false), top = item("T", .top), was = item("Now a dress", .top), pants = item("P", .bottom)
+        let items = [sandals, item("Loafers", .shoes), top, was, pants]
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: today)!
+        let campus = String(repeating: "C", count: 7)
+        let day = week(items, codes: campus, plans: [Plan(day: tomorrow, itemIDs: [top.id, pants.id, sandals.id])], now: today)[1].day
+        #expect(day.outfit[.top] == top.id && day.outfit[.shoes] == items[1].id)
+        was.category = .dress
+        let mixed = week(items, plans: [Plan(day: tomorrow, itemIDs: [was.id, pants.id, sandals.id])], now: today)[1].day.outfit
+        #expect((mixed[.dress] == nil) != (mixed[.bottom] == nil))
+    }
+
+    @Test func whenOnlySkippedPairsAreLeftItSaysSo() {
+        let items = [item("A", .top), item("C", .bottom), item("S", .shoes)]
+        let r = Stylist.pick(items, weather: nil, day: "d", today: today, taste: Taste(blocked: [Pair(items[0].id, items[1].id)]))
+        #expect(r.onlyBlocked && r.outfit.count == 3)
+        #expect(Stylist.reason(r.outfit, weather: nil, today: today, onlyBlocked: true) == "Only pairs you skipped are left.")
+    }
+
+    @Test func shuffleShowsEveryPieceSoonAndIsQuick() {
+        let items = (0..<60).map { item("T\($0)", .top) } + (0..<60).map { item("B\($0)", .bottom) } + (0..<20).map { item("S\($0)", .shoes) } + (0..<20).map { item("D\($0)", .dress) }
+        let first = (0..<8).map { pick(items, shuffle: $0) }
+        #expect(Set(first.compactMap { $0[.shoes]?.id }).count >= 4)
+        for (a, b) in zip(first, first.dropFirst()) { #expect(a != b) }
+        let start = ContinuousClock.now
+        for s in 0..<10 { _ = pick(items, shuffle: s) }
+        #expect(ContinuousClock.now - start < .seconds(3))
+    }
+
+    // MARK: Days and older closets
+
+    @Test func dayKeyIsTheLocalDay() {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: today)
+        let local = String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
+        #expect(Plan.key(today) == local)
+        #expect(Plan.key(today.addingTimeInterval(6 * 3600)) == local)
+        #expect(Plan.date(local) == today)
+    }
+
+    /// A closet saved by the version before dresses and skipped pairs opens with everything in it.
+    @Test func anOlderClosetKeepsItsClothes() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "older-\(UUID()).store")
+        let photo = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0) }), top = UUID(), bottom = UUID()
+        try autoreleasepool {
+            let old = try ModelContainer(for: Item.self, Look.self, Plan.self, configurations: ModelConfiguration(url: url))
+            for (id, name, c) in [(top, "Purple top", Kind.top), (bottom, "Blue bottom", .bottom)] {
+                let i = Item(name: name, category: c, color: "Purple", warmth: .light, imageData: photo)
+                i.id = id
+                i.wornCount = 3
+                old.mainContext.insert(i)
+            }
+            old.mainContext.insert(Look(itemIDs: [top, bottom]))
+            old.mainContext.insert(Plan(day: today, itemIDs: [top, bottom]))
+            try old.mainContext.save()
+        }
+        let new = try CLOApp.closet(at: url)
+        let items = try new.mainContext.fetch(FetchDescriptor<Item>())
+        #expect(items.count == 2 && items.allSatisfy { $0.imageData == photo && $0.wornCount == 3 })
+        #expect(try new.mainContext.fetchCount(FetchDescriptor<Look>()) == 1)
+        #expect(try new.mainContext.fetchCount(FetchDescriptor<Plan>()) == 1)
+        new.mainContext.insert(Clash(Pair(top, bottom)))
+        try new.mainContext.save()
+        #expect(try new.mainContext.fetchCount(FetchDescriptor<Clash>()) == 1)
+    }
+
+    // MARK: Splitting a photo
+
+    @Test func shoesPairWithTheirNearestMatch() {
+        func shoe(_ x: Double, _ y: Double, _ w: Double = 0.07) -> Shape { Shape(area: w * 0.14 * 0.8, box: CGRect(x: x, y: y, width: w, height: 0.14)) }
+        #expect(Shape.pairs([(0, shoe(0.1, 0.8)), (1, shoe(0.19, 0.8)), (2, shoe(0.6, 0.8)), (3, shoe(0.69, 0.81))]) == [0: 1, 2: 3])
+        #expect(Shape.pairs([(0, shoe(0.1, 0.1)), (1, shoe(0.8, 0.8))]).isEmpty)
+        #expect(Shape.pairs([(0, shoe(0.1, 0.8)), (1, shoe(0.19, 0.8, 0.02))]).isEmpty)
+    }
+
+    @Test func theEmptiestPartOfAPhoto() throws {
+        let w = try #require(Shape.emptiest(around: [CGRect(x: 0, y: 0, width: 1, height: 0.75)]))
+        #expect(abs(w.minY - 0.75) < 0.05 && w.width > 0.95)
+        #expect(Shape.emptiest(around: [CGRect(x: 0, y: 0, width: 1, height: 1)]) == nil)
+    }
+
+    @Test func outlinesTellClothesApart() {
+        func bands(_ f: (Double) -> Double) -> [Double] { (0..<20).map { f(Double($0) / 19) } }
+        #expect(Outline(tall: 1.3, fill: bands { _ in 0.65 }, legs: 0.9).kind == .bottom)
+        #expect(Outline(tall: 1.0, fill: bands { 0.45 + 0.5 * $0 }, legs: 0).kind == .bottom)
+        #expect(Outline(tall: 1.0, fill: bands { $0 < 0.4 ? 0.9 : 0.68 }, legs: 0).kind == .top)
+        #expect(Outline(tall: 1.9, fill: bands { 0.3 + 0.5 * $0 }, legs: 0).kind == .dress)
+        #expect(Splitter.kind(labels: ["clothing", "hoodie"], outline: nil) == .jacket)
+        #expect(Splitter.kind(labels: ["clothing"], outline: nil) == nil)
+    }
+
+    // MARK: The week ahead
+
+    func week(_ items: [Item], codes: String = DressCode.standard, plans: [Plan] = [], choice: Choice = Choice(), now: Date) -> [(day: MorningDay, pieces: [Item])] {
+        Morning.days(.init(items: items, plans: plans, codes: codes, choice: choice, shuffles: 0, taste: Taste(), weather: { _ in self.hot }), now: now)
+    }
+
+    @Test func theWeekAheadFollowsPlansUniformsAndTodaysChoice() {
+        let items = (0..<4).flatMap { [item("T\($0)", .top, .light), item("B\($0)", .bottom, .light)] } + [item("S", .shoes), item("Dress", .dress, .light)]
+        let day2 = Calendar.current.date(byAdding: .day, value: 2, to: today)!, day3 = Calendar.current.date(byAdding: .day, value: 3, to: today)!
+        let codes = DressCode.set(.uniform, weekday: Calendar.current.component(.weekday, from: day3) - 1, in: DressCode.standard)
+        let plan = Plan(day: day2, itemIDs: [items[0].id, items[1].id, items[8].id])
+        let days = week(items, codes: codes, plans: [plan], choice: Choice(keeping: [.dress: items[9].id]), now: today)
+        #expect(days.count == 7)
+        #expect(days[0].day.outfit[.dress] == items[9].id)
+        #expect(Set(days[2].day.outfit.values) == Set(plan.itemIDs))
+        #expect(days[3].day.uniform && days[3].pieces.isEmpty)
+        // Each day rests what the day before wore.
+        let tops = [4, 5, 6].compactMap { days[$0].day.outfit[.top] ?? days[$0].day.outfit[.dress] }
+        #expect(Set(tops).count == 3)
+        // What the first pick on Today would be, so the reminder matches the app.
+        #expect(week(items, now: today)[0].day.outfit == pick(items, hot, day: Plan.key(today)).mapValues(\.id))
+    }
+
+    @Test func remindersSkipThePastUniformsAndWornOutfits() {
+        func day(_ i: Int, uniform: Bool = false, worn: Bool = false, ids: [String: UUID] = ["Tops": UUID(), "Bottoms": UUID()]) -> MorningDay {
+            MorningDay(date: Calendar.current.date(byAdding: .day, value: i, to: today)!, reason: "", names: "", ids: ids, uniform: uniform, worn: worn)
+        }
+        // Only shoes isn't an outfit. A missing picture doesn't matter.
+        let days = [day(0), day(1), day(2, uniform: true), day(3, ids: ["Shoes": UUID()]), day(4, ids: ["Dresses": UUID()])]
+        let at7 = today.addingTimeInterval(7 * 3600), at6 = today.addingTimeInterval(6 * 3600)
+        #expect(Morning.due(days, at: 390, now: at7).map(\.day) == [days[1], days[4]])
+        #expect(Morning.due(days, at: 390, now: at6).count == 3)
+        #expect(Morning.due([day(0, worn: true)], at: 390, now: at6).isEmpty)
+        let when = Morning.due(days, at: 390, now: at6)[0].when
+        #expect(when.hour == 6 && when.minute == 30 && when.day == Calendar.current.component(.day, from: today))
+    }
+
+    @Test func theWidgetMovesOnAtMidnightThenAsksToOpen() {
+        let days = (0..<3).map { MorningDay(date: Calendar.current.date(byAdding: .day, value: $0, to: today)!, reason: "\($0)", names: "", ids: ["Dresses": UUID()]) }
+        let noon = today.addingTimeInterval(12 * 3600)
+        let t = days.timeline(from: noon)
+        #expect(t.map(\.date) == [noon, days[1].date, days[2].date, Calendar.current.date(byAdding: .day, value: 3, to: today)!])
+        #expect(t.map(\.day) == [days[0], days[1], days[2], nil])
+        // Two days later without opening CLO.
+        #expect(days.timeline(from: days[2].date.addingTimeInterval(60)).first?.day == days[2])
+        #expect([MorningDay]().timeline(from: noon).map(\.day) == [nil])
     }
 }

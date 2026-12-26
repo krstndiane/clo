@@ -2,6 +2,12 @@
 
 Newest first. One line each, with the date.
 
+- 2026-12-26 The closet holds dresses, jackets (with hoodies and cardigans) and bags too. An outfit is a top and bottom or a dress, with shoes, and maybe a jacket and a bag. A strip under the rack on Today switches to a dress and picks the jacket and bag. Jackets are suggested only when it is cool; bags always. From an audit of Whering, Alta and Acloset, then a Codex Astra 6.3 review of the plan and the code (`docs/full-closet-plan.md`).
+- 2026-12-26 CLO can send the day's outfit as a local reminder (6:30 AM by default, off until asked, once after the first "Wear this") and has Home Screen and Lock Screen widgets. Both read one seven-day snapshot, and Today opens on the outfit they promised. Uniform days stay quiet, and reminders stop after a week without opening CLO.
+- 2026-12-26 One photo can hold several pieces. CLO splits them on the phone with Vision, looks again in the empty parts of the photo because Vision only returns the obvious objects, and joins shoes into pairs. The type comes from the system classifier for shoes, bags, jackets and jeans, and from the outline for the rest. It asks when unsure.
+- 2026-12-26 Outfits are scored whole: weather, dress code and rotation first, then colours and saved looks. Neutrals go with everything; two unrelated bold colours lose points. "Not this combo" blocks a pair for good, and the piece's page can allow it again. Weather logic and colour rules are confirmed as rules, still to be tuned with real users.
+- 2026-12-26 A day starts at local midnight. It started at 8 AM in Manila because day keys used UTC, which also gave the planner the wrong day's forecast.
+- 2026-12-26 Restoring a backup is all or nothing, and a phone that hasn't finished restoring never backs up. A dropped connection could otherwise have erased the account's copy.
 - 2026-12-26 Landing page motion on scroll stays small: section headings rise once and the sample week’s clothes swing once on their hangers. Nothing replays, and reduced motion turns it off.
 - 2026-12-26 Friday in the sample week shows a uniform: a white blouse, navy pleated skirt and the black Mary Janes. It replaces an empty hanger with a tag. The uniform is AI-generated, with no school crest, and is not part of the nine sample pieces.
 - 2026-12-26 Links on the landing page glide to their section with native CSS smooth scrolling. Keyboard focus and reduced motion stay instant. No scroll library.

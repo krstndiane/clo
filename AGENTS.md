@@ -68,7 +68,7 @@ Project skills in `.claude/skills/`:
 - Use tokens. No hex colours, font sizes or radii in views; add a token to `kit/tokens.json` instead. Never edit generated `Tokens.*` files or `kit/tokens.css`.
 - Follow `docs/brand.md`. Wood only where clothes are shown; text and controls on plain cream.
 - Keep copy short, friendly and direct. Sentence case. See the voice table in `docs/brand.md`.
-- Treat weather logic, tag auto-fill and recommendations as unconfirmed ideas until `docs/decisions.md` says otherwise.
-- The garment cutouts in `prototypes/` come from team mockups with unconfirmed rights. Do not publish them or use them in the app or website. The nine sample pieces in `app/` and `website/` are AI-generated.
+- Weather, dress code, rotation and colour rules live in `Stylist.swift` and `Tone.swift`. Their numbers are guesses to tune with real users.
+- The garment cutouts in `prototypes/` come from team mockups with unconfirmed rights. Do not publish them or use them in the app or website. The sample pieces in `app/` and `website/` are AI-generated.
 - Prototypes are standalone, offline HTML files. Name new ones `prototypes/<name>-YYYY-MM-DD.html` and never overwrite an older one.
 - Secrets live in `app/Config.xcconfig` (gitignored). Never commit it.

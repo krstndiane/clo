@@ -16,22 +16,23 @@ Not validated. Run interviews before building for this group alone.
 
 ## Core loop
 
-1. **Add** clothes once: photo, background removed, tagged (category, colour, warmth).
+1. **Add** clothes once: one photo of a few pieces, split, backgrounds removed, tagged (category, colour, warmth).
 2. **Open** CLO in the morning: Today shows an outfit on the wardrobe rail with a short reason ("Rain later. Closed shoes may help.").
 3. **Adjust**: swipe a row to change a piece, or keep one and shuffle the rest.
 4. **Wear** it (with Undo) or save the look.
-5. CLO learns what you wear and rotates what you skip.
+5. CLO rotates what you skip, matches colours and never repeats a pair you turned down.
+6. Tomorrow's outfit arrives before you open CLO: a reminder or the widget.
 
 ## Screens
 
 | Screen | Purpose |
 |---|---|
 | Welcome | One-line promise, then starter pieces, campus week and weather. |
-| Today | Weather + day context, a swipeable rack with the suggested outfit, Keep / Shuffle / Wear, week planner. |
+| Today | Weather + day context, a swipeable rack with the suggested outfit, dress / jacket / bag strip, Keep / Shuffle / Wear, Not this combo, week planner. |
 | Closet | Pieces by category with filters, plus saved Looks. |
-| Add | Camera or photos, background removal, editable tags. |
+| Add | Camera or photos, several pieces per photo, background removal, editable tags. |
 | Community | Feed of shared looks. Like, share, report. |
-| You | Pieces waiting for a turn, campus week, weather, plan, backup, privacy and data. |
+| You | Pieces waiting for a turn, campus week, morning outfit, weather, plan, backup, privacy and data. |
 
 Navigation: bottom tab bar (Today, Closet, Add, Community, You). See `docs/decisions.md` 2026-12-17.
 
@@ -77,13 +78,14 @@ The landing page in `website/` opens with a photographic CLO wordmark that unfol
 
 - `app/`: SwiftUI iOS app, 5 tabs.
   - Onboarding: pick starter pieces, campus week, weather permission with Manila fallback. Sign in to restore.
-  - Today: swipeable tops, bottoms and shoes, Keep per row, shuffle and swipe with undo, save, wear with undo, live weather and 7-day forecast, dress-code line, uniform days, week planner sheet.
+  - Today: swipeable tops and bottoms or dresses, and shoes, a jacket and bag strip, colour matching, Not this combo, Keep per row, shuffle and swipe with undo, save, wear with undo, live weather and 7-day forecast, dress-code line, uniform days, week planner sheet.
   - Closet: Pieces (lit shelves, a named grid per category, edit, "OK for campus", looks that use a piece, progress card under 9 pieces) and Looks (planned or worn status, share as image, plan for a day, post).
-  - Add: camera or up to 20 photos, reviewed on one list with Retry, category check and "Add all". On-device background removal and tag guesses.
+  - Add: camera or up to 20 photos, each split into its pieces ("Use as one piece" undoes it), reviewed on one list with Retry, category check and "Add all". On-device background removal and tag guesses.
   - Community: feed, like (no counts), share, report, block, delete own post, composer from a saved look. Needs Supabase.
+  - Morning outfit: daily local reminder with a picture, Home Screen (small, medium) and Lock Screen widgets, seven days ahead.
   - You: pieces waiting for a turn, campus week, weather, premium, email-code sign-in, backup and restore. Username, delete account and stored data are in Privacy and data.
 - 12 unit tests pass. Walked through in the iPhone 17 Pro Simulator.
-- "AI" means Apple's on-device Vision only: background removal, a clothing-type guess and a colour name. Outfit picks are rules (weather, dress code, rotation), not learning.
+- "AI" means Apple's on-device Vision only: background removal, splitting a photo into pieces, a clothing-type guess and a colour name. Outfit picks are rules (weather, dress code, rotation, colour, pairs you skipped or saved), not learning.
 - Not done: Supabase project not connected yet; real-device check of background removal; App Store Connect products for real purchases; moderation review tool for reported posts.
 
 ## Design kit status (2026-12-19)

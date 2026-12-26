@@ -2,17 +2,32 @@ import Foundation
 import SwiftData
 import UIKit
 
-enum Category: String, Codable, CaseIterable, Identifiable {
-    case top = "Tops", bottom = "Bottoms", shoes = "Shoes"
+/// In the order an outfit is read out. Raw values are stored, so never rename them.
+nonisolated enum Category: String, Codable, CaseIterable, Identifiable, Sendable {
+    case top = "Tops", bottom = "Bottoms", dress = "Dresses", jacket = "Jackets", shoes = "Shoes", bag = "Bags"
     var id: Self { self }
+    /// What a first outfit needs.
+    static let core: [Category] = [.top, .bottom, .shoes]
+    /// Go with an outfit but never make one.
+    static let extras: [Category] = [.jacket, .bag]
+
     var singular: String {
-        switch self { case .top: "Top"; case .bottom: "Bottom"; case .shoes: "Shoes" }
+        switch self {
+        case .top: "Top"; case .bottom: "Bottom"; case .dress: "Dress"
+        case .jacket: "Jacket"; case .shoes: "Shoes"; case .bag: "Bag"
+        }
     }
     /// "Add a top", "Add shoes".
     var addPhrase: String { self == .shoes ? "shoes" : "a \(singular.lowercased())" }
+    /// On a hanger, not on a shelf.
+    var hangs: Bool { self != .shoes && self != .bag }
+    /// What can't be worn with this: a dress replaces a top and a bottom.
+    var replaces: [Category] {
+        switch self { case .dress: [.top, .bottom]; case .top, .bottom: [.dress]; default: [] }
+    }
 }
 
-enum Warmth: String, Codable, CaseIterable, Identifiable {
+nonisolated enum Warmth: String, Codable, CaseIterable, Identifiable, Sendable {
     case light = "Light", medium = "Medium", warm = "Warm layer"
     var id: Self { self }
 }
@@ -84,8 +99,33 @@ final class Plan {
         itemIDs.compactMap { id in items.first { $0.id == id } }
     }
 
-    nonisolated static func key(_ d: Date) -> String { d.formatted(.iso8601.year().month().day()) }
-    nonisolated static func date(_ key: String) -> Date? { try? Date(key + "T12:00:00Z", strategy: .iso8601).startOfDay }
+    /// The day where the person is. The plain ISO style is UTC, which is still yesterday in Manila until 8 AM.
+    nonisolated private static var dayStyle: Date.ISO8601FormatStyle { Date.ISO8601FormatStyle(timeZone: .current).year().month().day() }
+    nonisolated static func key(_ d: Date) -> String { d.formatted(dayStyle) }
+    nonisolated static func date(_ key: String) -> Date? { try? Date(key, strategy: dayStyle).startOfDay }
+}
+
+/// Two pieces the person doesn't want suggested together.
+@Model
+final class Clash {
+    /// Sorted, so a pair is the same either way round.
+    var first = UUID()
+    var second = UUID()
+    var added = Date.now
+
+    init(_ pair: Pair) { (first, second) = (pair.a, pair.b) }
+    var pair: Pair { Pair(first, second) }
+}
+
+nonisolated struct Pair: Hashable, Sendable {
+    let a: UUID, b: UUID
+    init(_ x: UUID, _ y: UUID) { (a, b) = x.uuidString < y.uuidString ? (x, y) : (y, x) }
+    func has(_ id: UUID) -> Bool { a == id || b == id }
+    func other(than id: UUID) -> UUID { a == id ? b : a }
+
+    static func all(in ids: [UUID]) -> [Pair] {
+        ids.enumerated().flatMap { i, a in ids.dropFirst(i + 1).map { Pair(a, $0) } }
+    }
 }
 
 nonisolated extension Date {
@@ -93,7 +133,7 @@ nonisolated extension Date {
 }
 
 /// Campus dress code for each weekday, stored as 7 letters starting Sunday: F free, C campus rules, U uniform.
-enum DressCode: String, CaseIterable, Identifiable {
+nonisolated enum DressCode: String, CaseIterable, Identifiable, Sendable {
     case free = "F", campus = "C", uniform = "U"
     var id: Self { self }
     var title: String {
@@ -126,24 +166,113 @@ enum DressCode: String, CaseIterable, Identifiable {
     }
 }
 
-/// Pieces kept on Today, persisted in AppStorage as "Tops=<uuid>,Shoes=<uuid>".
-enum Kept {
-    static let key = "today.kept"
-    static func decode(_ raw: String) -> [Category: UUID] {
-        var out: [Category: UUID] = [:]
-        for pair in raw.split(separator: ",") {
-            let kv = pair.split(separator: "=")
-            if kv.count == 2, let c = Category(rawValue: String(kv[0])), let id = UUID(uuidString: String(kv[1])) { out[c] = id }
-        }
-        return out
+/// What the person settled for today. Everything else is CLO's suggestion.
+/// The only place that decides what can be worn together, so a dress never sits beside a top.
+nonisolated struct Choice: Equatable, RawRepresentable, Sendable {
+    static let key = "today.choice"
+
+    /// Held through Shuffle.
+    private(set) var kept: [Category: UUID] = [:]
+    /// Showing now, let go by Shuffle.
+    private(set) var picks: [Category: UUID] = [:]
+    /// "No jacket", "No bag". Only when the person said so.
+    private(set) var without: Set<Category> = []
+
+    init() {}
+
+    /// Starts a day from a plan, a look or a promised outfit.
+    init(keeping ids: [Category: UUID]) { for c in Category.allCases { if let id = ids[c] { keep(c, id) } } }
+    init(showing ids: [Category: UUID]) { show(ids) }
+    /// Exactly these pieces, all kept: a plan or a saved look has no jacket because the person chose none.
+    @MainActor init(wearing pieces: [Item]) {
+        for p in pieces.reversed() { keep(p.category, p.id) }
+        without = Set(Category.extras.filter { kept[$0] == nil })
     }
-    static func encode(_ kept: [Category: UUID]) -> String {
-        Category.allCases.compactMap { c in kept[c].map { "\(c.rawValue)=\($0.uuidString)" } }.joined(separator: ",")
+
+    var fixed: [Category: UUID] { picks.merging(kept) { _, k in k } }
+
+    /// Shows a piece. A kept row stays kept, now holding the new piece.
+    mutating func pick(_ c: Category, _ id: UUID) {
+        makeRoom(for: c)
+        if kept[c] != nil || Category.extras.contains(c) { kept[c] = id } else { picks[c] = id }
+    }
+
+    mutating func keep(_ c: Category, _ id: UUID) {
+        makeRoom(for: c)
+        picks[c] = nil
+        kept[c] = id
+    }
+
+    /// Lets go without changing what shows.
+    mutating func release(_ c: Category) {
+        if let id = kept.removeValue(forKey: c) { picks[c] = id }
+    }
+
+    mutating func leaveOut(_ c: Category) {
+        kept[c] = nil
+        picks[c] = nil
+        without.insert(c)
+    }
+
+    /// Forgets one row so CLO suggests it again. The other picked rows stay as they are.
+    mutating func drop(_ c: Category, orPicked: [Category]) {
+        kept[c] = nil
+        for o in orPicked { picks[o] = nil }
+    }
+
+    /// Holds exactly this outfit. Rows that are kept stay kept.
+    mutating func show(_ ids: [Category: UUID]) {
+        let held = Set(kept.keys)
+        kept = ids.filter { held.contains($0.key) }
+        picks = ids.filter { !held.contains($0.key) }
+    }
+
+    /// Undo: this outfit, and what had been left out with it.
+    mutating func restore(_ ids: [Category: UUID], without: Set<Category>) {
+        show(ids)
+        self.without = without
+    }
+
+    mutating func shuffle() { picks = [:] }
+
+    /// Drops pieces that were deleted, moved to another category or aren't allowed today.
+    func only(_ allowed: [Category: Set<UUID>]) -> Choice {
+        var c = self
+        c.kept = kept.filter { allowed[$0.key]?.contains($0.value) ?? false }
+        c.picks = picks.filter { allowed[$0.key]?.contains($0.value) ?? false }
+        return c
+    }
+
+    private mutating func makeRoom(for c: Category) {
+        for other in c.replaces { kept[other] = nil; picks[other] = nil }
+        without.remove(c)
+    }
+
+    // Stored as "Tops=<uuid>,Shoes=<uuid>|Bottoms=<uuid>|Bags": kept, picks, without.
+    init?(rawValue: String) {
+        let parts = rawValue.split(separator: "|", omittingEmptySubsequences: false)
+        guard parts.count == 3 else { return nil }
+        func read(_ s: Substring) -> [Category: UUID] {
+            s.split(separator: ",").reduce(into: [:]) { out, pair in
+                let kv = pair.split(separator: "=")
+                if kv.count == 2, let c = Category(rawValue: String(kv[0])), let id = UUID(uuidString: String(kv[1])) { out[c] = id }
+            }
+        }
+        kept = read(parts[0])
+        picks = read(parts[1])
+        without = Set(parts[2].split(separator: ",").compactMap { Category(rawValue: String($0)) })
+    }
+
+    var rawValue: String {
+        func write(_ d: [Category: UUID]) -> String {
+            Category.allCases.compactMap { c in d[c].map { "\(c.rawValue)=\($0.uuidString)" } }.joined(separator: ",")
+        }
+        return [write(kept), write(picks), Category.allCases.filter(without.contains).map(\.rawValue).joined(separator: ",")].joined(separator: "|")
     }
 }
 
 enum Sample {
-    // AI-generated, the same nine pieces as the website.
+    // AI-generated. The first nine are the website's pieces, and the starter set in onboarding.
     static let pieces: [(asset: String, name: String, category: Category, color: String, warmth: Warmth)] = [
         ("sample-oxford", "Blue oxford", .top, "Blue", .light),
         ("sample-knit", "Striped knit", .top, "Cream, black", .medium),
@@ -154,7 +283,12 @@ enum Sample {
         ("sample-loafers", "Brown loafers", .shoes, "Brown", .medium),
         ("sample-sneakers", "Cream sneakers", .shoes, "Cream", .light),
         ("sample-maryjanes", "Black Mary Janes", .shoes, "Black", .light),
+        ("sample-dress", "Sage dress", .dress, "Sage", .light),
+        ("sample-hoodie", "Grey hoodie", .jacket, "Grey", .warm),
+        ("sample-tote", "Canvas tote", .bag, "Cream", .light),
     ]
+
+    static var starter: ArraySlice<(asset: String, name: String, category: Category, color: String, warmth: Warmth)> { pieces.prefix(9) }
 
     static func load(into context: ModelContext) {
         for p in pieces {

@@ -15,21 +15,28 @@ settings:
     TARGETED_DEVICE_FAMILY: "1"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
+    REGISTER_APP_GROUPS: YES
 targets:
   CLO:
     type: application
     platform: iOS
-    sources: [CLO]
+    sources: [CLO, Shared]
     configFiles:
       Debug: Config.xcconfig
       Release: Config.xcconfig
     dependencies:
       - package: Supabase
         product: Supabase
+      - target: CLOWidget
+    entitlements:
+      path: CLO/CLO.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.geraldb.clo]
     info:
       path: CLO/Info.plist
       properties:
         CFBundleDisplayName: CLO
+        AppGroup: group.app.geraldb.clo
         UILaunchScreen:
           UIColorName: Cream
         UIAppFonts: [DMSans.ttf]
@@ -46,6 +53,32 @@ targets:
     scheme:
       testTargets: [CLOTests]
       storeKitConfiguration: CLO/Products.storekit
+  CLOWidget:
+    type: app-extension
+    platform: iOS
+    configFiles:
+      Debug: Config.xcconfig
+      Release: Config.xcconfig
+    sources:
+      - CLOWidget
+      - Shared
+      - CLO/Tokens.swift
+      - CLO/Fonts/DMSans.ttf
+    entitlements:
+      path: CLOWidget/CLOWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.geraldb.clo]
+    info:
+      path: CLOWidget/Info.plist
+      properties:
+        CFBundleDisplayName: CLO
+        AppGroup: group.app.geraldb.clo
+        UIAppFonts: [DMSans.ttf]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.clo.CLO.widget
   CLOTests:
     type: bundle.unit-test
     platform: iOS

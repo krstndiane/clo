@@ -100,13 +100,26 @@ final class Cloud {
     }
     private struct LookRow: Codable { let id: UUID; let item_ids: [UUID]; let saved: Date }
     private struct PlanRow: Codable { let day: String; let item_ids: [UUID] }
+    private struct ClashRow: Codable, Hashable { let first: UUID; let second: UUID }
+
+    /// Set when an empty phone signs in, cleared when its closet is back. Until then a backup would erase the account's copy.
+    var restorePending: Bool {
+        get { UserDefaults.standard.bool(forKey: "cloud.restorePending") }
+        set { UserDefaults.standard.set(newValue, forKey: "cloud.restorePending") }
+    }
+    struct RestoreFirst: Error {}
+    /// Moves on when the phone is wiped, so a restore still downloading doesn't bring the clothes back.
+    private var wipes = 0
+    func phoneWiped() { wipes += 1 }
 
     // ponytail: this phone is the source of truth (backup, not two-way sync). Two-way merge needs per-row updated_at.
     func backup(_ context: ModelContext) async throws {
         guard let client, let userID else { return }
+        guard !restorePending else { throw RestoreFirst() }
         let items = try context.fetch(FetchDescriptor<Item>())
         let looks = try context.fetch(FetchDescriptor<Look>())
         let plans = try context.fetch(FetchDescriptor<Plan>())
+        let clashes = Set(try context.fetch(FetchDescriptor<Clash>()).map { ClashRow(first: $0.first, second: $0.second) })
 
         for item in items where !item.uploaded {
             try await client.storage.from("closet").upload("\(userID.uuidString)/\(item.id.uuidString).png", data: item.imageData,
@@ -131,14 +144,20 @@ final class Cloud {
         let remoteLooks: [ID] = try await client.from("looks").select("id").execute().value
         let goneLooks = Set(remoteLooks.map(\.id)).subtracting(looks.map(\.id))
         if !goneLooks.isEmpty { try await client.from("looks").delete().in("id", values: goneLooks.map(\.uuidString)).execute() }
+        struct Day: Decodable { let day: String }
+        let remotePlans: [Day] = try await client.from("plans").select("day").execute().value
+        let gonePlans = Set(remotePlans.map(\.day)).subtracting(plans.map { Plan.key($0.day) })
+        if !gonePlans.isEmpty { try await client.from("plans").delete().in("day", values: Array(gonePlans)).execute() }
+        try await client.rpc("replace_clashes", params: ["pairs": Array(clashes)]).execute()
         lastBackup = .now
     }
 
-    /// Fills an empty phone from the account. Returns pieces restored.
+    /// Fills an empty phone from the account, all of it or none of it. Returns pieces restored.
     func restore(_ context: ModelContext) async throws -> Int {
         guard let client, let userID else { return 0 }
+        let started = wipes
         let rows: [ItemRow] = try await client.from("items").select().execute().value
-        var count = 0
+        var items: [Item] = []
         for r in rows {
             let data = try await client.storage.from("closet").download(path: "\(userID.uuidString)/\(r.id.uuidString).png")
             let item = Item(name: r.name, category: Category(rawValue: r.category) ?? .top, color: r.color,
@@ -149,22 +168,29 @@ final class Cloud {
             item.lastWorn = r.last_worn
             item.wornCount = r.worn_count
             item.uploaded = true
-            context.insert(item)
-            count += 1
+            items.append(item)
         }
         let looks: [LookRow] = try await client.from("looks").select().execute().value
+        let plans: [PlanRow] = try await client.from("plans").select().execute().value
+        let clashes: [ClashRow] = try await client.from("clashes").select().execute().value
+
+        guard started == wipes else { throw CancellationError() }
+        // Everything arrived. Nothing below can fail halfway.
+        items.forEach(context.insert)
         for l in looks {
             let look = Look(itemIDs: l.item_ids)
             look.id = l.id
             look.saved = l.saved
             context.insert(look)
         }
-        let plans: [PlanRow] = try await client.from("plans").select().execute().value
         for p in plans {
             if let day = Plan.date(p.day) { context.insert(Plan(day: day, itemIDs: p.item_ids)) }
         }
+        for c in clashes { context.insert(Clash(Pair(c.first, c.second))) }
+        try context.save()
+        restorePending = false
         lastBackup = .now
-        return count
+        return items.count
     }
 
     // MARK: Community

@@ -1,3 +1,6 @@
 CLO.xcodeproj/
 CLO/Info.plist
 Config.xcconfig
+CLO/CLO.entitlements
+CLOWidget/Info.plist
+CLOWidget/CLOWidget.entitlements
