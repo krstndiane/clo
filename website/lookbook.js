@@ -304,7 +304,13 @@ function renderSaved() {
   }
 }
 
-const describePlan = () => { $('#plan-note').textContent = $('#plan :checked').value }
+const describePlan = async () => {
+  const plan = $('#plan :checked')
+  $('#plan-note').textContent = plan.value
+  // Fade only once the photo is ready to show.
+  await $(`.closets [data-for="${plan.id}"]`)?.decode().catch(() => {})
+  if (plan.checked) $('.aparador').dataset.plan = plan.id
+}
 $('#plan').onchange = describePlan
 // Browsers can bring back an earlier pick.
 addEventListener('pageshow', describePlan)

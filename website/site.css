@@ -399,19 +399,23 @@ header nav:has(a[aria-current]:focus-visible) .tag b { outline: 3px solid var(--
 /* Pricing and FAQ */
 /* No taller than the photo at this width, so the door starts at 39%. Grows only for very large text. */
 .aparador { position: relative; display: grid; align-items: center; min-height: min(max(600px, 88svh), 880px, 66vw); margin-inline: calc(-1 * var(--edge)); overflow: hidden; background: #EAD9C4; }
-.aparador img { position: absolute; inset: 0; height: 100%; object-fit: cover; object-position: 100% 60%; }
+.closets { position: absolute; inset: 0; }
+.closets img { position: absolute; inset: 0; height: 100%; object-fit: cover; object-position: 100% 60%; }
+.few, .many { opacity: 0; transition: opacity .55s ease-in-out; }
+[data-plan=plan-free] .few, [data-plan=plan-year] .many { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .few, .many { transition: none; } }
 .wall { position: relative; display: flex; flex-direction: column; align-items: flex-start; padding-block: var(--space-xxl); width: calc(37% - var(--edge)); margin-left: var(--edge); }
 .wall h2 { font-size: clamp(38px, 4vw, 66px); color: var(--walnut); margin-bottom: var(--space-xxl); }
-#plan { width: 100%; display: grid; gap: 10px; margin: 0; padding: 0; border: 0; }
+#plan { width: 100%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; padding: 0; border: 0; }
 #plan legend { position: absolute; clip-path: inset(50%); }
 #plan input { position: absolute; opacity: 0; }
 #plan label { position: relative; cursor: pointer; }
-#plan span { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: var(--space-l); padding: 14px 22px; border-radius: 20px; color: var(--walnut); background: color-mix(in srgb, var(--cream) 80%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--walnut) 18%, transparent); transition: background .25s, color .25s, box-shadow .25s; }
+#plan span { display: grid; grid-template-columns: minmax(0, 1fr) auto; overflow-wrap: anywhere; align-items: center; column-gap: var(--space-l); padding: 14px 22px; border-radius: 20px; color: var(--walnut); background: color-mix(in srgb, var(--cream) 80%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--walnut) 18%, transparent); transition: background .25s, color .25s, box-shadow .25s; }
 #plan label:hover span { background: var(--cream); }
 #plan b { font: var(--type-subheading); }
 #plan i { grid-row: 2; font: var(--type-body); }
-#plan em { grid-area: 1 / 2 / 3; font: var(--type-display); line-height: 1; letter-spacing: -.04em; white-space: nowrap; }
-#plan small { font: var(--type-label); letter-spacing: 0; }
+#plan em { grid-area: 1 / 2 / 3; font: var(--type-display); line-height: 1; letter-spacing: -.04em; text-align: right; }
+#plan small { display: inline-block; font: var(--type-label); letter-spacing: 0; white-space: nowrap; }
 #plan :checked + span, #plan label:hover :checked + span { color: var(--cream); background: var(--walnut); box-shadow: 0 14px 26px -10px color-mix(in srgb, var(--walnut) 65%, transparent); }
 #plan :focus-visible + span { outline: 3px solid var(--ink); outline-offset: 3px; }
 #plan-note { min-height: 1.55em; margin: var(--space-l) 0 var(--space-xl); }
@@ -419,8 +423,10 @@ header nav:has(a[aria-current]:focus-visible) .tag b { outline: 3px solid var(--
 .perks h3 { color: var(--walnut); font-size: 21px; }
 .perks p { margin-top: var(--space-s); font-size: 16px; }
 @media (max-width: 960px) {
-  .aparador { display: block; min-height: 0; background: none; }
-  .aparador img { position: static; height: 92vw; object-position: 78% 50%; }
+  .aparador { display: block; min-height: 0; background: none; overflow: visible; }
+  /* Short enough that the photo and all three plans share one phone screen. */
+  .closets { position: relative; height: min(74vw, 38svh); overflow: hidden; }
+  .closets img { object-position: 82% 50%; }
   .wall { width: auto; padding: 0; margin: var(--space-xxl) var(--edge) 0; }
   .wall h2 { margin-bottom: var(--space-xl); }
   .perks { grid-template-columns: 1fr; gap: var(--space-xl); }

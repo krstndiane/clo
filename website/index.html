@@ -101,16 +101,20 @@
     </section>
     <section id="pricing">
       <div class="aparador">
-        <img src="wardrobe.webp" width="1536" height="1024" loading="lazy" alt="An open walnut wardrobe full of clothes, with a tote bag on the door.">
+        <div class="closets">
+          <img src="wardrobe.webp" width="1536" height="1024" loading="lazy" alt="An open walnut wardrobe with a tote bag on the door.">
+          <img src="wardrobe-free.webp" width="1536" height="1024" loading="lazy" alt="" class="few" data-for="plan-free">
+          <img src="wardrobe-yearly.webp" width="1536" height="1024" loading="lazy" alt="" class="many" data-for="plan-year">
+        </div>
         <div class="wall">
           <h2>Free, until your closet outgrows it.</h2>
           <fieldset id="plan">
             <legend>Plan</legend>
-            <label><input type="radio" name="plan" value="Up to 30 pieces. Yours for as long as you like."><span><b>Free</b><i>Up to 30 pieces</i><em>$0</em></span></label>
-            <label><input type="radio" name="plan" value="Starts when CLO launches on iPhone." checked><span><b>Premium</b><i>Every piece you own</i><em>$5 <small>/ month</small></em></span></label>
-            <label><input type="radio" name="plan" value="That’s $4.58 a month. Starts when CLO launches on iPhone."><span><b>Premium, yearly</b><i>12 months for the price of 11</i><em>$55 <small>/ year</small></em></span></label>
+            <label><input type="radio" name="plan" id="plan-free" value="Yours for as long as you like."><span><b>Free</b><i>Up to 30 pieces</i><em>$0</em></span></label>
+            <label><input type="radio" name="plan" id="plan-month" value="No limit on pieces. Starts at launch." checked><span><b>Premium</b><i>Every piece you own</i><em>$5 <small>/ month</small></em></span></label>
+            <label><input type="radio" name="plan" id="plan-year" value="No limit here too. That’s $4.58 a month."><span><b>Premium, yearly</b><i>12 months for the price of 11</i><em>$55 <small>/ year</small></em></span></label>
           </fieldset>
-          <p id="plan-note" aria-live="polite">Starts when CLO launches on iPhone.</p>
+          <p id="plan-note" aria-live="polite">No limit on pieces. Starts at launch.</p>
           <a class="primary" href="#studio">Try the sample closet</a>
         </div>
       </div>
