@@ -87,7 +87,7 @@ Second opinion: Codex Astra 6.3 reviewed this plan and the code it touches. What
 | VoiceOver names on Today | Every control has one. Not listened to with VoiceOver on |
 | Reduce Motion | Works, but rows still slide as they did before |
 | Reminder | Delivered in the Simulator, without its picture: the Simulator couldn't make the thumbnail |
-| Home Screen widgets | Small and medium pass |
+| Home Screen and Lock Screen widgets | All three pass in the Simulator |
 | Codex Astra 6.3 | One round on this plan, five on the code, ended on merge |
-| Lock Screen and tinted widgets | Not checked |
+| Tinted Home Screen widgets | Not checked |
 | Real iPhone: camera, splitting, reminder picture | Not checked. Back up the closet, install over it, compare |
