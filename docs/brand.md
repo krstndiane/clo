@@ -26,10 +26,9 @@ Contrast on cream: dark text 12.9:1, Oak 5.0:1, Sage 3.5:1 (not for small text).
 
 ## Type and logo
 
-- Logo: "CLO" in widely spaced capitals. The website pairs it with a folded C in walnut (`website/mark.svg`). Use the symbol alone for the favicon.
-- App: the 2C aparador, a rounded walnut wardrobe with its right door open to warm light. It is the iOS app icon and sits beside the wordmark on the welcome screen. The website still uses the folded C.
-- Open the sample closet with all nine garments on cream. Spiral them into a draggable circle on scroll. Keep the circle still for reduced motion. Show the selected outfit as a flat lay and use iPhone captures for the app controls.
-- The footer closes the lookbook. Show the upper half of the full-width walnut CLO wordmark on cream. The strokes widen slightly as the page ends. With reduced motion, use the final weight throughout.
+- Logo: "CLO" in widely spaced capitals, paired with the 2C aparador: a rounded walnut wardrobe with its right door open to warm light. It is the iOS app icon and the website favicon, and sits beside the wordmark on the welcome screen and the website header.
+- The sample closet on the website is a wide light oak aparador with three rails. Swipe a rail to change a piece and Keep to hold it. Show each piece once per rail on wide screens. With reduced motion, rails jump to the new piece.
+- The footer closes the page. Show the upper half of the full-width walnut CLO wordmark on cream. The strokes widen slightly as the page ends. With reduced motion, use the final weight throughout.
 - The lookbook cover opens with the headline, one line and a "Try the sample closet" button, then uses the three portraits as the letters C, L and O. Scrolling opens the letters into full photos. With reduced motion, switch directly between the two layouts.
 - Type: DM Sans for headings; DM Sans or Inter in the app. Sentence case.
 

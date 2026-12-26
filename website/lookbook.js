@@ -1,9 +1,12 @@
 const $ = selector => document.querySelector(selector)
 const names = ['Blue Oxford', 'Striped knit', 'Red cardigan', 'Wide-leg jeans', 'Ivory trousers', 'Black skirt', 'Loafers', 'Sneakers', 'Mary Janes']
+const kinds = ['top', 'bottom', 'shoes']
 const valid = key => typeof key === 'string' && /^[012][345][678]$/.test(key)
 const key = () => outfit.join('')
-const picture = id => '<span class="piece" data-id="' + id + '"></span>'
+const picture = id => `<img class="piece" src="piece-${id}.webp" alt="" draggable="false">`
+const figure = look => `<span class="fit">${[...look].map(picture).join('')}</span>`
 const describe = ids => [...ids].map(id => names[id]).join(', ')
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
 const drawer = $('#saved')
 let outfit = [0, 3, 6]
 let kept = [false, true, false]
@@ -28,58 +31,215 @@ function persist() {
   }
 }
 
+const plans = [
+  ['Morning lecture', '037', 'Easy shoes for the walk across campus.'],
+  ['Class presentation', '046', 'Tuck the shirt in and you’re set.'],
+  ['Rain at 4 PM', '136', 'Closed shoes may help.'],
+  ['After class', '258', 'Swap the jeans for a skirt.']
+]
+
 function update(message = '') {
-  updateDial()
+  const look = key()
   updatePacking()
   persist()
-  placeCards()
-  $('#save').setAttribute('aria-pressed', saved.has(key()))
-  $('#save span').textContent = saved.has(key()) ? 'Saved' : 'Save look'
+  $('#save').setAttribute('aria-pressed', saved.has(look))
+  $('#save span').textContent = saved.has(look) ? 'Saved' : 'Save look'
+  $('#save').setAttribute('aria-label', (saved.has(look) ? 'Remove saved look, ' : 'Save look, ') + describe(outfit))
   $('#count').textContent = saved.size
   $('#status').textContent = message
-  $('#save').setAttribute('aria-label', 'Save ' + describe(outfit))
+  $('#names').textContent = describe(outfit)
+  $('#note').textContent = plans.find(plan => plan[1] === look)?.[2] || 'Here is an idea for today.'
+  $('#shuffle').disabled = kept.every(Boolean)
+  for (const button of $('#plans').children) button.setAttribute('aria-pressed', button.dataset.plan === look)
+  for (const button of $('#wall').children) {
+    button.setAttribute('aria-pressed', button.dataset.wall === look)
+    button.classList.toggle('loved', saved.has(button.dataset.wall))
+  }
+  rails.forEach((rail, i) => rail.label(i))
+}
+
+// Each rail repeats its three pieces, so it never runs out while you swipe.
+const copies = 9
+const near = (value, size) => ((value % size) + size * 1.5) % size - size / 2
+const rails = kinds.map((kind, row) => {
+  const el = document.createElement('div')
+  el.className = 'rail ' + kind
+  el.innerHTML = '<div class="track"></div><button class="keep"></button>'
+  const track = el.firstElementChild
+  const keep = el.lastElementChild
+  const cards = Array.from({length: copies}, (_, n) => {
+    const card = document.createElement('div')
+    card.className = 'hung'
+    card.innerHTML = (row < 2 ? '<svg class="hanger"><use href="#hook"/></svg>' : '') + picture(row * 3 + n % 3)
+    track.append(card)
+    return card
+  })
+  track.tabIndex = 0
+  track.setAttribute('role', 'slider')
+  track.setAttribute('aria-label', kind[0].toUpperCase() + kind.slice(1))
+  track.setAttribute('aria-valuemin', 1)
+  track.setAttribute('aria-valuemax', 3)
+  let position = outfit[row] - row * 3
+  let frame, drag
+
+  function draw() {
+    const slot = cards[0].offsetWidth
+    cards.forEach((card, n) => {
+      const offset = near(n - position, copies)
+      const far = Math.min(1, Math.abs(offset))
+      card.style.transform = `translateX(${offset * slot}px)`
+      card.style.opacity = 1 - far * .58
+    })
+  }
+  function choose(id, message) {
+    outfit[row] = id
+    update(message)
+  }
+  function glide(to, time) {
+    cancelAnimationFrame(frame)
+    const from = position
+    const start = performance.now()
+    const step = now => {
+      const t = reduce.matches ? 1 : Math.min(1, (now - start) / time)
+      position = to + (from - to) * (1 - t) ** 3
+      draw()
+      if (t < 1) frame = requestAnimationFrame(step)
+      else position = ((to % copies) + copies) % copies
+    }
+    step(start)
+  }
+  const turn = by => {
+    const to = Math.round(position) + by
+    glide(to, 420)
+    choose(row * 3 + ((to % 3) + 3) % 3)
+  }
+
+  track.onkeydown = event => {
+    const by = {ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1}[event.key]
+    if (!by) return
+    event.preventDefault()
+    turn(by)
+  }
+  track.onpointerdown = event => {
+    if (!event.isPrimary || event.button !== 0) return
+    cancelAnimationFrame(frame)
+    drag = {id: event.pointerId, x: event.clientX, from: position, last: event.clientX, time: event.timeStamp, speed: 0}
+  }
+  track.onpointermove = event => {
+    if (drag?.id !== event.pointerId) return
+    const dx = event.clientX - drag.x
+    if (!drag.active && Math.abs(dx) < 6) return
+    drag.active = true
+    track.setPointerCapture(event.pointerId)
+    drag.speed = (event.clientX - drag.last) / Math.max(1, event.timeStamp - drag.time)
+    drag.last = event.clientX
+    drag.time = event.timeStamp
+    position = drag.from - dx / cards[0].offsetWidth
+    draw()
+  }
+  track.onpointerup = track.onpointercancel = event => {
+    if (drag?.id !== event.pointerId) return
+    const {active, speed} = drag
+    drag = null
+    const box = track.getBoundingClientRect()
+    const slot = cards[0].offsetWidth
+    let to = Math.round(position)
+    if (active) to = Math.round(position - Math.max(-1.4, Math.min(1.4, speed * 1.1)))
+    else if (event.type === 'pointerup') to += Math.round((event.clientX - box.left - box.width / 2) / slot)
+    glide(to, 420)
+    choose(row * 3 + ((to % 3) + 3) % 3)
+  }
+  keep.onclick = () => {
+    kept[row] = !kept[row]
+    update()
+  }
+  $('#closet').append(el)
+  new ResizeObserver(draw).observe(el)
+  return {
+    // Spins forward through whole sets before landing, like flicking through hangers.
+    spin(id, spins = 0) {
+      const goal = id - row * 3
+      const base = Math.round(position)
+      glide(base + ((goal - base) % 3 + 3) % 3 + spins * 3, 500 + spins * 420)
+    },
+    label() {
+      const name = names[outfit[row]]
+      track.setAttribute('aria-valuenow', outfit[row] - row * 3 + 1)
+      track.setAttribute('aria-valuetext', name)
+      keep.textContent = kept[row] ? 'Kept' : 'Keep'
+      keep.setAttribute('aria-pressed', kept[row])
+      keep.setAttribute('aria-label', 'Keep ' + name)
+    }
+  }
+})
+
+function wear(look, spins = 0) {
+  outfit = [...look].map(Number)
+  rails.forEach((rail, i) => rail.spin(outfit[i], spins && spins + i))
+}
+
+for (const [title, look] of plans) {
+  const button = document.createElement('button')
+  button.dataset.plan = look
+  button.textContent = title
+  button.onclick = () => {
+    kept = [false, false, false]
+    wear(look, 1)
+    update()
+  }
+  $('#plans').append(button)
+}
+
+$('#shuffle').onclick = () => {
+  const before = key()
+  let next
+  do next = outfit.map((id, i) => kept[i] ? id : i * 3 + Math.floor(Math.random() * 3))
+  while (next.join('') === before)
+  outfit = next
+  rails.forEach((rail, i) => { if (!kept[i]) rail.spin(outfit[i], 1 + i) })
+  update()
 }
 
 $('#save').onclick = () => {
   const removing = saved.delete(key())
   if (!removing) saved.add(key())
-  update()
-  $('#status').textContent = removing ? 'Look removed.' : persistent ? 'Saved in this browser.' : 'Saved for this visit only.'
+  update(removing ? 'Look removed.' : persistent ? 'Saved in this browser.' : 'Saved for this visit only.')
 }
 
-function openCloset(look, anchor = 1) {
+function openCloset(look, anchor) {
   drawer.close()
-  setView(false)
   if (look) {
-    outfit = [...look].map(Number)
-    kept = outfit.map((_, i) => i === anchor)
-    turnTo(outfit[anchor])
-    update(describe(outfit))
+    kept = [0, 1, 2].map(i => i === anchor)
+    wear(look)
+    update()
   }
   $('#studio').focus({preventScroll: true})
-  $('.stage').scrollIntoView({block: 'center'})
+  $('#plans').scrollIntoView({block: 'start', behavior: reduce.matches ? 'auto' : 'smooth'})
 }
 
-function choosePiece(id) {
-  const category = Math.floor(id / 3)
-  outfit[category] = id
-  kept[category] = true
-  turnTo(id)
-  update()
-}
-
-const plans = [
-  ['Morning lecture', '037', 'Wide-leg jeans and sneakers for the walk across campus.'],
-  ['Class presentation', '046', 'Tuck the shirt into ivory trousers and add loafers.'],
-  ['After class', '058', 'Roll up the sleeves and pair a black skirt with Mary Janes.']
-]
-for (const [title, look, note] of plans) {
+for (const top of [0, 1, 2]) for (const bottom of [3, 4, 5]) for (const shoes of [6, 7, 8]) {
+  const look = `${top}${bottom}${shoes}`
   const button = document.createElement('button')
-  button.innerHTML = `<span class="pair">${picture(look[1])}${picture(look[2])}</span>
-    <span><strong>${title}</strong>${note}</span><svg aria-hidden="true"><use href="#arrow"/></svg>`
-  button.setAttribute('aria-label', 'Try ' + title + ' with ' + describe(look))
-  button.onclick = () => openCloset(look, 0)
-  $('#plans').append(button)
+  button.dataset.wall = look
+  button.setAttribute('aria-label', 'Open ' + describe(look) + ' in the closet')
+  button.innerHTML = figure(look)
+  button.onclick = () => openCloset(look)
+  $('#wall').append(button)
+}
+
+const week = [
+  ['Monday', '33°, sunny', '157', 'Light top for the heat.'],
+  ['Tuesday', 'Rain at 4 PM', '036', 'Closed shoes may help.'],
+  ['Wednesday', 'Campus rules', '246', 'Every piece is OK for campus.'],
+  ['Thursday', '31°, cloudy', '148', 'Resting Monday’s sneakers.'],
+  ['Friday', 'Dress code', '', 'Nothing to pick. Enjoy the easy morning.']
+]
+$('#days').innerHTML = week.map(([day, why, look, note]) => `<li><svg class="hanger" aria-hidden="true"><use href="#hook"/></svg>
+  ${look ? figure(look) : '<span class="fit"><span class="off">Uniform day</span></span>'}<div><h3>${day}</h3><b>${why}</b><p>${note}</p></div></li>`).join('')
+
+for (const step of $('#steps').children) step.onclick = () => {
+  for (const other of $('#steps').children) other.setAttribute('aria-expanded', other === step)
+  ;[...$('#phone').children].forEach((shot, i) => shot.classList.toggle('on', i === +step.dataset.shot))
 }
 
 function updatePacking() {
@@ -130,7 +290,7 @@ function renderSaved() {
 }
 
 document.querySelectorAll('[data-look]').forEach(button => {
-  button.onclick = () => openCloset(button.dataset.look)
+  button.onclick = () => openCloset(button.dataset.look, 1)
 })
 $('#return').onclick = () => openCloset()
 for (const button of document.querySelectorAll('.saved')) button.onclick = () => {
@@ -139,170 +299,53 @@ for (const button of document.querySelectorAll('.saved')) button.onclick = () =>
   drawer.showModal()
   drawer.scrollTop = 0
 }
-
-const reduce = matchMedia('(prefers-reduced-motion: reduce)')
-const rail = $('#rail')
-const count = names.length
-const wrap = value => ((value % count) + count) % count
-let target = outfit[Math.max(0, kept.indexOf(true))]
-let position = target
-let drag, frame
-let browsing = true
-let spiral = 0
-const layouts = [
-  [24, 31, 49, -9],
-  [73, 45, 65, 7],
-  [32, 79, 34, -16]
-]
-
-const cards = names.map((name, id) => {
-  const card = document.createElement('button')
-  card.innerHTML = picture(id)
-  card.onclick = () => {
-    if (browsing) {
-      choosePiece(id)
-      setView(false)
-    } else {
-      turnTo(id)
-      setView(true)
-    }
-  }
-  rail.append(card)
-  return card
-})
-
-function updateDial() {
-  const id = wrap(target)
-  const i = Math.floor(id / 3)
-  $('#choose span').textContent = names[id]
-  $('#choose small').textContent = kept[i] && outfit[i] === id ? 'Release piece' : 'Keep in outfit'
-  cards.forEach((card, n) => {
-    const category = Math.floor(n / 3)
-    const worn = outfit[category] === n
-    card.setAttribute('aria-current', String(browsing && n === id))
-    card.inert = !browsing && !worn
-    card.tabIndex = browsing ? (n === id ? 0 : -1) : (worn ? 0 : -1)
-    card.setAttribute('aria-label', (browsing ? 'Keep ' : 'Browse from ') + names[n])
-  })
-}
-
-function setView(next) {
-  if (next === browsing) return
-  browsing = next
-  cancelAnimationFrame(frame)
-  position = target
-  $('#browse').setAttribute('aria-pressed', browsing)
-  $('#flat').setAttribute('aria-pressed', !browsing)
-  $('.dial').hidden = !browsing
-  $('.save-action').hidden = browsing
-  rail.classList.toggle('browsing', browsing)
-  updateDial()
-  scrollRail()
-  placeCards()
-  if (!next && rail.contains(document.activeElement)) $('#flat').focus({preventScroll: true})
-}
-
-$('#browse').onclick = () => setView(true)
-$('#flat').onclick = () => setView(false)
-
-function placeCards() {
-  const w = rail.clientWidth
-  const h = rail.clientHeight
-  cards.forEach((card, id) => {
-    const category = Math.floor(id / 3)
-    const worn = outfit[category] === id
-    const [left, top, size, tilt] = layouts[category]
-    const angle = (id - position) * 2 * Math.PI / count + spiral * Math.PI * 1.5
-    const depth = (1 + Math.cos(angle)) / 2
-    const radius = 1 - Math.abs(spiral) * .65
-    const x = Math.sin(angle) * w * .39 * radius
-    const y = ((depth - .5) * h * .61 + Math.sin(angle) * h * .035) * radius
-    const turn = Math.sin(angle) * 58
-    const ring = browsing || !worn
-    card.style.transform = ring
-      ? `translate(-50%, -50%) translate(${x}px,${y}px) scale(${(.54 + depth ** 1.7 * .46) * radius}) rotateY(${turn}deg)`
-      : `translate(-50%, -50%) translate(${(left-50)*w/100}px,${(top-50)*h/100}px) rotate(${tilt}deg) scale(${(id===5 ? 49 : size)/30})`
-    card.style.opacity = browsing || worn ? 1 : 0
-    card.style.zIndex = ring ? Math.round(depth * 100) : 101
-  })
-}
-
-function turnTo(id) {
-  target += wrap(id - target + 4) - 4
-  updateDial()
-  if (!browsing) { position = target; return }
-  cancelAnimationFrame(frame)
-  const from = position
-  const start = performance.now()
-  function settle(now) {
-    const t = reduce.matches ? 1 : Math.min(1, (now - start) / 550)
-    position = target + (from - target) * (1 - t) ** 4
-    placeCards()
-    if (t < 1) frame = requestAnimationFrame(settle)
-  }
-  frame = requestAnimationFrame(settle)
-}
-
-$('#prev').onclick = () => turnTo(target - 1)
-$('#next').onclick = () => turnTo(target + 1)
-$('#choose').onclick = () => {
-  const id = wrap(target)
-  const category = Math.floor(id / 3)
-  if (outfit[category] !== id || !kept[category]) return choosePiece(id)
-  kept[category] = false
-  update()
-}
-rail.onkeydown = event => {
-  if (!browsing || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return
-  event.preventDefault()
-  turnTo(target + (event.key === 'ArrowLeft' ? -1 : 1))
-  cards[wrap(target)].focus({preventScroll: true})
-}
-rail.onpointerdown = event => {
-  if (!browsing || !event.isPrimary || event.button !== 0) return
-  drag = {id: event.pointerId, x: event.clientX, from: position}
-}
-rail.onpointermove = event => {
-  if (drag?.id !== event.pointerId) return
-  const dx = event.clientX - drag.x
-  if (!drag.active && Math.abs(dx) < 7) return
-  drag.active = true
-  rail.setPointerCapture(event.pointerId)
-  cancelAnimationFrame(frame)
-  position = drag.from - dx / (rail.clientWidth * .26)
-  target = Math.round(position)
-  updateDial()
-  placeCards()
-}
-rail.onpointerup = rail.onpointercancel = event => {
-  if (drag?.id !== event.pointerId) return
-  if (drag.active) turnTo(target)
-  drag = null
-}
-
-const phones = $('.phones')
-phones.scrollLeft = (phones.scrollWidth - phones.clientWidth) / 2
-
-const studio = $('#studio')
-
-function scrollRail() {
-  const bounds = studio.getBoundingClientRect()
-  const offset = innerHeight / 2 - bounds.top - bounds.height / 2
-  const rest = Math.max(0, (innerHeight - bounds.height) / 2) + innerHeight * .1
-  const fraction = Math.sign(offset) * Math.min(1, Math.max(0, Math.abs(offset) - rest) / (bounds.height * .54))
-  const next = reduce.matches || !browsing ? 0 : fraction * Math.sqrt(Math.abs(fraction))
-  if (next === spiral) return
-  spiral = next
-  placeCards()
-}
-
-new ResizeObserver(() => {
-  scrollRail()
-  placeCards()
-}).observe(rail)
-window.addEventListener('scroll', scrollRail, {passive: true})
-reduce.addEventListener('change', scrollRail)
 update()
+
+// The open section's link hangs from the rail. Same spring and pendulum as the app's tag bar.
+{
+  const nav = $('header nav')
+  const links = [...nav.querySelectorAll('a')]
+  const tag = nav.querySelector('.tag')
+  const sections = links.map(link => $(link.hash))
+  let current = -1, x = 0, v = 0, angle = 0, spin = 0, last = 0, moving = false
+  const goal = () => links[current].offsetLeft + links[current].offsetWidth / 2
+  const draw = () => { tag.style.transform = `translateX(${x}px) rotate(${angle}rad)` }
+  function swing(now) {
+    if (current < 0) { moving = false; return }
+    const h = Math.min(1 / 30, (now - last) / 1000) / 8
+    last = now
+    for (let i = 0; i < 8; i++) {
+      const push = 230 * (goal() - x) - 27 * v
+      v += push * h
+      x += v * h
+      spin += (-150 * Math.sin(angle) - 6.5 * spin + push * .0105 * Math.cos(angle)) * h
+      angle = Math.max(-.5, Math.min(.5, angle + spin * h))
+    }
+    if (Math.abs(goal() - x) < .1 && Math.abs(v) < 1 && Math.abs(angle) < .002 && Math.abs(spin) < .01) { x = goal(); v = angle = spin = 0; moving = false }
+    draw()
+    if (moving) requestAnimationFrame(swing)
+  }
+  function hang() {
+    let next = -1
+    sections.forEach((section, i) => { if (section.getBoundingClientRect().top < innerHeight * .45) next = i })
+    // Phones hide some links. No tag there rather than the wrong one.
+    if (next >= 0 && !links[next].offsetWidth) next = -1
+    if (next === current) return
+    const fresh = current < 0
+    if (current >= 0) links[current].removeAttribute('aria-current')
+    current = next
+    tag.classList.toggle('out', next >= 0)
+    if (next < 0) return
+    links[next].setAttribute('aria-current', 'true')
+    tag.firstElementChild.textContent = links[next].textContent
+    tag.style.setProperty('--w', links[next].offsetWidth + 'px')
+    if (fresh || reduce.matches) { moving = false; x = goal(); v = angle = spin = 0; draw() }
+    else if (!moving) { moving = true; last = performance.now(); requestAnimationFrame(swing) }
+  }
+  addEventListener('scroll', hang, {passive: true})
+  addEventListener('resize', () => { hang(); if (current >= 0 && !moving) { x = goal(); draw() } })
+  hang()
+}
 
 const spread = $('.spread')
 const strip = $('.triptych')
@@ -332,7 +375,9 @@ function cover(progress) {
   const panel = Math.min((width - gap * 2) / 3, height * .68)
   const open = Math.min(panel, (height - 50) / 2)
   const w = panel * fold + open * t
-  const h = Math.min(height, w * 2.95 * fold + open * 2 * t)
+  // Taller letters on phones, where there is more room below.
+  const tall = width < 700 ? 4 : 2.95
+  const h = Math.min(height, w * tall * fold + open * 2 * t)
   const stagger = Math.max(0, height - h - 52) * .34 * t
   strip.style.setProperty('--step', stagger + 'px')
   strip.style.setProperty('--panel', w + 'px')
@@ -341,7 +386,7 @@ function cover(progress) {
   strip.style.setProperty('--cut', h + 'px')
   strip.style.gap = gap + 'px'
   strip.style.setProperty('--reveal', Math.max(0, 5 * t - 4))
-  strip.classList.toggle('labelled', t > .95)
+  spread.classList.toggle('labelled', t > .95)
 }
 
 let previous

@@ -2,6 +2,8 @@
 
 Newest first. One line each, with the date.
 
+- 2026-12-26 The landing page keeps the photographic C, L, O opening and the CLO footer, and gets a new middle. The sample closet is now a light oak aparador with swipeable rails, like the app. It replaces the draggable circle and the flat lay (supersedes 2026-12-20). New sections: all 27 outfits from nine pieces, four app steps with one iPhone, and a sample week for weather and campus rules. "One shirt, three plans" becomes the plan buttons above the closet.
+- 2026-12-26 The website uses the 2C aparador and the hanging tag too, so it matches the app. This replaces the folded C.
 - 2026-12-26 App redesign, from a Mobbin comparison (Whering, Alta, Depop) and two outside audits. Cabinets use light oak inside a walnut frame because five of the nine sample garments had under 2:1 contrast on the dark wood.
 - 2026-12-26 Today is a swipeable rack: flick through tops, bottoms and shoes, and Keep holds a row. This replaces the swap sheet, and swiping no longer keeps a piece by itself (supersedes 2026-12-17). The week strip becomes a planner sheet behind the calendar icon (supersedes "week strip on Today", 2026-12-17). The "add more pieces" card moves to Closet.
 - 2026-12-26 Bottom navigation is a hanging clothes tag on a brass rail instead of the system tab bar. It stays still with Reduce Motion.
