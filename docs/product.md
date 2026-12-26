@@ -58,7 +58,7 @@ Can wait: social sharing, shopping, cross-device sync, outfit calendar.
 - How long should a kept piece stay kept?
 - Manual weather fallback when offline or location is off?
 - Privacy: where photos live, and how deletion works.
-- Rights to the garment cutouts used in mockups.
+- Rights to the garment cutouts that remain in `prototypes/`.
 
 ## Website
 

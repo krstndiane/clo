@@ -58,10 +58,10 @@ struct RootView: View {
         .task { await store.listen() }
         .task { await store.refresh() }
         .task {
-            // 3: white sticker outlines and gaps removed from sample art.
-            if sampleArt < 3 {
+            // 4: AI-generated sample art.
+            if sampleArt < 4 {
                 Sample.refreshImages(in: context)
-                sampleArt = 3
+                sampleArt = 4
             }
         }
     }

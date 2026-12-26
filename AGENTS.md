@@ -69,6 +69,6 @@ Project skills in `.claude/skills/`:
 - Follow `docs/brand.md`. Wood only where clothes are shown; text and controls on plain cream.
 - Keep copy short, friendly and direct. Sentence case. See the voice table in `docs/brand.md`.
 - Treat weather logic, tag auto-fill and recommendations as unconfirmed ideas until `docs/decisions.md` says otherwise.
-- Garment cutouts come from team mockups with unconfirmed rights. Do not publish them.
+- The garment cutouts in `prototypes/` come from team mockups with unconfirmed rights. Do not publish them or use them in the app or website. The nine sample pieces in `app/` and `website/` are AI-generated.
 - Prototypes are standalone, offline HTML files. Name new ones `prototypes/<name>-YYYY-MM-DD.html` and never overwrite an older one.
 - Secrets live in `app/Config.xcconfig` (gitignored). Never commit it.
