@@ -107,4 +107,17 @@ struct StylistTests {
         #expect(widest > 0.1 && widest <= 0.5)
         #expect(furthest < Double(tab) * TagSwing.tab + 2)
     }
+
+    @Test func keptPieceInAnotherCategoryIsIgnored() {
+        let shoes = item("Loafers", .shoes)
+        let items = [item("A", .top), item("C", .bottom), shoes]
+        let o = Stylist.pick(items, weather: nil, kept: [.top: shoes.id], shuffle: 0, day: "d", today: today)
+        #expect(o[.top]?.name == "A" && o[.shoes]?.name == "Loafers")
+    }
+
+    @Test func daysAgoCountsCalendarDays() {
+        #expect(Date.now.daysAgo == "today")
+        #expect(today.addingTimeInterval(-60).daysAgo == "yesterday")
+        #expect(Calendar.current.date(byAdding: .day, value: -3, to: today)!.addingTimeInterval(82_000).daysAgo == "3 days ago")
+    }
 }

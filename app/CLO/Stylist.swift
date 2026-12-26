@@ -41,7 +41,7 @@ enum Stylist {
         var out: [Category: Item] = [:]
         var period = Int.max
         for c in Category.allCases {
-            if let id = kept[c], let k = items.first(where: { $0.id == id }) {
+            if let id = kept[c], let k = items.first(where: { $0.id == id && $0.category == c }) {
                 out[c] = k
                 continue
             }
