@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -296,7 +297,7 @@ private fun RackColumn(top: @Composable () -> Unit, rack: @Composable () -> Unit
     ) { m, c ->
         val gap = Space.M.roundToPx(); val pad = (Space.S + Space.M).roundToPx()
         val a = m[0].measure(c.copy(minHeight = 0)); val z = m[2].measure(c.copy(minHeight = 0))
-        val r = m[1].measure(c.copy(minHeight = 0).let { it.copy(maxHeight = max(300.dp.roundToPx(), screen - pad - gap - a.height - z.height)) }.let { it.copy(minHeight = it.maxHeight) })
+        val r = m[1].measure(c.copy(minHeight = 0).let { it.copy(maxHeight = max((if (fontScale > 1.2f) 300 else 220).dp.roundToPx(), screen - pad - gap - a.height - z.height)) }.let { it.copy(minHeight = it.maxHeight) })
         layout(c.maxWidth, a.height + gap + r.height + z.height) {
             a.place(0, 0); r.place(0, a.height + gap); z.place(0, a.height + gap + r.height)
         }
@@ -310,7 +311,7 @@ private fun Header(app: AppModel, code: DressCode, weather: Weather?, isToday: B
         val day = app.rackDay
         Column(Modifier.weight(1f)) {
             CloText(if (isToday) "Today" else day.format("EEEE"), CloType.Title.copy(fontSize = 30.sp), CloColor.Walnut, Modifier.semantics { heading() }, lines = 1, shrink = 0.6f)
-            CloText("${day.format(if (isToday) "EEE, MMM d" else "MMM d")} · ${code.title}", CloType.Caption.medium, CloColor.Oak, lines = 1, shrink = 0.7f)
+            CloText("${day.format(if (isToday) "EEE, MMM d" else "MMM d")} · ${code.title}", CloType.Caption.medium, CloColor.Oak, lines = if (LocalDensity.current.fontScale > 1.2f) 2 else 1, shrink = 0.7f)
         }
         WeatherChip(app, day, weather)
         if (isToday) RoundIcon(R.drawable.ic_calendar, "Plan your week", onPlan)
