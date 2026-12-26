@@ -458,7 +458,7 @@ private fun StripPill(title: String, on: Boolean, onClick: () -> Unit, hint: Str
     Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
 ) {
     icon()
-    CloText(title, CloType.Label.semibold, if (on) CloColor.Cream else CloColor.Walnut, lines = 1)
+    CloText(title, CloType.Label.semibold, if (on) CloColor.Cream else CloColor.Walnut, lines = 1, shrink = 0.7f)
 }
 
 @Composable

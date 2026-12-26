@@ -99,7 +99,7 @@ fun Menu(items: List<MenuItem>, modifier: Modifier = Modifier, anchor: @Composab
                 Column(
                     Modifier.padding(Space.S).shadow(12.dp, RoundedCornerShape(Radius.Cabinet), ambientColor = CloColor.Walnut, spotColor = CloColor.Walnut)
                         .background(CloColor.Cream, RoundedCornerShape(Radius.Cabinet)).border(1.dp, CloColor.Beige, RoundedCornerShape(Radius.Cabinet))
-                        .widthIn(200.dp, 300.dp).heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(vertical = Space.Xs),
+                        .widthIn(200.dp, 300.dp).heightIn(max = 600.dp).verticalScroll(rememberScrollState()).padding(vertical = Space.Xs),
                 ) {
                     val marks = items.any { it.selected }
                     for (item in items) {
@@ -108,8 +108,9 @@ fun Menu(items: List<MenuItem>, modifier: Modifier = Modifier, anchor: @Composab
                             (tap ?: Modifier).fillMaxWidth().heightIn(min = if (tap == null) 34.dp else 48.dp).padding(horizontal = Space.L, vertical = Space.S),
                             Arrangement.spacedBy(Space.M), Alignment.CenterVertically,
                         ) {
-                            if (marks && tap != null) CloIcon(R.drawable.ic_check, if (item.selected) CloColor.Walnut else Color.Transparent, 18.dp)
-                            item.icon?.let { CloIcon(it, CloColor.Walnut, 20.dp) }
+                            // An icon stands where the check would, so titles line up.
+                            if (item.icon != null) CloIcon(item.icon, CloColor.Walnut, 20.dp)
+                            else if (marks && tap != null) CloIcon(R.drawable.ic_check, if (item.selected) CloColor.Walnut else Color.Transparent, 20.dp)
                             item.dot?.let { Box(Modifier.size(20.dp).background(it, CircleShape).border(1.dp, CloColor.Tan, CircleShape)) }
                             CloText(item.title, if (tap == null) CloType.Caption else CloType.Body.medium, if (tap == null) CloColor.Oak else CloColor.Ink)
                         }

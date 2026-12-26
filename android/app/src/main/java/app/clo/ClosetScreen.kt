@@ -325,7 +325,7 @@ private fun ColumnScope.LooksGrid(app: AppModel) {
             val pieces = look.pieces(data.items); val status = lookStatus(look, pieces, data.plans, app.today)
             Column(Modifier.combinedClickable(role = Role.Button, onLongClickLabel = "Remove", onLongClick = { removeLook(app, look) }) { open = look }, Arrangement.spacedBy(3.dp)) {
                 Cabinet(Modifier.fillMaxWidth().height(226.dp).padding(bottom = 5.dp), radius = Radius.Button) { MiniLook(pieces, Modifier.fillMaxSize()) }
-                CloText(shortName(pieces).ifEmpty { "Look" }, CloType.Body.semibold, lines = 2)
+                CloText(shortName(pieces).ifEmpty { "Look" }, CloType.Body.semibold, lines = 3)
                 if (status.planned) CloText(status.text, CloType.Small.semibold, CloColor.Cream, Modifier.background(CloColor.Walnut, CircleShape).padding(horizontal = 9.dp, vertical = 3.dp))
                 else CloText(status.text, CloType.Caption, CloColor.Oak, lines = 1)
             }

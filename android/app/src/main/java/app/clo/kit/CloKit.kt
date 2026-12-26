@@ -233,7 +233,7 @@ private fun ButtonFace(text: String, icon: Int?, color: Color) = Row(
     Modifier.padding(horizontal = Space.M, vertical = Space.S), Arrangement.spacedBy(Space.S, Alignment.CenterHorizontally), Alignment.CenterVertically,
 ) {
     if (icon != null) CloIcon(icon, color, 22.dp)
-    CloText(text, CloType.Button.copy(textAlign = TextAlign.Center), color, Modifier.weight(1f, fill = false))
+    CloText(text, CloType.Button.copy(textAlign = TextAlign.Center), color, Modifier.weight(1f, fill = false), lines = if (' ' in text) 3 else 1, shrink = 0.7f)
 }
 
 @Composable

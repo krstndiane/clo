@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -143,14 +144,14 @@ private fun StarterPiece(piece: Sample, selected: Boolean, modifier: Modifier, o
 @Composable
 private fun Welcome(onStart: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize(), Alignment.TopCenter) {
     val screen = maxHeight; val width = min(maxWidth - 36.dp, 420.dp)
-    Column(Modifier.verticalScroll(rememberScrollState()).widthIn(max = width).heightIn(min = screen).padding(bottom = 10.dp), Arrangement.SpaceBetween) {
-        Column {
+    Column(Modifier.widthIn(max = width).fillMaxSize().padding(bottom = 10.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Wordmark(40.dp, 27.sp, Modifier.align(Alignment.CenterHorizontally).padding(vertical = 10.dp))
             Image(
-                painterResource(R.drawable.welcome_wardrobe), null, Modifier.fillMaxWidth().height(min(width * 1.25f, screen * 0.58f)).clip(RoundedCornerShape(Radius.Sheet)),
+                painterResource(R.drawable.welcome_wardrobe), null, Modifier.fillMaxWidth().height(min(width * 1.25f, screen * 0.58f / LocalDensity.current.fontScale.coerceAtLeast(1f))).clip(RoundedCornerShape(Radius.Sheet)),
                 Alignment.TopCenter, ContentScale.Crop,
             )
-            ScreenlessTitle("Open your closet.\nKnow what to wear.", "Outfit ideas from clothes you own.", Modifier.padding(start = 6.dp, end = 6.dp, top = 18.dp, bottom = 18.dp), CloType.Display)
+            ScreenlessTitle("Open your closet.\nKnow what to wear.", "Outfit ideas from clothes you own.", Modifier.padding(horizontal = 6.dp, vertical = 18.dp), CloType.Display)
         }
         FilledButton("Get started", onStart)
     }
