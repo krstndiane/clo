@@ -66,7 +66,7 @@ details p { padding-bottom: var(--space-l); }
 
 dialog { margin: 0 0 0 auto; width: min(100%, 480px); height: 100dvh; max-width: none; max-height: none; padding: var(--space-xl); background: var(--cream); color: var(--ink); border: 0; }
 dialog::backdrop { background: color-mix(in srgb, var(--ink) 45%, transparent); }
-body:has(dialog[open]) { overflow: hidden; }
+html:has(dialog[open]) { overflow: hidden; }
 form h2, form button { font: var(--type-title); }
 #storage { margin: var(--space-l) 0; }
 .row { border-top: var(--rule); padding-block: var(--space-m); gap: var(--space-l); }
@@ -98,7 +98,7 @@ form h2, form button { font: var(--type-title); }
 }
 
 body { --edge: clamp(var(--space-screen), 3.4vw, 56px); --bar: 76px; }
-header { height: var(--bar); gap: var(--space-xxl); position: sticky; top: 0; z-index: 10; background: var(--cream); margin-inline: calc(-1 * var(--edge)); padding-inline: var(--edge); }
+header { height: var(--bar); gap: var(--space-xxl); position: sticky; top: 0; z-index: 10; background: var(--cream); margin-inline: calc(50% - 50cqw); padding-inline: max(var(--edge), 50cqw - 775px + var(--edge)); }
 header nav { margin-left: auto; gap: var(--space-xxl); }
 header nav a, header nav button, header .saved { font: var(--type-button); }
 
@@ -193,9 +193,9 @@ footer {
 }
 footer :focus-visible { outline-color: var(--cream); }
 .night { position: absolute; z-index: -1; top: 0; right: 0; width: min(100%, 1700px); }
-.night img { height: auto; mask-image: linear-gradient(#000 80%, transparent); }
-@media (min-width: 1701px) { .night { mask-image: linear-gradient(90deg, transparent, #000 30%); } }
-.goodnight { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; height: min(60vw, 930px); width: 54%; }
+.night img { height: auto; -webkit-mask-image: linear-gradient(#000 80%, transparent); mask-image: linear-gradient(#000 80%, transparent); }
+@media (min-width: 1701px) { .night { -webkit-mask-image: linear-gradient(90deg, transparent, #000 30%); mask-image: linear-gradient(90deg, transparent, #000 30%); } }
+.goodnight { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; min-height: min(60vw, 930px); padding-block: var(--space-xxl); width: 54%; }
 .goodnight h2 { font-size: clamp(44px, 6vw, 96px); }
 .goodnight p { margin: var(--space-xl) 0; text-wrap: balance; font-size: clamp(16px, 1.3vw, 19px); }
 footer .primary, footer .primary:hover { background: var(--cream); color: var(--walnut); }
@@ -212,9 +212,12 @@ footer :is(a, button):not(.primary):hover { color: var(--tan); }
 }
 @media (max-width: 860px) { #faq h2 { margin-bottom: var(--space-xl); } }
 @media (max-width: 760px) {
-  .night { top: 210px; }
-  .night img { mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); }
-  .goodnight { justify-content: flex-start; width: auto; height: calc(210px + 142vw); padding-top: 56px; }
+  footer { display: flex; flex-direction: column; }
+  /* Follows the copy, so larger text pushes the photo down. */
+  .night { order: 1; position: relative; top: auto; right: auto; width: 100cqw; margin: -76px 0 -8vw calc(-1 * var(--edge)); }
+  .night img { -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); }
+  .night ~ :not(.goodnight) { order: 2; }
+  .goodnight { width: auto; min-height: 0; padding-block: 56px 0; }
   .goodnight h2 { font-size: clamp(38px, 11.4vw, 60px); }
   .goodnight p { margin: var(--space-l) 0 var(--space-xl); max-width: 32ch; }
   footer nav { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-l); }
@@ -362,7 +365,7 @@ header nav:has(a[aria-current]:focus-visible) .tag b { outline: 3px solid var(--
   #app { grid-template-columns: 1fr; }
   #app .lead { margin-bottom: var(--space-xl); }
   /* Faded, so the screen and the steps that change it fit together. */
-  .phone { grid-column: 1; grid-row: 2; height: 44svh; aspect-ratio: auto; width: min(76%, 290px); margin: 0 auto; border-width: 6px 6px 0; border-radius: 40px 40px 0 0; box-shadow: none; mask-image: linear-gradient(#000 78%, transparent); }
+  .phone { grid-column: 1; grid-row: 2; height: 44svh; aspect-ratio: auto; width: min(76%, 290px); margin: 0 auto; border-width: 6px 6px 0; border-radius: 40px 40px 0 0; box-shadow: none; -webkit-mask-image: linear-gradient(#000 78%, transparent); mask-image: linear-gradient(#000 78%, transparent); }
   .phone img { height: auto; }
   .steps { grid-row: 3; width: 100%; }
   .steps button { padding: 14px 18px; }

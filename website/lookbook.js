@@ -382,9 +382,10 @@ update()
 }
 
 // Browsers count a control under the sticky header as visible, so bring it out when tabbing back.
-addEventListener('focusin', event => {
-  const {top} = event.target.getBoundingClientRect()
-  if (top < 80 && !event.target.closest('header, dialog, section[tabindex="-1"]:focus') && event.target.matches(':focus-visible')) scrollBy(0, top - 110)
+addEventListener('focusin', ({target}) => {
+  if (target.closest('header, dialog, #studio:focus') || !target.matches(':focus-visible')) return
+  const hidden = $('header').getBoundingClientRect().bottom + 6 - target.getBoundingClientRect().top
+  if (hidden > 0) scrollBy(0, -hidden - 20)
 })
 
 const spread = $('.spread')
