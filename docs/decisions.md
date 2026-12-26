@@ -2,6 +2,7 @@
 
 Newest first. One line each, with the date.
 
+- 2026-12-27 The landing page's app section shows what the app does now: several pieces from one photo, dresses and matching, the morning reminder and widget, and planning. Saved looks give up their step. The page says Android is next.
 - 2026-12-26 The closet holds dresses, jackets (with hoodies and cardigans) and bags too. An outfit is a top and bottom or a dress, with shoes, and maybe a jacket and a bag. A strip under the rack on Today switches to a dress and picks the jacket and bag. Jackets are suggested only when it is cool; bags always. From an audit of Whering, Alta and Acloset, then a Codex Astra 6.3 review of the plan and the code (`docs/full-closet-plan.md`).
 - 2026-12-26 CLO can send the day's outfit as a local reminder (6:30 AM by default, off until asked, once after the first "Wear this") and has Home Screen and Lock Screen widgets. Both read one seven-day snapshot, and Today opens on the outfit they promised. Uniform days stay quiet, and reminders stop after a week without opening CLO.
 - 2026-12-26 One photo can hold several pieces. CLO splits them on the phone with Vision, looks again in the empty parts of the photo because Vision only returns the obvious objects, and joins shoes into pairs. The type comes from the system classifier for shoes, bags, jackets and jeans, and from the outline for the rest. It asks when unsure.
