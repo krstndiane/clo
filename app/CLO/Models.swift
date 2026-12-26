@@ -143,17 +143,17 @@ enum Kept {
 }
 
 enum Sample {
-    // Cutouts from team mockups; rights unconfirmed. Local testing only, replace before any release.
+    // AI-generated, the same nine pieces as the website.
     static let pieces: [(asset: String, name: String, category: Category, color: String, warmth: Warmth)] = [
         ("sample-oxford", "Blue oxford", .top, "Blue", .light),
-        ("sample-knit", "Striped knit", .top, "Cream, black", .warm),
-        ("sample-cardigan", "Black cardigan", .top, "Black", .warm),
+        ("sample-knit", "Striped knit", .top, "Cream, black", .medium),
         ("sample-red", "Red cardigan", .top, "Red", .warm),
         ("sample-jeans", "Wide denim", .bottom, "Indigo", .medium),
         ("sample-trousers", "Cream trousers", .bottom, "Cream", .light),
-        ("sample-cargo", "Cargo pants", .bottom, "Charcoal", .medium),
+        ("sample-skirt", "Black skirt", .bottom, "Black", .light),
         ("sample-loafers", "Brown loafers", .shoes, "Brown", .medium),
         ("sample-sneakers", "Cream sneakers", .shoes, "Cream", .light),
+        ("sample-maryjanes", "Black Mary Janes", .shoes, "Black", .light),
     ]
 
     static func load(into context: ModelContext) {
