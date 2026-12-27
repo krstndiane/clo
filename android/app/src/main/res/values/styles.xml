@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Clo" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">@color/walnut</item>
+        <item name="android:windowBackground">@color/cream</item>
+        <item name="android:datePickerDialogTheme">@style/Clo.Picker</item>
+        <item name="android:timePickerDialogTheme">@style/Clo.Picker</item>
+    </style>
+    <style name="Clo.Picker" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">@color/walnut</item>
+        <item name="android:colorBackground">@color/cream</item>
+        <item name="android:textColorPrimary">@color/ink</item>
+    </style>
+</resources>

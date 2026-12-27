@@ -9,10 +9,12 @@ android {
     compileSdk = 36
     defaultConfig {
         applicationId = "app.clo"
-        minSdk = 26
+        minSdk = 28
         targetSdk = 36
         versionCode = 1
         versionName = "0.1"
+        // Every phone sold here is ARM, and MediaPipe's native code is most of the download.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -27,5 +29,8 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.mediapipe.tasks.vision)
+    testImplementation(libs.junit)
+    testImplementation(libs.json)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

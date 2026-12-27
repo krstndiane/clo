@@ -77,11 +77,17 @@ final class WeatherStore {
     var current: Weather? {
         let today4pm = Calendar.current.date(bySettingHour: 16, minute: 0, second: 0, of: .now)
         switch mode {
-        case .auto: return live
+        case .auto: return Self.today(live: live, days: days)
         case .hot: return Weather(tempC: 33, feelsC: 39, humidity: 75, place: "Set by you")
         case .rainy: return Weather(tempC: 27, feelsC: 30, humidity: 90, rainAt: today4pm, place: "Set by you")
         case .mild: return Weather(tempC: 25, feelsC: 25, humidity: 60, place: "Set by you")
         }
+    }
+
+    /// Offline since yesterday, the saved reading is about yesterday: its "Rain at 4 PM" would read as rain now. Today's forecast is closer.
+    nonisolated static func today(live: Weather?, days: [String: Weather], now: Date = .now) -> Weather? {
+        if let live, Calendar.current.isDate(live.fetched, inSameDayAs: now) { return live }
+        return days[Plan.key(now)]
     }
 
     /// Manila until the person opts in to location; the target users are there.

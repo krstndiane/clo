@@ -18,7 +18,7 @@ Filipino students deciding what to wear around heat, rain, commuting and campus 
 ## Platforms
 
 - **iOS**: the app. SwiftUI, iOS 18+, in `app/`.
-- **Android**: design kit and gallery only, Jetpack Compose, in `android/`. No product screens yet.
+- **Android**: the same app in Jetpack Compose, Android 9+, in `android/`. iOS is the reference. No Community, sign-in, backup or Premium yet.
 - **Web**: marketing site in `website/`. HTML prototypes in `prototypes/` and the design system page `kit/index.html`. References only.
 
 ## Where things are
@@ -31,7 +31,7 @@ Filipino students deciding what to wear around heat, rain, commuting and campus 
 | `docs/decisions.md` | Dated decision log, newest first |
 | `kit/` | Design system: `tokens.json` (source), `gen.py`, `index.html` (visual reference). See `kit/README.md` |
 | `app/` | SwiftUI iOS app (XcodeGen). See `app/README.md` |
-| `android/` | Compose kit and gallery app. See `android/README.md` |
+| `android/` | Compose Android app. See `android/README.md` |
 | `supabase/schema.sql` | Database, storage and security rules |
 | `website/` | Static marketing site. Run `make website` to build `dist/`, `make deploy` to publish it to Cloudflare |
 | `prototypes/` | Interactive HTML prototypes, QA reports, screenshots |
@@ -46,7 +46,7 @@ Run `make help` for all targets.
 | `make tokens` | Regenerate `app/CLO/Tokens.swift`, `android/.../kit/Tokens.kt`, `kit/tokens.css` |
 | `make check` | Fail if generated tokens are stale |
 | `make ios` / `make ios-test` | Build or test the iOS app in the Simulator (`SIM="iPhone 17 Pro"`) |
-| `make android` | Build the Android gallery APK |
+| `make android` | Build the Android APK |
 | `make verify` | `check` + `ios-test` + `android`. Must pass before work is done |
 
 ## How to work

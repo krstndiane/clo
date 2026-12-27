@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,10 +30,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -48,16 +52,26 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -66,6 +80,10 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.clo.R
@@ -83,53 +101,77 @@ private fun dm(weight: Int) = Font(R.font.dm_sans, FontWeight(weight), variation
 val DmSans = FontFamily(dm(300), dm(400), dm(500), dm(600), dm(700))
 
 @Composable
-fun CloText(text: String, style: TextStyle, color: Color = CloColor.Ink, modifier: Modifier = Modifier) =
-    BasicText(text, modifier, style.copy(color = color))
+fun CloText(
+    text: String, style: TextStyle, color: Color = CloColor.Ink, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE,
+    /** How far the text may shrink to fit its lines. */
+    shrink: Float = 1f,
+) = BasicText(
+    text, modifier, style.copy(color = color), maxLines = lines, overflow = TextOverflow.Ellipsis,
+    autoSize = if (shrink < 1f) TextAutoSize.StepBased(style.fontSize * shrink, style.fontSize) else null,
+)
+
+val TextStyle.normal get() = copy(fontWeight = FontWeight.Normal)
+val TextStyle.medium get() = copy(fontWeight = FontWeight.Medium)
+val TextStyle.semibold get() = copy(fontWeight = FontWeight.SemiBold)
+val TextStyle.bold get() = copy(fontWeight = FontWeight.Bold)
+
+/** Decorative. The control around it carries the name. */
+@Composable
+fun CloIcon(icon: Int, color: Color = CloColor.Walnut, size: Dp = 20.dp, modifier: Modifier = Modifier) =
+    Image(painterResource(icon), null, modifier.size(size), colorFilter = ColorFilter.tint(color))
+
+/** For bars and chips that would break at the largest text sizes. */
+@Composable
+fun CapText(max: Float, content: @Composable () -> Unit) {
+    val d = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(d.density, min(d.fontScale, max)), content = content)
+}
 
 // Wardrobe pieces
 
 /** Seeded so the grain is identical on every redraw. */
-@Composable
-fun Wood(modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        drawRect(Brush.horizontalGradient(WoodTone.Grain))
-        val rng = Random(7)
-        fun r(a: Float, b: Float) = a + rng.nextFloat() * (b - a)
-        for (i in 0 until (size.width / 3.dp.toPx()).toInt()) {
-            val x0 = i * 3.dp.toPx() + r(-1f, 1f)
-            val amp = r(0.3f, 2f).dp.toPx(); val freq = r(0.004f, 0.015f); val phase = r(0f, 6.28f)
-            val p = Path().apply {
-                moveTo(x0, 0f)
-                var y = 0f
-                while (y <= size.height + 8) { lineTo(x0 + amp * sin(y / density * freq + phase), y); y += 8.dp.toPx() }
-            }
-            val tone = if (rng.nextFloat() > 0.5f) Color.Black else WoodTone.GrainLight
-            drawPath(p, tone.copy(alpha = r(0.02f, 0.08f)), style = Stroke(r(0.5f, 2.2f).dp.toPx()))
+fun DrawScope.wood() {
+    drawRect(Brush.horizontalGradient(WoodTone.Grain))
+    val rng = Random(7)
+    fun r(a: Float, b: Float) = a + rng.nextFloat() * (b - a)
+    for (i in 0 until (size.width / 3.dp.toPx()).toInt()) {
+        val x0 = i * 3.dp.toPx() + r(-1f, 1f)
+        val amp = r(0.3f, 2f).dp.toPx(); val freq = r(0.004f, 0.015f); val phase = r(0f, 6.28f)
+        val p = Path().apply {
+            moveTo(x0, 0f)
+            var y = 0f
+            while (y <= size.height + 8) { lineTo(x0 + amp * sin(y / density * freq + phase), y); y += 8.dp.toPx() }
         }
+        val tone = if (rng.nextFloat() > 0.5f) Color.Black else WoodTone.GrainLight
+        drawPath(p, tone.copy(alpha = r(0.02f, 0.08f)), style = Stroke(r(0.5f, 2.2f).dp.toPx()))
     }
 }
 
-@Composable
-fun LightStrip(modifier: Modifier = Modifier, inset: Float = 18f) {
-    Canvas(modifier.fillMaxWidth().height(150.dp)) {
-        drawRect(Brush.verticalGradient(listOf(CloColor.WarmLight.copy(alpha = 0.5f), Color.Transparent)))
-        val y = 9.5.dp.toPx(); val x = inset.dp.toPx()
-        for ((w, a) in listOf(14f to 0.25f, 6f to 0.6f)) {
-            drawLine(CloColor.WarmLight.copy(alpha = a), Offset(x, y), Offset(size.width - x, y), w.dp.toPx(), StrokeCap.Round)
-        }
-        drawLine(WoodTone.LightCore, Offset(x, y), Offset(size.width - x, y), 3.dp.toPx(), StrokeCap.Round)
+fun DrawScope.lightStrip(inset: Float = 18f) {
+    drawRect(Brush.verticalGradient(listOf(CloColor.WarmLight.copy(alpha = 0.5f), Color.Transparent), endY = 150.dp.toPx()), size = Size(size.width, min(size.height, 150.dp.toPx())))
+    val y = 9.5.dp.toPx(); val x = inset.dp.toPx()
+    for ((w, a) in listOf(14f to 0.25f, 6f to 0.6f)) {
+        drawLine(CloColor.WarmLight.copy(alpha = a), Offset(x, y), Offset(size.width - x, y), w.dp.toPx(), StrokeCap.Round)
     }
+    drawLine(WoodTone.LightCore, Offset(x, y), Offset(size.width - x, y), 3.dp.toPx(), StrokeCap.Round)
 }
+
+/** Offscreen, so the grain is drawn once and not on every frame. */
+@Composable
+fun Wood(modifier: Modifier = Modifier) = Canvas(modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) { wood() }
+
+@Composable
+fun LightStrip(modifier: Modifier = Modifier, inset: Float = 18f) = Canvas(modifier.fillMaxWidth().height(150.dp)) { lightStrip(inset) }
 
 /** Lit wooden frame. Wood only appears where clothes are shown. */
 @Composable
-fun Cabinet(modifier: Modifier = Modifier, lit: Boolean = true, content: @Composable BoxScope.() -> Unit) {
-    val shape = RoundedCornerShape(Radius.Cabinet)
+fun Cabinet(modifier: Modifier = Modifier, lit: Boolean = true, radius: Dp = Radius.Cabinet, content: @Composable BoxScope.() -> Unit) {
+    val shape = RoundedCornerShape(radius)
     Box(
         modifier
-            .shadow(14.dp, shape, ambientColor = CloColor.Walnut, spotColor = CloColor.Walnut)
+            .shadow(if (radius < Radius.Cabinet) 6.dp else 14.dp, shape, ambientColor = CloColor.Walnut, spotColor = CloColor.Walnut)
             .clip(shape)
-            .border(5.dp, Brush.verticalGradient(WoodTone.Frame), shape),
+            .border(if (radius < Radius.Cabinet) 3.dp else 5.dp, Brush.verticalGradient(WoodTone.Frame), shape),
     ) {
         Wood(Modifier.matchParentSize())
         if (lit) LightStrip(Modifier.align(Alignment.TopCenter))
@@ -175,69 +217,81 @@ fun Hanger(modifier: Modifier = Modifier.size(84.dp, 33.dp)) {
 // Controls
 
 @Composable
-private fun Pressable(onClick: () -> Unit, pressedAlpha: Float, content: @Composable (Modifier) -> Unit) {
+private fun Pressable(onClick: () -> Unit, pressedAlpha: Float, enabled: Boolean = true, content: @Composable (Modifier) -> Unit) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     content(
         Modifier
             .scale(if (pressed) 0.98f else 1f)
-            .alpha(if (pressed) pressedAlpha else 1f)
-            .clickable(source, indication = null, role = Role.Button, onClick = onClick),
+            .alpha(if (!enabled) 0.5f else if (pressed) pressedAlpha else 1f)
+            .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
     )
 }
 
 @Composable
-fun FilledButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, light: Boolean = false) =
-    Pressable(onClick, 0.85f) { press ->
+private fun ButtonFace(text: String, icon: Int?, color: Color) = Row(
+    Modifier.padding(horizontal = Space.M, vertical = Space.S), Arrangement.spacedBy(Space.S, Alignment.CenterHorizontally), Alignment.CenterVertically,
+) {
+    if (icon != null) CloIcon(icon, color, 22.dp)
+    CloText(text, CloType.Button.copy(textAlign = TextAlign.Center), color, Modifier.weight(1f, fill = false), lines = if (' ' in text) 3 else 1, shrink = 0.7f)
+}
+
+@Composable
+fun FilledButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, light: Boolean = false, icon: Int? = null, enabled: Boolean = true) =
+    Pressable(onClick, 0.85f, enabled) { press ->
         Box(
             modifier.then(press).fillMaxWidth().defaultMinSize(minHeight = Height.Button)
                 .background(if (light) CloColor.Cream else CloColor.Walnut, RoundedCornerShape(Radius.Button)),
             contentAlignment = Alignment.Center,
-        ) { CloText(text, CloType.Button, if (light) CloColor.Walnut else CloColor.Cream) }
+        ) { ButtonFace(text, icon, if (light) CloColor.Walnut else CloColor.Cream) }
     }
 
 @Composable
-fun OutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, onWood: Boolean = false) =
-    Pressable(onClick, 0.75f) { press ->
+fun OutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, onWood: Boolean = false, icon: Int? = null, enabled: Boolean = true) =
+    Pressable(onClick, 0.75f, enabled) { press ->
         val shape = RoundedCornerShape(Radius.Button)
         Box(
             modifier.then(press).fillMaxWidth().defaultMinSize(minHeight = Height.Button)
                 .background(if (onWood) Color.Transparent else CloColor.Cream, shape)
                 .border(1.5.dp, if (onWood) CloColor.Walnut.copy(alpha = 0.6f) else CloColor.Tan, shape),
             contentAlignment = Alignment.Center,
-        ) { CloText(text, CloType.Button, CloColor.Walnut) }
+        ) { ButtonFace(text, icon, CloColor.Walnut) }
     }
 
 /** Small header action: Sign in, Done, Post a look. */
 @Composable
-fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, dark: Boolean = false) =
+fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, dark: Boolean = false, label: String = text) =
     Pressable(onClick, 0.75f) { press ->
         Box(
             modifier.then(press).defaultMinSize(minHeight = Height.Tap)
                 .background(if (dark) CloColor.Walnut else CloColor.Beige, CircleShape)
+                .semantics { if (label != text) contentDescription = label }
                 .padding(horizontal = 15.dp),
             contentAlignment = Alignment.Center,
-        ) { CloText(text, CloType.Label.copy(fontWeight = FontWeight.SemiBold), if (dark) CloColor.Cream else CloColor.Walnut) }
+        ) { CloText(text, CloType.Label.semibold, if (dark) CloColor.Cream else CloColor.Walnut) }
     }
+
+fun Modifier.dashed(color: Color, radius: Dp) = drawBehind {
+    val w = 1.5.dp.toPx()
+    drawRoundRect(
+        color, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(min(radius.toPx(), size.minDimension / 2)),
+        Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))),
+    )
+}
 
 /** Dashed "add" slot. Fills the space it is given. */
 @Composable
 fun AddSlot(title: String, onClick: () -> Unit, modifier: Modifier = Modifier) = Column(
     modifier.clip(RoundedCornerShape(Radius.Button))
         .clickable(role = Role.Button, onClick = onClick)
-        .drawBehind {
-            val w = 1.5.dp.toPx()
-            drawRoundRect(
-                CloColor.Walnut.copy(alpha = 0.55f), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(Radius.Button.toPx()),
-                Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))),
-            )
-        }
+        .dashed(CloColor.Walnut.copy(alpha = 0.55f), Radius.Button)
         .padding(6.dp),
     verticalArrangement = Arrangement.Center,
     horizontalAlignment = Alignment.CenterHorizontally,
 ) {
     val style = CloType.Label.copy(fontWeight = FontWeight.SemiBold)
-    CloText("+", style); CloText(title, style)
+    CloIcon(R.drawable.ic_plus, CloColor.Ink, 18.dp)
+    CloText(title, style.copy(textAlign = TextAlign.Center))
 }
 
 @Composable
@@ -249,6 +303,10 @@ fun RoundIcon(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
         .semantics { contentDescription = label },
     contentAlignment = Alignment.Center,
 ) { icon() }
+
+@Composable
+fun RoundIcon(icon: Int, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) =
+    RoundIcon(label, onClick, modifier) { CloIcon(icon, CloColor.Walnut, 22.dp) }
 
 @Composable
 fun Chip(title: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) = Box(
@@ -266,17 +324,19 @@ fun Chip(title: String, selected: Boolean, onClick: () -> Unit, modifier: Modifi
 fun ScreenHeader(title: String, modifier: Modifier = Modifier, subtitle: String? = null, trailing: @Composable () -> Unit = {}) =
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
-            CloText(title, CloType.Title, CloColor.Walnut)
+            CloText(title, CloType.Title, CloColor.Walnut, Modifier.semantics { heading() })
             if (subtitle != null) CloText(subtitle, CloType.Label.copy(fontWeight = FontWeight.Normal), CloColor.Oak)
         }
         trailing()
     }
 
-class TagEntry(val title: String, val icon: @Composable (Color) -> Unit)
+val TagBarColor = lerp(CloColor.Beige, CloColor.Cream, 0.45f)
+
+class TagEntry(val title: String, val icon: Int)
 
 /** Bottom navigation: the open tab hangs from a brass rail like a clothes tag. */
 @Composable
-fun TagBar(entries: List<TagEntry>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun TagBar(entries: List<TagEntry>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) = CapText(1.2f) {
     val resolver = LocalContext.current.contentResolver
     var x by remember { mutableFloatStateOf(selected.toFloat()) }
     var angle by remember { mutableFloatStateOf(0f) }
@@ -304,15 +364,16 @@ fun TagBar(entries: List<TagEntry>, selected: Int, onSelect: (Int) -> Unit, modi
         x = selected.toFloat(); angle = 0f; speed.fill(0f)
     }
     fun cover(i: Int) = (1 - abs(x - i) * 2).coerceIn(0f, 1f)
-    BoxWithConstraints(modifier.fillMaxWidth().background(CloColor.Beige).height(66.dp)) {
+    BoxWithConstraints(modifier.fillMaxWidth().background(TagBarColor).height(66.dp)) {
         val tab = maxWidth / entries.size
         Box(Modifier.fillMaxWidth().height(7.dp).background(Brush.verticalGradient(WoodTone.Rail)))
         Row {
             entries.forEachIndexed { i, e ->
-                TagFace(e, CloColor.Oak, Modifier.size(tab, 66.dp)
+                Box(Modifier.size(tab, 66.dp)
                     .clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { onSelect(i) }
-                    .semantics { this.selected = i == selected }
-                    .padding(top = 12.dp).alpha(1 - cover(i)))
+                    .clearAndSetSemantics { contentDescription = e.title; this.selected = i == selected }) {
+                    TagFace(e, CloColor.Oak, Modifier.fillMaxSize().padding(top = 12.dp).alpha(1 - cover(i)))
+                }
             }
         }
         Box(
@@ -331,19 +392,26 @@ fun TagBar(entries: List<TagEntry>, selected: Int, onSelect: (Int) -> Unit, modi
 @Composable
 private fun TagFace(entry: TagEntry, color: Color, modifier: Modifier) =
     Column(modifier, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(25.dp), contentAlignment = Alignment.Center) { entry.icon(color) }
-        CloText(entry.title, CloType.Small.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold), color)
+        Box(Modifier.size(25.dp), contentAlignment = Alignment.Center) { CloIcon(entry.icon, color, 25.dp) }
+        CloText(entry.title, CloType.Small.copy(fontSize = 11.sp).semibold, color, lines = 1)
     }
 
 data class Toast(val text: String, val id: Long = System.nanoTime(), val undo: (() -> Unit)? = null)
 
 @Composable
 fun ToastView(toast: Toast?, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    LaunchedEffect(toast?.id) { if (toast != null) { delay(4000); onDismiss() } }
+    val a11y = LocalAccessibilityManager.current
+    LaunchedEffect(toast?.id) {
+        if (toast != null) { delay(a11y?.calculateRecommendedTimeoutMillis(4000, containsText = true, containsControls = toast.undo != null) ?: 4000); onDismiss() }
+    }
+    // Keeps the words while it slides away.
+    var last by remember { mutableStateOf(toast) }
+    if (toast != null) last = toast
     AnimatedVisibility(toast != null, modifier, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-        val t = toast ?: return@AnimatedVisibility
+        val t = last ?: return@AnimatedVisibility
         Row(
             Modifier.padding(horizontal = Space.Screen).padding(bottom = Space.M)
+                .semantics { liveRegion = LiveRegionMode.Polite }
                 .fillMaxWidth().defaultMinSize(minHeight = Height.Toast)
                 .background(CloColor.Walnut, RoundedCornerShape(Radius.Button))
                 .padding(horizontal = 18.dp),
@@ -353,7 +421,7 @@ fun ToastView(toast: Toast?, onDismiss: () -> Unit, modifier: Modifier = Modifie
             t.undo?.let { undo ->
                 Spacer(Modifier.size(Space.M))
                 CloText("Undo", CloType.Body.copy(fontWeight = FontWeight.Bold), CloColor.WarmLight,
-                    Modifier.clickable(role = Role.Button) { undo(); onDismiss() }.padding(vertical = 12.dp))
+                    Modifier.clickable(role = Role.Button) { onDismiss(); undo() }.padding(vertical = 14.dp))
             }
         }
     }

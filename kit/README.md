@@ -55,7 +55,7 @@ Swift lives in `app/CLO/Theme.swift`. Kotlin lives in `android/app/src/main/java
 | Screen header | `ScreenHeader` | `ScreenHeader` | `.hdr` |
 | Toast | `ToastView` + `Toast` | `ToastView` + `Toast` | `.toast` |
 
-Previews: the `Kit` preview at the end of `Theme.swift`, and `KitGallery` on Android (`make android`, then install).
+Previews: the `Kit` preview at the end of `Theme.swift`, and the `KitGallery` preview in `android/app/src/main/java/app/clo/kit/KitGallery.kt`, in Android Studio.
 
 ## Rules
 

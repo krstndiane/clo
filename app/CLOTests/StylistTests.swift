@@ -419,4 +419,23 @@ struct StylistTests {
         // The widget can't see `Category`, so its names have to match.
         #expect(Kind.dress.rawValue == "Dresses" && Kind.top.rawValue == "Tops" && Kind.bottom.rawValue == "Bottoms")
     }
+
+    @Test func yesterdaysReadingGivesWayToTodaysForecast() {
+        var live = Weather(tempC: 27, feelsC: 30, humidity: 90, rainAt: today.addingTimeInterval(-8 * 3600))
+        live.fetched = today.addingTimeInterval(-9 * 3600)
+        let forecast = Weather(tempC: 33, feelsC: 39, humidity: 0), noon = today.addingTimeInterval(12 * 3600)
+        #expect(WeatherStore.today(live: live, days: [Plan.key(today): forecast], now: noon) == forecast)
+        #expect(WeatherStore.today(live: live, days: [:], now: noon) == nil)
+        live.fetched = today.addingTimeInterval(3600)
+        #expect(WeatherStore.today(live: live, days: [Plan.key(today): forecast], now: noon) == live)
+    }
+
+    @Test func holdingAnOutfitKeepsItWhenTasteChanges() {
+        let items = (0..<5).flatMap { [item("T\($0)", .top), item("B\($0)", .bottom)] } + [item("S", .shoes), item("S2", .shoes)]
+        let worn = pick(items, shuffle: 3)
+        var held = Choice()
+        held.show(worn.mapValues(\.id))
+        let liked = Taste(liked: Set(Pair.all(in: worn.values.map(\.id))))
+        #expect(pick(items, nil, held, shuffle: 3, taste: liked) == worn)
+    }
 }

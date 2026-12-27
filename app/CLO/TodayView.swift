@@ -197,7 +197,7 @@ struct TodayView: View {
                     if pieces.count(where: { $0.category != .bag }) > 1 { skipMenu(rack) }
                     if isToday {
                         RoundIcon(image: Image(isSaved(outfit) ? "icon-saved-fill" : "icon-saved"), label: isSaved(outfit) ? "Remove from looks" : "Save this look") {
-                            toggleSave(outfit)
+                            toggleSave(rack)
                         }
                     }
                 }
@@ -412,9 +412,11 @@ struct TodayView: View {
         return !ids.isEmpty && looks.contains { Set($0.itemIDs) == ids }
     }
 
-    private func toggleSave(_ outfit: [Category: Item]) {
-        let ids = Category.allCases.compactMap { outfit[$0]?.id }
+    private func toggleSave(_ rack: Rack) {
+        let ids = Category.allCases.compactMap { rack.outfit[$0]?.id }
         guard !ids.isEmpty else { return }
+        // Saved looks count towards matching, so hold the outfit or saving it could change it.
+        change(rack) { _ in }
         if let existing = looks.first(where: { Set($0.itemIDs) == Set(ids) }) {
             context.delete(existing)
             toast = Toast(text: "Removed from looks.")

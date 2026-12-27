@@ -1,17 +1,117 @@
 package app.clo
 
-import android.os.Bundle
+import android.content.Context
+import android.content.Intent
 import android.graphics.Color
+import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.enableEdgeToEdge
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import app.clo.kit.KitGallery
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import app.clo.kit.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT), SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
-        setContent { KitGallery() }
+        val app = AppModel.of(this)
+        // Clears out photos left from last time.
+        app.adding
+        if (savedInstanceState == null) opened(intent)
+        // Back from the camera after the system closed CLO: Add has to be open to receive the photo.
+        else savedInstanceState.getString("screen")?.let { app.screen = Screen.valueOf(it) }
+        setContent { Root(app) }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("screen", AppModel.of(this).screen.name)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        opened(intent)
+    }
+
+    /** Tapping a reminder or the widget always lands on today's outfit. */
+    private fun opened(intent: Intent) {
+        if (intent.action == TODAY) AppModel.of(this).run { rollDay(); showToday() }
+    }
+
+    companion object {
+        private const val TODAY = "app.clo.TODAY"
+        fun today(context: Context): Intent = Intent(context, MainActivity::class.java).setAction(TODAY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+}
+
+@Composable
+private fun Root(app: AppModel) {
+    val data = app.closet.data
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        app.rollDay()
+        app.scope.launch { Forecast.refresh(app.context, app.closet) }
+        // Notifications may have been switched in the system's settings.
+        Morning.sync(app)
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { Morning.sync(app) }
+    LaunchedEffect(data) { delay(1200); app.rollDay(); Morning.sync(app) }
+    LaunchedEffect(app.closet.unsaved) { if (app.closet.unsaved) app.toast = Toast(AppModel.NO_SPACE) }
+    CloScreen {
+        if (data.onboarded) Tabs(app) else Box(Modifier.safeDrawingPadding()) {
+            WelcomeScreen(app)
+            ToastView(app.toast, { app.toast = null }, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Tabs(app: AppModel) {
+    val tabs = rememberSaveableStateHolder()
+    BackHandler(app.screen != Screen.Today || app.rackDay != app.today) { app.showToday() }
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding()) {
+            tabs.SaveableStateProvider(app.screen.name) {
+                when (app.screen) {
+                    Screen.Today -> TodayScreen(app)
+                    Screen.Closet -> ClosetScreen(app)
+                    Screen.Add -> AddScreen(app)
+                    Screen.You -> YouScreen(app)
+                }
+            }
+            ToastView(app.toast, { app.toast = null }, Modifier.align(Alignment.BottomCenter))
+        }
+        // The keyboard covers the bar.
+        if (!WindowInsets.isImeVisible) Box(Modifier.background(TagBarColor).navigationBarsPadding()) {
+            TagBar(
+                listOf(TagEntry("Today", R.drawable.ic_today), TagEntry("Closet", R.drawable.ic_closet), TagEntry("Add", R.drawable.ic_add), TagEntry("You", R.drawable.ic_profile)),
+                app.screen.ordinal, { app.screen = Screen.entries[it] },
+            )
+        }
     }
 }

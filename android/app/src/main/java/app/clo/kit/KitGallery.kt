@@ -19,9 +19,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import app.clo.R
 
 @Preview(widthDp = 390, heightDp = 844)
 @Composable
@@ -34,7 +34,7 @@ fun KitGallery() {
             verticalArrangement = Arrangement.spacedBy(Space.L),
         ) {
             ScreenHeader("Today", subtitle = "Rain later. Closed shoes may help.") {
-                RoundIcon("Shuffle", onClick = {}) { Canvas(Modifier.size(16.dp)) { drawCircle(CloColor.Walnut, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())) } }
+                RoundIcon(R.drawable.ic_shuffle, "Shuffle", onClick = {})
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Space.S)) {
                 listOf(CloColor.Walnut, CloColor.Ink, CloColor.Oak, CloColor.Tan, CloColor.Beige, CloColor.Sage, CloColor.WarmLight).forEach { c ->
@@ -59,9 +59,7 @@ fun KitGallery() {
             }
             AddSlot("Add shoes", onClick = {}, Modifier.fillMaxWidth().height(90.dp))
             var tab by remember { mutableStateOf(0) }
-            TagBar(listOf("Today", "Closet", "Add", "Community", "You").map { t ->
-                TagEntry(t) { c -> Canvas(Modifier.size(18.dp)) { drawCircle(c, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())) } }
-            }, tab, onSelect = { tab = it })
+            TagBar(listOf(TagEntry("Today", R.drawable.ic_today), TagEntry("Closet", R.drawable.ic_closet), TagEntry("Add", R.drawable.ic_add), TagEntry("You", R.drawable.ic_profile)), tab, onSelect = { tab = it })
             CloType.run { listOf(Display, Title, Heading, Subheading, Button, Body, Label, Caption, Small) }.forEach {
                 CloText("Open your closet.", it, CloColor.Walnut)
             }
