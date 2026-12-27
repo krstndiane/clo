@@ -207,13 +207,13 @@ class Drafts(private val app: AppModel) {
     /** A piece leaves the list only once it is in the closet, on disk. */
     fun add(ids: List<String>) = app.scope.launch {
         saving.withLock {
-            val mine = batch
+            val mine = batch; val since = app.closet.wipes
             var added = 0; var stop: String? = null
             for (id in ids) {
                 val d = app.drafts.find { it.id == id } ?: continue
                 val picture = d.picture ?: continue; val category = d.category ?: continue
                 val bytes = try { withContext(Dispatchers.IO) { picture.readBytes() } } catch (_: IOException) { edit(id) { copy(problem = UNREADABLE, result = null) }; continue }
-                val n = app.closet.add(listOf(Item(d.name.ifBlank { category.singular }, category, d.color, d.warmth, d.closed, campusOK = d.campusOK) to bytes), picture.extension)
+                val n = app.closet.add(listOf(Item(d.name.ifBlank { category.singular }, category, d.color, d.warmth, d.closed, campusOK = d.campusOK) to bytes), picture.extension, since)
                 if (mine != batch) return@launch
                 if (n != 1) { stop = if (n == null) AppModel.NO_SPACE else FULL; break }
                 used += d.source

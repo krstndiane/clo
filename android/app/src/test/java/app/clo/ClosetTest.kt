@@ -22,7 +22,7 @@ class ClosetTest {
     private fun files() = folder.walk().filter { it.isFile }.map { it.name }.toSet()
 
     @Test fun addedPiecesAreOnDiskWhenItSaysSo() = runBlocking {
-        assertEquals(5, open().add((1..5).map { tee("$it") }, "png"))
+        assertEquals(5, open().add((1..5).map { tee("$it") }, "png", 0))
         // Another closet on the same folder is what a restart sees.
         val again = open()
         assertEquals(5, again.data.items.size)
@@ -31,11 +31,11 @@ class ClosetTest {
 
     @Test fun aFullPhoneAddsNothingAndLeavesNothingBehind() = runBlocking {
         val closet = open()
-        assertEquals(1, closet.add(listOf(tee("Kept")), "png"))
+        assertEquals(1, closet.add(listOf(tee("Kept")), "png", closet.wipes))
         val before = files()
         for (kind in listOf("json", "png")) {
             full = kind
-            assertNull(closet.add(listOf(tee("A"), tee("B")), "png"))
+            assertNull(closet.add(listOf(tee("A"), tee("B")), "png", closet.wipes))
             assertEquals(listOf("Kept"), closet.data.items.map { it.name })
             assertEquals(listOf("Kept"), open().data.items.map { it.name })
         }
@@ -46,7 +46,7 @@ class ClosetTest {
 
     @Test fun aPictureOutlivesADeleteThatWasNotSaved() = runBlocking {
         val closet = open()
-        closet.add(listOf(tee("A"), tee("B")), "png")
+        closet.add(listOf(tee("A"), tee("B")), "png", closet.wipes)
         val (a, b) = closet.data.items
         closet.change { copy(clashes = listOf(Pair.of(a.id, b.id))) }
         full = "json"
@@ -61,14 +61,14 @@ class ClosetTest {
 
     @Test fun theClosetStopsAtItsLimit() = runBlocking {
         val closet = open()
-        assertEquals(30, closet.add((1..33).map { tee("$it") }, "png"))
-        assertEquals(0, closet.add(listOf(tee("One more")), "png"))
+        assertEquals(30, closet.add((1..33).map { tee("$it") }, "png", closet.wipes))
+        assertEquals(0, closet.add(listOf(tee("One more")), "png", closet.wipes))
         assertEquals(31, files().size)
     }
 
     @Test fun deletingEverythingLeavesNothing() = runBlocking {
         val closet = open()
-        closet.add(listOf(tee("A")), "png")
+        closet.add(listOf(tee("A")), "png", closet.wipes)
         File(folder, "closet-unreadable-1.json").writeText("{half")
         File(folder, "closet.json.part").writeText("{half")
         assertTrue(closet.wipe())
@@ -77,7 +77,7 @@ class ClosetTest {
 
     @Test fun aWipeThatFailsKeepsEverything() = runBlocking {
         val closet = open()
-        closet.add(listOf(tee("A")), "png")
+        closet.add(listOf(tee("A")), "png", closet.wipes)
         val before = files()
         // The list can't be deleted, though the pictures beside it could be.
         folder.setWritable(false)
@@ -86,7 +86,7 @@ class ClosetTest {
     }
 
     @Test fun picturesNothingNamesGoAtTheNextStartUnlessAClosetWasSetAside() = runBlocking {
-        open().add(listOf(tee("A")), "png")
+        open().add(listOf(tee("A")), "png", 0)
         val stray = File(folder, "pieces/stray.png").apply { writeText("x") }
         val aside = File(folder, "closet-unreadable-1.json").apply { writeText("{half") }
         open().change { copy(shuffles = 1) }.await()
@@ -123,5 +123,29 @@ class ClosetTest {
         alarms.forEach { it.join() }
         assertEquals(1, yes.get())
         assertTrue(Morning.claim("2026-12-29", { sent }, { sent = it }))
+    }
+
+    @Test fun aPieceReadBeforeAWipeStaysOut() = runBlocking {
+        val closet = open(); val since = closet.wipes
+        assertTrue(closet.wipe())
+        assertEquals(0, closet.add(listOf(tee("Old")), "png", since))
+        assertTrue(closet.data.items.isEmpty() && files().none { it.endsWith("png") })
+    }
+
+    @Test fun picturesSurviveAClosetThatCantBeReadOrMoved() = runBlocking {
+        val first = open()
+        first.add(listOf(tee("A")), "png", first.wipes)
+        val picture = File(first.pictures, first.data.items[0].image)
+        File(folder, "closet.json").writeText("{ torn")
+        folder.setWritable(false)
+        try {
+            val stuck = open()
+            assertTrue(!stuck.change { copy(shuffles = 1) }.await())
+            assertTrue(picture.exists() && File(folder, "closet.json").readText() == "{ torn")
+            folder.setWritable(true)
+            // Moved aside, never written over.
+            assertTrue(stuck.change { copy(shuffles = 2) }.await())
+        } finally { folder.setWritable(true) }
+        assertTrue(picture.exists() && files().any { it.startsWith("closet-unreadable") })
     }
 }

@@ -77,9 +77,11 @@ class AppModel private constructor(val context: Context) {
     }
 
     /** @return how many were added, or null when the phone is full. */
-    suspend fun addSamples(samples: List<Sample>): Int? = closet.add(
-        withContext(Dispatchers.IO) { samples.map { s -> Item(s.name, s.category, s.color, s.warmth) to context.resources.openRawResource(s.art).use { it.readBytes() } } }, "webp",
-    )
+    suspend fun addSamples(samples: List<Sample>): Int? {
+        val since = closet.wipes
+        val art = withContext(Dispatchers.IO) { samples.map { s -> Item(s.name, s.category, s.color, s.warmth) to context.resources.openRawResource(s.art).use { it.readBytes() } } }
+        return closet.add(art, "webp", since)
+    }
 
     companion object {
         const val NO_SPACE = "Couldn't save. Your phone is out of space."
