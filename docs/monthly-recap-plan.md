@@ -15,7 +15,7 @@ CLO stores only the last day and the number of times each piece was worn. It doe
 
 - New record `Wear`: day, the piece IDs, and whether it rained. Written by "Wear this", removed by its Undo.
 - One record per outfit per day. A second, different outfit the same day is a second record. The same one twice is one.
-- Uniform days are not logged, and don't count against anyone.
+- Uniforms are not logged, and those days don't count against anyone. "Pick an outfit anyway" is a real outfit, so it is.
 - Deleting a piece keeps the day but drops the piece, like looks do. "Delete everything" clears the diary. **[G]** Backup waits until accounts are connected.
 - **[G]** Starter pieces are marked as samples and never appear in a recap.
 - Old closets open with an empty diary.

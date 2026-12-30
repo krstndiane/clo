@@ -164,6 +164,7 @@ struct WelcomeView: View {
                 seeded = Sample.pieces.filter { picked.contains($0.asset) }.compactMap { piece in
                     guard let data = UIImage(named: piece.asset)?.pngData() else { return nil }
                     let item = Item(name: piece.name, category: piece.category, color: piece.color, warmth: piece.warmth, imageData: data)
+                    item.sample = true
                     context.insert(item)
                     return item
                 }

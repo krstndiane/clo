@@ -49,6 +49,8 @@ final class Item {
     var campusOK = true
     /// Photo is in the account backup.
     var uploaded = false
+    /// CLO's own piece, not the person's. Never counts in a recap.
+    var sample = false
 
     init(name: String, category: Category, color: String, warmth: Warmth, closed: Bool = true, imageData: Data) {
         self.name = name
@@ -103,6 +105,44 @@ final class Plan {
     nonisolated private static var dayStyle: Date.ISO8601FormatStyle { Date.ISO8601FormatStyle(timeZone: .current).year().month().day() }
     nonisolated static func key(_ d: Date) -> String { d.formatted(dayStyle) }
     nonisolated static func date(_ key: String) -> Date? { try? Date(key, strategy: dayStyle).startOfDay }
+}
+
+/// An outfit worn on a day. The recap is built from these: a piece only knows its last day and its count.
+@Model
+final class Wear {
+    /// "2027-01-05" where the person was. A stored moment would move to another day, or month, in another time zone.
+    var day = ""
+    /// IDs, not relationships: a deleted piece drops out, the day stays.
+    var itemIDs: [UUID] = []
+    var rained = false
+
+    init(day: String, itemIDs: [UUID], rained: Bool) { (self.day, self.itemIDs, self.rained) = (day, itemIDs, rained) }
+
+    func isFor(_ ids: Set<UUID>, on key: String) -> Bool { day == key && Set(itemIDs) == ids }
+
+    /// Counts the pieces as worn and writes the diary, once per outfit per day. Call the result to undo exactly that.
+    static func log(_ outfit: [Category: Item], rained: Bool, at now: Date = .now, in context: ModelContext) -> () -> Void {
+        let day = Plan.key(now), ids = Category.allCases.compactMap { outfit[$0]?.id }
+        let known = (try? context.fetch(FetchDescriptor<Wear>())) ?? []
+        guard !ids.isEmpty, !known.contains(where: { $0.isFor(Set(ids), on: day) }) else { return {} }
+        let before = outfit.values.map { ($0, $0.lastWorn, $0.wornCount) }
+        for item in outfit.values {
+            item.lastWorn = now
+            item.wornCount += 1
+        }
+        let wear = Wear(day: day, itemIDs: ids, rained: rained)
+        context.insert(wear)
+        // SwiftData saves by itself, but seconds later. A lost day can't be rebuilt.
+        try? context.save()
+        return {
+            for (item, last, count) in before {
+                item.lastWorn = last
+                item.wornCount = count
+            }
+            context.delete(wear)
+            try? context.save()
+        }
+    }
 }
 
 /// Two pieces the person doesn't want suggested together.
@@ -293,18 +333,16 @@ enum Sample {
     static func load(into context: ModelContext) {
         for p in pieces {
             guard let data = UIImage(named: p.asset)?.pngData() else { continue }
-            context.insert(Item(name: p.name, category: p.category, color: p.color, warmth: p.warmth, imageData: data))
+            let item = Item(name: p.name, category: p.category, color: p.color, warmth: p.warmth, imageData: data)
+            item.sample = true
+            context.insert(item)
         }
     }
 
-    /// Sample items store a copy of the image; swap in the current asset when the art changes.
-    static func refreshImages(in context: ModelContext) {
-        guard let items = try? context.fetch(FetchDescriptor<Item>()) else { return }
-        for item in items {
-            if let p = pieces.first(where: { $0.name == item.name && $0.category == item.category }),
-               let data = UIImage(named: p.asset)?.pngData() {
-                item.imageData = data
-            }
-        }
+    /// For closets from before `sample` existed. Goes by the picture: a name can be changed, or be the same as one of the person's own.
+    static func mark(in context: ModelContext) throws {
+        let art = Set(pieces.compactMap { UIImage(named: $0.asset)?.pngData() })
+        for item in try context.fetch(FetchDescriptor<Item>()) where art.contains(item.imageData) { item.sample = true }
+        try context.save()
     }
 }
