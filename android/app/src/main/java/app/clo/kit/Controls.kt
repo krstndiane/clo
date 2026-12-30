@@ -4,6 +4,7 @@ import android.view.Gravity
 import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,6 +13,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,14 +52,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -95,15 +103,21 @@ fun Menu(items: List<MenuItem>, modifier: Modifier = Modifier, anchor: @Composab
         anchor { open = true }
         if (open) {
             val gap = with(LocalDensity.current) { Space.S.roundToPx() }
-            Popup(remember(gap) { Beside(gap) }, { open = false }, PopupProperties(focusable = true)) {
+            val place = remember(gap) { Beside(gap) }; val grow = remember { Animatable(0f) }
+            LaunchedEffect(Unit) { grow.animateTo(1f, spring(0.72f, 600f)) }
+            Popup(place, { open = false }, PopupProperties(focusable = true)) {
                 Column(
-                    Modifier.padding(Space.S).shadow(12.dp, RoundedCornerShape(Radius.Cabinet), ambientColor = CloColor.Walnut, spotColor = CloColor.Walnut)
+                    // Out of the corner it belongs to.
+                    Modifier.graphicsLayer {
+                        transformOrigin = place.corner
+                        scaleX = 0.8f + 0.2f * grow.value; scaleY = scaleX; alpha = grow.value.coerceIn(0f, 1f)
+                    }.padding(Space.S).shadow(12.dp, RoundedCornerShape(Radius.Cabinet), ambientColor = CloColor.Walnut, spotColor = CloColor.Walnut)
                         .background(CloColor.Cream, RoundedCornerShape(Radius.Cabinet)).border(1.dp, CloColor.Beige, RoundedCornerShape(Radius.Cabinet))
                         .widthIn(200.dp, 300.dp).heightIn(max = 600.dp).verticalScroll(rememberScrollState()).padding(vertical = Space.Xs),
                 ) {
                     val marks = items.any { it.selected }
                     for (item in items) {
-                        val tap = item.onClick?.let { act -> Modifier.clickable(role = Role.Button) { open = false; act() }.semantics { if (item.selected) selected = true } }
+                        val tap = item.onClick?.let { act -> Modifier.press(sink = ROW) { open = false; act() }.semantics { if (item.selected) selected = true } }
                         Row(
                             (tap ?: Modifier).fillMaxWidth().heightIn(min = if (tap == null) 34.dp else 48.dp).padding(horizontal = Space.L, vertical = Space.S),
                             Arrangement.spacedBy(Space.M), Alignment.CenterVertically,
@@ -123,11 +137,15 @@ fun Menu(items: List<MenuItem>, modifier: Modifier = Modifier, anchor: @Composab
 
 /** Under the anchor, or above it when there is no room. */
 private class Beside(val gap: Int) : PopupPositionProvider {
+    var corner by mutableStateOf(TransformOrigin(1f, 0f))
+        private set
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
-        val x = (if (anchorBounds.center.x > windowSize.width / 2) anchorBounds.right - popupContentSize.width + gap else anchorBounds.left - gap)
+        val right = anchorBounds.center.x > windowSize.width / 2
+        val x = (if (right) anchorBounds.right - popupContentSize.width + gap else anchorBounds.left - gap)
             .coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
         val below = anchorBounds.bottom
         val y = if (below + popupContentSize.height <= windowSize.height - gap) below else (anchorBounds.top - popupContentSize.height).coerceAtLeast(0)
+        corner = TransformOrigin(if (right) 1f else 0f, if (y == below) 0f else 1f)
         return IntOffset(x, y)
     }
 }
@@ -198,7 +216,7 @@ fun Confirm(title: String, message: String, action: String, onConfirm: () -> Uni
 
 @Composable
 fun DangerButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) = Box(
-    modifier.clip(RoundedCornerShape(Radius.Button)).background(CloColor.DangerSoft).clickable(role = Role.Button, onClick = onClick)
+    modifier.press(onClick = onClick).background(CloColor.DangerSoft, RoundedCornerShape(Radius.Button))
         .heightIn(min = Height.Button).padding(horizontal = Space.Xl, vertical = Space.S),
     Alignment.Center,
 ) { CloText(text, CloType.Button, CloColor.Danger) }
@@ -206,15 +224,15 @@ fun DangerButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
 /** Words that act, with no box around them. */
 @Composable
 fun TextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = CloColor.Walnut) = Box(
-    modifier.clip(RoundedCornerShape(Radius.Small)).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = Space.S),
+    modifier.press(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = Space.S),
     Alignment.Center,
 ) { CloText(text, CloType.Body.medium, color) }
 
 @Composable
 fun Toggle(title: String, on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    val at by animateFloatAsState(if (on) 1f else 0f)
+    val at by animateFloatAsState(if (on) 1f else 0f, spring(0.7f, 500f)); val touch = LocalHapticFeedback.current
     Row(
-        modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onChange).heightIn(min = 50.dp).padding(vertical = Space.Xs),
+        modifier.fillMaxWidth().toggleable(on, remember { MutableInteractionSource() }, null, role = Role.Switch) { touch.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff); onChange(it) }.heightIn(min = 50.dp).padding(vertical = Space.Xs),
         Arrangement.spacedBy(Space.M), Alignment.CenterVertically,
     ) {
         CloText(title, CloType.Body.medium, modifier = Modifier.weight(1f))
@@ -227,15 +245,21 @@ fun Toggle(title: String, on: Boolean, onChange: (Boolean) -> Unit, modifier: Mo
 }
 
 @Composable
-fun Segments(titles: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) = Row(
-    modifier.fillMaxWidth().background(CloColor.Beige, CircleShape).padding(3.dp),
-) {
-    titles.forEachIndexed { i, t ->
-        Box(
-            Modifier.weight(1f).clip(CircleShape).background(if (i == selected) CloColor.Cream else Color.Transparent)
-                .clickable(role = Role.Tab) { onSelect(i) }.semantics { this.selected = i == selected }.heightIn(min = 42.dp),
-            Alignment.Center,
-        ) { CloText(t, CloType.Label.semibold, CloColor.Walnut) }
+fun Segments(titles: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val at by animateFloatAsState(selected.toFloat(), spring(0.8f, 500f)); val touch = LocalHapticFeedback.current
+    Row(
+        modifier.fillMaxWidth().background(CloColor.Beige, CircleShape).padding(3.dp).drawBehind {
+            val w = size.width / titles.size
+            drawRoundRect(CloColor.Cream, Offset(w * at, 0f), Size(w, size.height), CornerRadius(size.height / 2))
+        },
+    ) {
+        titles.forEachIndexed { i, t ->
+            Box(
+                Modifier.weight(1f).press(role = Role.Tab) { if (i != selected) touch.performHapticFeedback(HapticFeedbackType.SegmentTick); onSelect(i) }
+                    .semantics { this.selected = i == selected }.heightIn(min = 42.dp),
+                Alignment.Center,
+            ) { CloText(t, CloType.Label.semibold, CloColor.Walnut) }
+        }
     }
 }
 

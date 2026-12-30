@@ -22,7 +22,7 @@ Everything is in `app/src/main/java/app/clo/`:
 | `Morning.kt`, `OutfitWidget.kt` | The week ahead, the reminder and the home screen widget | `Morning.swift`, `CLOWidget.swift` |
 | `Art.kt` | Draws cutouts and small looks, on screen and into pictures | `Theme.swift`, `MiniLook` |
 | `kit/Tokens.kt` | Generated from `../kit/tokens.json`. Do not edit | `Tokens.swift` |
-| `kit/CloKit.kt`, `kit/Controls.kt` | The kit, then menus, sheets and switches in its style | `Theme.swift`, SwiftUI |
+| `kit/CloKit.kt`, `kit/Controls.kt`, `kit/Motion.kt` | The kit, then menus, sheets and switches in its style, then how things press and move | `Theme.swift`, SwiftUI |
 
 `kit/KitGallery.kt` is a 390 × 844 `@Preview` of the kit.
 

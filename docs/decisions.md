@@ -2,6 +2,7 @@
 
 Newest first. One line each, with the date.
 
+- 2026-12-31 Android moves and can be felt: whatever is tapped sinks and springs back, tabs, pages, filters and menus slide or fade, the actions that matter give a small vibration, and clothes swing on their hangers after "Wear this". Screens take no taps while they move. All of it stops when the phone's animations are off.
 - 2026-12-31 The morning reminder has a "Wearing it" button that logs its outfit without opening CLO. It logs what the reminder showed, for that reminder's day, even when tapped after midnight. On iPhone the phone has to be unlocked, because the closet can't be read after a restart until then.
 - 2026-12-30 A new top or dress starts as Light and a jacket as Warm layer, not Medium. On a hot day CLO was telling people in a T-shirt to wear a lighter top. It follows the category until the person picks a warmth. Pieces already in a closet keep theirs.
 - 2026-12-30 CLO keeps a wear diary on the phone: which outfit was worn on which local day, and whether it rained. "Wear this" writes it, Undo removes it, and the same outfit twice in a day counts once. "Worn today" now means this exact outfit, so taking off the jacket counts as a second one. The monthly recap (`docs/monthly-recap-plan.md`) will be built from it, starting January 2027. CLO's own sample pieces are marked so they never count.
