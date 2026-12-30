@@ -18,7 +18,7 @@ xcrun devicectl device install app --device <device-udid> /tmp/clo-dd-dev/Build/
 
 Fill in `NEON_AUTH_URL` and `NEON_API_URL` in `Config.xcconfig` (see `../server/README.md`). Without them there is no sign-in and the app works offline.
 
-`TEST_RUNNER_NEON_LIVE=1 make ios-test` also runs a throwaway account against the real server.
+The live test signs in on the server's test copy. It needs the addresses in `../server/README.md`, each with `TEST_RUNNER_` in front.
 
 ## Supabase (backup, community; being replaced by Neon)
 

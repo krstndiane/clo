@@ -2,6 +2,7 @@
 
 Newest first. One line each, with the date.
 
+- 2026-12-31 The Neon build follows `docs/neon-build-brief.md`. A closet is saved as one record with a revision, not five tables, so two phones or a dropped connection can't mix or halve it. Photos go through our server, which checks them. A person's first Community post waits for a reviewer. Reports are reviewed in the app instead of on a web page.
 - 2026-12-31 CLO signs people in with Neon's managed sign-in, called straight from the app. It worked from a phone app, so the fallback in `docs/neon-plan.md` isn't needed. The session is a cookie that iOS keeps. Deleting an account is a call to our own function, because Neon has none. Backup and Community stay off until their steps.
 - 2026-12-31 Android moves and can be felt: whatever is tapped sinks and springs back, tabs, pages, filters and menus slide or fade, the actions that matter give a small vibration, and clothes swing on their hangers after "Wear this". Screens take no taps while they move. All of it stops when the phone's animations are off.
 - 2026-12-31 The morning reminder has a "Wearing it" button that logs its outfit without opening CLO. It logs what the reminder showed, for that reminder's day, even when tapped after midnight. On iPhone the phone has to be unlocked, because the closet can't be read after a restart until then.
