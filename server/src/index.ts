@@ -9,7 +9,8 @@ const app = new Hono<Env>()
 
 app.onError((e, c) => {
   if (e instanceof HTTPException) return c.json({ error: 'unauthorized' }, e.status)
-  console.error(e)
+  // Database errors can quote the closet they choked on.
+  console.error(c.req.method, e.name, (e as { code?: string }).code ?? e.message)
   return c.json({ error: 'server error' }, 500)
 })
 // Neon stalls the connection if we answer before reading the upload. Past 10 MB, let it.
@@ -24,8 +25,12 @@ app.use(signedIn)
 
 app.get('/me', (c) => c.json({ id: c.var.userId, email: c.var.email }))
 
-// Photos first: once the account is gone, nobody can ask for this again.
+// If storage fails halfway, the account is left empty but whole, and asking again finishes the job.
 app.delete('/me', async (c) => {
+  await inTurn(c.var.userId, async (db) => {
+    await db.query('delete from closets where user_id = $1', [c.var.userId])
+    await db.query('delete from photos where user_id = $1', [c.var.userId])
+  })
   await inTurn(c.var.userId, async (db) => {
     await storage.removeAll(`${c.var.userId}/`)
     await db.query('delete from neon_auth."user" where id = $1', [c.var.userId])

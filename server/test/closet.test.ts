@@ -3,9 +3,15 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { after, before, test } from 'node:test'
 import { authPost, callAs, newAddress, type Person, signIn, tokenFor } from './people.ts'
 
-const pngStart = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-function photo(item: string = randomUUID(), size = 2000) {
-  const bytes = new Uint8Array(Buffer.concat([pngStart, randomBytes(size)]))
+/** The first 33 bytes of a PNG. */
+function pngStart(width = 40, height = 40) {
+  const b = Buffer.from('89504e470d0a1a0a0000000d49484452000000000000000008060000000000000000', 'hex').subarray(0, 33)
+  b.writeUInt32BE(width, 16)
+  b.writeUInt32BE(height, 20)
+  return b
+}
+function photo(item: string = randomUUID(), size = 2000, width = 40) {
+  const bytes = new Uint8Array(Buffer.concat([pngStart(width), randomBytes(size)]))
   return { item, bytes, name: `${item}-${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}.png` }
 }
 const closet = (items: object[] = []) => ({ items, looks: [], plans: [], clashes: [], wears: [] })
@@ -54,9 +60,11 @@ test('A can’t read, change or delete B’s closet or photos', async () => {
   assert.equal((await fetch(links[p.name], { method: 'PUT', body: 'x' })).status, 403)
   assert.ok((await fetch(links[p.name].split('?')[0])).status >= 400)
 
-  // A saves and wipes their own; B's is untouched.
+  // Somebody with a closet and photos of their own deletes everything; B's is untouched.
   assert.equal((await a.call('PUT', '/closet', save(closet()))).status, 200)
-  const gone = await person('gone')
+  const gone = await person('gone'), theirs = photo(p.item)
+  assert.equal((await gone.call('PUT', `/photos/${theirs.name}`, theirs.bytes)).status, 204)
+  assert.equal((await gone.call('PUT', '/closet', save(closet([{ id: theirs.item, photo: theirs.name }])))).status, 200)
   assert.equal((await gone.call('DELETE', '/me')).status, 204)
   assert.equal((await gone.call('GET', '/me')).status, 401)
   const mine = (await read(await b.call('GET', '/closet'))).body
@@ -87,7 +95,7 @@ test('refuses closets and photos that aren’t right', { timeout: 40_000 }, asyn
     closet([{ id, photo: '../x.png' }]), closet([{ id, photo: photo().name }]), closet(Array(2001).fill({ id, sample: 'y' }))]) {
     assert.equal((await a.call('PUT', '/closet', save(data, 1))).status, 400)
   }
-  for (const body of [null, [], 'x', { ...save(closet()), baseRevision: -1 }, { ...save(closet()), writeId: 1 }]) {
+  for (const body of [null, [], 'x', { ...save(closet()), baseRevision: -1 }, { ...save(closet()), writeId: 1 }, save(closet(), 0, 2 ** 40), save(closet([{ id, sample: '\u0000' }]))]) {
     assert.equal((await a.call('PUT', '/closet', body)).status, 400)
   }
   assert.equal((await a.call('PUT', '/closet', save(closet([{ id, sample: 'y'.repeat(2.1e6) }]), 1))).status, 413)
@@ -97,8 +105,19 @@ test('refuses closets and photos that aren’t right', { timeout: 40_000 }, asyn
   const html = new Uint8Array(Buffer.from('<script>'))
   const named = `${id}-${createHash('sha256').update(html).digest('hex').slice(0, 16)}.png`
   assert.equal((await a.call('PUT', `/photos/${named}`, html)).status, 400)
+  const wide = photo(undefined, 2000, 50_000)
+  assert.equal((await a.call('PUT', `/photos/${wide.name}`, wide.bytes)).status, 400)
   const big = photo(undefined, 1024 * 1024)
   assert.equal((await a.call('PUT', `/photos/${big.name}`, big.bytes)).status, 413)
+})
+
+test('one busy person doesn’t hold up another', { timeout: 40_000 }, async () => {
+  const pile = Array.from({ length: 40 }, () => photo(undefined, 300_000)).map((p) => a.call('PUT', `/photos/${p.name}`, p.bytes))
+  const start = Date.now()
+  assert.equal((await b.call('PUT', '/closet', save(closet(), 1))).status, 200)
+  const waited = Date.now() - start
+  assert.ok((await Promise.all(pile)).every((r) => r.status === 204))
+  assert.ok(waited < 8000, `B waited ${waited} ms`)
 })
 
 test('a big upload with a bad token gets an answer', { timeout: 20_000 }, async () => {
@@ -127,13 +146,14 @@ test('starting an account with someone else’s address gets you nothing', async
   const password = randomUUID()
   const intruder = await authPost('/sign-up/email', { email, password, name: 'x' })
   const early = await tokenFor(intruder.cookie)
-  if (early) assert.equal((await callAs(early)('GET', '/me')).status, 401)
+  assert.ok(early, 'Neon gives an unconfirmed account a token, so our server has to be the one to refuse it')
+  assert.equal((await callAs(early)('GET', '/me')).status, 401)
 
   const owner = await signIn(email)
   people.push(owner)
   assert.equal((await owner.call('GET', '/me')).status, 200)
   // The intruder's old token, session and password are all useless now.
-  if (early) assert.equal((await callAs(early)('GET', '/me')).status, 401)
+  assert.equal((await callAs(early)('GET', '/me')).status, 401)
   assert.equal(await tokenFor(intruder.cookie), null)
   assert.notEqual((await authPost('/sign-in/email', { email, password })).status, 200)
 })

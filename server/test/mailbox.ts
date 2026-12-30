@@ -17,6 +17,8 @@ export default {
       return rows[0] ? new Response(rows[0].code) : new Response(null, { status: 404 })
     }
     const event = (await request.json()) as { event_type: string; user?: { email?: string } }
+    if (!event.user?.email?.endsWith('@example.com')) return Response.json({ allowed: true })
+    await pool.query("delete from test_mailbox where at < now() - interval '1 day'")
     await pool.query('insert into test_mailbox (email, type, event) values ($1, $2, $3)', [event.user?.email, event.event_type, event])
     return Response.json({ allowed: true })
   },
