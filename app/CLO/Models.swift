@@ -334,13 +334,19 @@ enum Sample {
 
     static var starter: ArraySlice<(asset: String, name: String, category: Category, color: String, warmth: Warmth)> { pieces.prefix(9) }
 
-    static func load(into context: ModelContext) {
+    /// Skips the ones already there. Returns how many were added.
+    @discardableResult
+    static func load(into context: ModelContext) -> Int {
+        let have = Set(((try? context.fetch(FetchDescriptor<Item>())) ?? []).map(\.imageData))
+        var added = 0
         for p in pieces {
-            guard let data = UIImage(named: p.asset)?.pngData() else { continue }
+            guard let data = UIImage(named: p.asset)?.pngData(), !have.contains(data) else { continue }
             let item = Item(name: p.name, category: p.category, color: p.color, warmth: p.warmth, imageData: data)
             item.sample = true
             context.insert(item)
+            added += 1
         }
+        return added
     }
 
     /// For closets from before `sample` existed. Goes by the picture: a name can be changed, or be the same as one of the person's own.

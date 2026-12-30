@@ -17,21 +17,30 @@ struct Post: Identifiable, Decodable, Hashable {
     var username: String { profiles?.username ?? "someone" }
 }
 
-/// Supabase: email-code sign-in, closet backup, community. Everything no-ops when Config.xcconfig is empty.
+/// Neon: accounts. Supabase, until the Neon server replaces it: backup and community. Accounts are off when Config.xcconfig is empty.
 @Observable
 final class Cloud {
     let client: SupabaseClient?
-    private(set) var userID: UUID?
-    private(set) var email: String?
+    let neon: Neon?
+    /// Kept on the phone so a restart without signal stays signed in.
+    private var user: Neon.User? {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(user), forKey: "cloud.user") }
+    }
+    var userID: UUID? { user?.id }
+    var email: String? { user?.email }
     private(set) var username: String?
     private(set) var lastBackup: Date? {
         didSet { UserDefaults.standard.set(lastBackup, forKey: "cloud.lastBackup") }
     }
 
-    var isConfigured: Bool { client != nil }
+    var isConfigured: Bool { neon != nil }
     var isSignedIn: Bool { userID != nil }
+    /// False until backup and Community move to Neon. Their screens stay hidden, and nothing pretends to save.
+    var hasServer: Bool { client != nil }
+    struct NotConnected: Error {}
 
-    init() {
+    init(neon: Neon? = Neon()) {
+        self.neon = neon
         let info = Bundle.main.infoDictionary
         if let s = info?["SupabaseURL"] as? String, let url = URL(string: s), url.host != nil,
            let key = info?["SupabaseAnonKey"] as? String, !key.isEmpty {
@@ -40,29 +49,39 @@ final class Cloud {
             client = nil
         }
         lastBackup = UserDefaults.standard.object(forKey: "cloud.lastBackup") as? Date
+        if neon != nil, let saved = UserDefaults.standard.data(forKey: "cloud.user") {
+            user = try? JSONDecoder().decode(Neon.User.self, from: saved)
+        }
     }
 
+    /// Renews the session, or signs out if it has ended. Offline changes nothing.
     func listen() async {
-        guard let client else { return }
-        for await (_, session) in client.auth.authStateChanges {
-            userID = session?.user.id
-            email = session?.user.email
-            if userID != nil { await loadProfile() } else { username = nil }
-        }
+        guard let neon, let before = user else { return }
+        do {
+            let now = try await neon.currentUser()
+            guard user == before else { return }
+            if let now { user = now } else { forget() }
+        } catch {}
+        if user != nil { await loadProfile() }
     }
 
     // MARK: Account
 
+    private func clean(_ email: String) -> String { email.trimmingCharacters(in: .whitespaces).lowercased() }
+
     func sendCode(to email: String) async throws {
-        try await client?.auth.signInWithOTP(email: email.trimmingCharacters(in: .whitespaces).lowercased())
+        try await neon?.sendCode(to: clean(email))
     }
 
     func verify(email: String, code: String) async throws {
-        try await client?.auth.verifyOTP(email: email.trimmingCharacters(in: .whitespaces).lowercased(), token: code, type: .email)
+        guard let neon else { return }
+        user = try await neon.verify(email: clean(email), code: code)
+        await loadProfile()
     }
 
     func signOut() async {
-        try? await client?.auth.signOut()
+        forget()
+        await neon?.signOut()
     }
 
     private func loadProfile() async {
@@ -73,23 +92,22 @@ final class Cloud {
     }
 
     func setUsername(_ name: String) async throws {
-        guard let client, let userID else { return }
+        guard let client, let userID else { throw NotConnected() }
         let clean = name.lowercased().trimmingCharacters(in: .whitespaces)
         try await client.from("profiles").upsert(["id": userID.uuidString, "username": clean]).execute()
         username = clean
     }
 
-    /// Storage first: the SQL cascade can't reach files.
     func deleteAccount() async throws {
-        guard let client, let userID else { return }
-        for bucket in ["closet", "posts"] {
-            let files = try await client.storage.from(bucket).list(path: userID.uuidString)
-            if !files.isEmpty {
-                _ = try await client.storage.from(bucket).remove(paths: files.map { "\(userID.uuidString)/\($0.name)" })
-            }
-        }
-        try await client.rpc("delete_me").execute()
-        await signOut()
+        try await neon?.deleteAccount()
+        forget()
+    }
+
+    private func forget() {
+        user = nil
+        username = nil
+        lastBackup = nil
+        restorePending = false
     }
 
     // MARK: Backup
@@ -114,7 +132,7 @@ final class Cloud {
 
     // ponytail: this phone is the source of truth (backup, not two-way sync). Two-way merge needs per-row updated_at.
     func backup(_ context: ModelContext) async throws {
-        guard let client, let userID else { return }
+        guard let client, let userID else { throw NotConnected() }
         guard !restorePending else { throw RestoreFirst() }
         let items = try context.fetch(FetchDescriptor<Item>())
         let looks = try context.fetch(FetchDescriptor<Look>())
@@ -154,7 +172,7 @@ final class Cloud {
 
     /// Fills an empty phone from the account, all of it or none of it. Returns pieces restored.
     func restore(_ context: ModelContext) async throws -> Int {
-        guard let client, let userID else { return 0 }
+        guard let client, let userID else { throw NotConnected() }
         let started = wipes
         let rows: [ItemRow] = try await client.from("items").select().execute().value
         var items: [Item] = []
@@ -208,7 +226,7 @@ final class Cloud {
     }
 
     func publish(image: Data, caption: String) async throws {
-        guard let client, let userID else { return }
+        guard let client, let userID else { throw NotConnected() }
         let path = "\(userID.uuidString)/\(UUID().uuidString).jpg"
         try await client.storage.from("posts").upload(path, data: image, options: FileOptions(contentType: "image/jpeg"))
         try await client.from("posts").insert(["caption": caption, "image_path": path]).execute()

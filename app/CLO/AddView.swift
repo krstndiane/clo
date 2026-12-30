@@ -142,7 +142,7 @@ struct AddView: View {
                     } else {
                         Button("See Premium") { paywall = true }.buttonStyle(.filled)
                     }
-                    Text(cloud.isSignedIn ? "Photos back up to your account." : "Photos stay on this phone.").font(.dm(13)).foregroundStyle(Color.oak)
+                    Text(cloud.hasServer && cloud.isSignedIn ? "Photos back up to your account." : "Photos stay on this phone.").font(.dm(13)).foregroundStyle(Color.oak)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.top, 4)

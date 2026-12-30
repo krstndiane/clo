@@ -16,16 +16,15 @@ struct CommunityView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             ScreenHeader(title: "Community", subtitle: "Looks from people's own closets") {
-                if cloud.isSignedIn {
+                if cloud.hasServer, cloud.isSignedIn {
                     Button("Post a look") {
                         if store.isPremium { composing = true } else { paywall = true }
                     }
                     .buttonStyle(.pill)
                 }
             }
-            if !cloud.isConfigured {
-                Gate(icon: Image(systemName: "wrench.and.screwdriver"), title: "Community isn't set up on this build",
-                     text: "Add the Supabase URL and key in Config.xcconfig, then rebuild.")
+            if !cloud.hasServer {
+                Gate(icon: Image("icon-community"), title: "Coming soon", text: "Soon you can see what others wear and share your own looks.")
             } else if !cloud.isSignedIn {
                 Gate(icon: Image("icon-community"), title: "See what others wear",
                      text: "Sign in to browse looks, like them and share your own.") {
@@ -247,7 +246,9 @@ struct Composer: View {
     var body: some View {
         NavigationStack {
             Group {
-                if !cloud.isSignedIn {
+                if !cloud.hasServer {
+                    Gate(icon: Image("icon-community"), title: "Coming soon", text: "You can't post yet. You can still share this look from the Looks screen.")
+                } else if !cloud.isSignedIn {
                     Gate(icon: Image("icon-community"), title: "Sign in to post", text: "Posting needs an account. You can still share this look from the Looks screen.")
                 } else if !store.isPremium {
                     Paywall(reason: .posting)
