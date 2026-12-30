@@ -64,6 +64,8 @@ struct RecapTests {
         func on(_ m: Int, _ d: Int) throws -> Date { try #require(Calendar.current.date(from: DateComponents(year: 2027, month: m, day: d, hour: 9))) }
         #expect(try Recap.fresh(wears: wears, items: all, seen: "", today: on(2, 1))?.month == "2027-01")
         #expect(try Recap.fresh(wears: wears, items: all, seen: "2027-01", today: on(2, 1)) == nil)
+        // A clock set back doesn't bring an older one up again.
+        #expect(try Recap.fresh(wears: wears, items: all, seen: "2027-03", today: on(2, 1)) == nil)
         #expect(try Recap.fresh(wears: wears, items: all, seen: "", today: on(2, 4)) == nil)
         #expect(try Recap.fresh(wears: wears, items: all, seen: "", today: on(1, 2)) == nil)
         // November had one outfit, so it isn't listed.

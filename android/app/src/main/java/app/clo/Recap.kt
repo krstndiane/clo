@@ -144,7 +144,7 @@ class Recap(val month: YearMonth, wears: List<Wear>, items: List<Item>, hidden: 
         /** The month that just ended, for its first days after. */
         fun fresh(d: Data, today: LocalDate = LocalDate.now()): Recap? {
             if (today.dayOfMonth > 3) return null
-            return Recap(YearMonth.from(today).minusMonths(1), d.wears, d.items).takeIf { it.isReady && d.recapSeen != it.month.toString() }
+            return Recap(YearMonth.from(today).minusMonths(1), d.wears, d.items).takeIf { it.isReady && d.recapSeen < it.month.toString() }
         }
 
         /** This month first, then finished months that have enough, newest first. */
@@ -270,7 +270,7 @@ fun RecapSheet(app: AppModel, month: YearMonth, onClose: () -> Unit) {
     val recap = remember(closet.data.wears, closet.data.items, hidden) { Recap(month, closet.data.wears, closet.data.items, hidden) }
     // The picture and what it was drawn from. Taps belong to it, and only one that is up to date can be shared.
     var drawn by remember { mutableStateOf<Triple<Bitmap, Recap, Boolean>?>(null) }
-    LaunchedEffect(recap, day) { drawn = Triple(withContext(Dispatchers.Default) { recapPicture(context, closet, recap, !day) }, recap, day) }
+    LaunchedEffect(recap, day) { val light = day; drawn = Triple(withContext(Dispatchers.Default) { recapPicture(context, closet, recap, !light) }, recap, light) }
     val current = drawn?.takeIf { it.second === recap && it.third == day }?.first
     // Only a finished month counts as seen, and never an older one over a newer.
     LaunchedEffect(Unit) { if (month < YearMonth.now()) closet.change { if (month.toString() > recapSeen) copy(recapSeen = month.toString()) else this } }

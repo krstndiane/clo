@@ -99,7 +99,7 @@ struct Recap {
     static func fresh(wears: [Wear], items: [Item], seen: String, today: Date = .now) -> Recap? {
         guard Calendar.current.component(.day, from: today) <= 3, let last = Calendar.current.date(byAdding: .month, value: -1, to: today) else { return nil }
         let r = Recap(month(last), wears: wears, items: items)
-        return r.isReady && seen != r.month ? r : nil
+        return r.isReady && seen < r.month ? r : nil
     }
 
     /// This month first, then finished months that have enough, newest first.
@@ -267,7 +267,7 @@ struct RecapSheet: View {
             ScreenHeader(title: recap.name) { Button("Done") { dismiss() }.buttonStyle(.pill) }
             GeometryReader { g in
                 let k = min(g.size.width / RecapLayout.size.width, g.size.height / RecapLayout.size.height)
-                picture(recap, k)
+                picture(recap, k, fresh: drawn?.of == look)
                     .frame(width: RecapLayout.size.width * k, height: RecapLayout.size.height * k)
                     .clipShape(.rect(cornerRadius: Radius.cabinet))
                     .shadow(color: Color.walnut.opacity(0.25), radius: 12, y: 6)
@@ -305,7 +305,7 @@ struct RecapSheet: View {
         init(_ r: Recap, day: Bool) { (self.day, says, outfits) = (day, r.spoken, r.shown.map(\.id)) }
     }
 
-    private func picture(_ recap: Recap, _ k: CGFloat) -> some View {
+    private func picture(_ recap: Recap, _ k: CGFloat, fresh: Bool) -> some View {
         let shown = RecapCard.arranged(recap.shown)
         return ZStack(alignment: .topLeading) {
             if let drawn { Image(uiImage: drawn.image).resizable() } else { day ? Color.cream : Color.night }
@@ -314,7 +314,8 @@ struct RecapSheet: View {
                     .buttonStyle(.plain)
                     .frame(width: cell.width * k, height: cell.height * k)
                     .offset(x: cell.minX * k, y: cell.minY * k)
-                    .disabled(recap.outfits.count <= Recap.needed)
+                    // Until the new picture is up, a tap would land on another outfit.
+                    .disabled(!fresh || recap.outfits.count <= Recap.needed)
                     .accessibilityLabel("Leave out \(names(outfit.pieces))")
             }
         }

@@ -85,7 +85,7 @@ The landing page in `website/` opens with a photographic CLO wordmark that unfol
   - Monthly recap: a picture of the month's outfits to share, with outfits to leave out and a Night or Day look. On You, and on Today when a month ends.
   - Morning outfit: daily local reminder with a picture and a "Wearing it" button, Home Screen (small, medium) and Lock Screen widgets, seven days ahead.
   - You: pieces waiting for a turn, campus week, weather, premium, email-code sign-in, backup and restore. Username, delete account and stored data are in Privacy and data.
-- 54 unit tests pass. Walked through in the iPhone 17 Pro Simulator.
+- 68 unit tests pass. Walked through in the iPhone 17 Pro Simulator.
 - "AI" means Apple's on-device Vision only: background removal, splitting a photo into pieces, a clothing-type guess and a colour name. Outfit picks are rules (weather, dress code, rotation, colour, pairs you skipped or saved), not learning.
 - Accounts and closet backup run on Neon: emailed codes, backup when CLO closes, restore on a new phone.
 - Not done: Community server; real-device check of background removal; App Store Connect products for real purchases; moderation review tool for reported posts.

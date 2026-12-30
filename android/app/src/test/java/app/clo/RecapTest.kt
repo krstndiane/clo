@@ -54,6 +54,8 @@ class RecapTest {
         val d = Data(items = tops + b, wears = tops.mapIndexed { i, t -> wear("2027-01-1$i", t, b) } + wear("2026-11-02", tops[0], b))
         assertEquals(january, Recap.fresh(d, LocalDate.of(2027, 2, 1))?.month)
         assertNull(Recap.fresh(d.copy(recapSeen = "2027-01"), LocalDate.of(2027, 2, 1)))
+        // A clock set back doesn't bring an older one up again.
+        assertNull(Recap.fresh(d.copy(recapSeen = "2027-03"), LocalDate.of(2027, 2, 1)))
         assertNull(Recap.fresh(d, LocalDate.of(2027, 2, 4)))
         assertNull(Recap.fresh(d, LocalDate.of(2027, 1, 2)))
         // November had one outfit, so it isn't listed.
