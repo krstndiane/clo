@@ -79,7 +79,7 @@ class AppModel private constructor(val context: Context) {
     /** @return how many were added, or null when the phone is full. */
     suspend fun addSamples(samples: List<Sample>): Int? {
         val since = closet.wipes
-        val art = withContext(Dispatchers.IO) { samples.map { s -> Item(s.name, s.category, s.color, s.warmth) to context.resources.openRawResource(s.art).use { it.readBytes() } } }
+        val art = withContext(Dispatchers.IO) { samples.map { s -> Item(s.name, s.category, s.color, s.warmth, sample = true) to context.resources.openRawResource(s.art).use { it.readBytes() } } }
         return closet.add(art, "webp", since)
     }
 

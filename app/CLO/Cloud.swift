@@ -187,7 +187,7 @@ final class Cloud {
             if let day = Plan.date(p.day) { context.insert(Plan(day: day, itemIDs: p.item_ids)) }
         }
         for c in clashes { context.insert(Clash(Pair(c.first, c.second))) }
-        try context.save()
+        try Sample.mark(in: context)
         restorePending = false
         lastBackup = .now
         return items.count

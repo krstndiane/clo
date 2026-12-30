@@ -17,7 +17,7 @@ struct CLOApp: App {
 
     /// The app group is for the widget's snapshot. Without `.none`, SwiftData would move to it and the closet would look empty.
     static func closet(at url: URL? = nil) throws -> ModelContainer {
-        let schema = Schema([Item.self, Look.self, Plan.self, Clash.self])
+        let schema = Schema([Item.self, Look.self, Plan.self, Clash.self, Wear.self])
         let config = url.map { ModelConfiguration(schema: schema, url: $0, cloudKitDatabase: .none) }
             ?? ModelConfiguration(schema: schema, groupContainer: .none, cloudKitDatabase: .none)
         return try ModelContainer(for: schema, configurations: config)
@@ -76,11 +76,8 @@ struct RootView: View {
         .task { await store.listen() }
         .task { await store.refresh() }
         .task {
-            // 4: AI-generated sample art.
-            if sampleArt < 4 {
-                Sample.refreshImages(in: context)
-                sampleArt = 4
-            }
+            // 5: CLO's own pieces are marked.
+            if sampleArt < 5, (try? Sample.mark(in: context)) != nil { sampleArt = 5 }
         }
     }
 }

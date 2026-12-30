@@ -53,6 +53,8 @@ data class Item(
     val wornCount: Int = 0,
     /** False for pieces campus rules don't allow (shorts, slippers, sleeveless). */
     val campusOK: Boolean = true,
+    /** CLO's own piece, not the person's. Never counts in a recap. */
+    val sample: Boolean = false,
 ) {
     val tones get() = Tone.parse(color)
     val piece get() = Piece(id, category, warmth, closed, tones, lastWorn)
@@ -67,6 +69,12 @@ data class Look(val itemIDs: List<String>, val saved: Long = System.currentTimeM
 data class Plan(val day: LocalDate, val itemIDs: List<String>) {
     fun pieces(items: List<Item>) = items.pick(itemIDs)
 }
+
+/**
+ * An outfit worn on a day. The recap is built from these: a piece only knows its last day and its count.
+ * A deleted piece drops out, the day stays.
+ */
+data class Wear(val day: LocalDate, val itemIDs: List<String>, val rained: Boolean = false)
 
 fun List<Item>.pick(ids: List<String>) = ids.mapNotNull { id -> find { it.id == id } }
 
