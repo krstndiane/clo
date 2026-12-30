@@ -1,22 +1,36 @@
 import Foundation
 import SwiftData
 import Testing
+import UIKit
 @testable import CLO
 
-/// Talks to the real server with a throwaway account. Replaces whoever is signed in on this simulator.
-/// Off unless `TEST_RUNNER_NEON_LIVE=1`.
-@Suite(.enabled(if: ProcessInfo.processInfo.environment["NEON_LIVE"] == "1"))
-struct NeonLiveTests {
-    @Test func accountFromStartToEnd() async throws {
-        let neon = try #require(Neon())
-        let account = ["email": "\(UUID())@example.com", "password": UUID().uuidString, "name": "test"]
-        try await enter(neon, "sign-up/email", account)
-        #expect(try await neon.currentUser()?.email == account["email"]?.lowercased())
+/// Signs in for real, with a made-up address, on the server's test copy. Replaces whoever is signed in on this simulator.
+/// Runs only when `TEST_RUNNER_NEON_AUTH_URL`, `_NEON_API_URL` and `_MAILBOX_URL` are set. See server/README.md.
+nonisolated private let env = ProcessInfo.processInfo.environment
 
-        let photo = Data((0..<50_000).map { _ in UInt8.random(in: 0...255) })
-        let id = UUID()
-        try await neon.upload(photo, id: id)
-        #expect(try await neon.photo(id) == photo)
+@Suite(.enabled(if: env["MAILBOX_URL"] != nil), .serialized)
+struct NeonLiveTests {
+    static func signIn(_ neon: Neon, as email: String = "\(UUID().uuidString.lowercased())@example.com") async throws -> Neon.User {
+        try await neon.sendCode(to: email)
+        let mailbox = try #require(URL(string: "\(env["MAILBOX_URL"]!)?email=\(email)"))
+        let code = String(decoding: try await URLSession.shared.data(from: mailbox).0, as: UTF8.self)
+        return try await neon.verify(email: email, code: code)
+    }
+
+    static func neon() throws -> Neon {
+        try #require(Neon(info: ["NeonAuthURL": env["NEON_AUTH_URL"] ?? "", "NeonAPIURL": env["NEON_API_URL"] ?? ""]))
+    }
+
+    @Test func accountFromStartToEnd() async throws {
+        let neon = try Self.neon()
+        let user = try await Self.signIn(neon)
+        #expect(try await neon.currentUser() == user)
+
+        let photo = try #require(UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { $0.fill(CGRect(x: 0, y: 0, width: 20, height: 20)) }.pngData())
+        let name = Neon.photoName(photo, item: UUID())
+        try await neon.upload(photo, name: name)
+        let link = try #require(try await neon.photoLinks([name])[name])
+        #expect(try await URLSession.shared.data(from: link).0 == photo)
 
         let old = HTTPCookieStorage.shared.cookies(for: neon.auth) ?? []
         #expect(!old.isEmpty)
@@ -25,20 +39,11 @@ struct NeonLiveTests {
         old.forEach(HTTPCookieStorage.shared.setCookie)
         #expect(try await neon.currentUser() == nil, "Neon still accepts a signed-out session")
 
-        try await enter(neon, "sign-in/email", account)
+        #expect(try await Self.signIn(neon, as: user.email) == user)
         try await neon.deleteAccount()
         #expect(try await neon.currentUser() == nil)
-        await #expect(throws: Neon.Failure.self) { try await enter(neon, "sign-in/email", account) }
-    }
-
-    private func enter(_ neon: Neon, _ path: String, _ body: [String: String]) async throws {
-        var request = URLRequest(url: neon.auth.appending(path: path))
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("https://\(neon.auth.host() ?? "")", forHTTPHeaderField: "Origin")
-        let (_, response) = try await URLSession.shared.upload(for: request, from: JSONEncoder().encode(body))
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard status == 200 else { throw Neon.Failure(status: status) }
+        #expect(try await Self.signIn(neon, as: user.email).id != user.id)
+        try await neon.deleteAccount()
     }
 }
 

@@ -1,22 +1,36 @@
 # CLO server
 
-One Neon Function between the phone and Neon. The phone signs in with Neon Auth, then sends its token here on every call.
+One Neon Function between the phone and Neon. The phone signs in with Neon Auth, then sends its token here on every call. The plan is in `docs/neon-build-brief.md`.
 
 | Route | Does |
 |---|---|
-| `GET /me` | The signed-in user |
-| `DELETE /me` | Deletes their photos, then their account |
-| `PUT /photos/:id`, `GET /photos/:id` | A link to upload or read one photo. Works for 5 minutes |
+| `GET /me`, `DELETE /me` | The signed-in person. Deleting takes their photos, closet and account |
+| `GET /closet`, `PUT /closet` | The whole closet as one record. A save names the revision it started from, and gets 409 if another phone saved since |
+| `PUT /photos/:name` | One PNG, at most 1 MB. The name holds the item id and the start of the picture's SHA-256 |
+| `POST /photos/links` | Reading links for the caller's own photos. They work for 5 minutes |
 
-`src/app.ts` has the routes and the rules, `src/index.ts` connects them to Neon, `neon.ts` says what the project has.
+`src/index.ts` is the app, `auth.ts` decides who is asking, `closet.ts` has the closet and photos, `db.ts` makes one person's changes take turns. `neon.ts` says what the project has. `migrations/` holds the database changes, in order.
+
+## Two copies
+
+`main` is what the app uses. `test` is for tests: it has its own accounts, data and photos, and a second function, `mailbox`, that catches sign-in codes instead of emailing them.
 
 ```sh
 npm install
-npm run check && npm test
-NEON_AUTH_URL=... NEON_API_URL=... npm test   # also runs two throwaway accounts against the live server
-neon deploy --project-id <id> --branch main --no-env-pull
+npm run check
+npm test                       # needs .env.test
 ```
 
-The app needs two addresses in `app/Config.xcconfig`: the `base_url` from `neon neon-auth status` and the address `neon deploy` prints.
+`.env.test` holds three addresses of the `test` branch: `NEON_AUTH_URL` (`neon neon-auth status --branch test`), `NEON_API_URL` and `MAILBOX_URL` (`neon functions get api` and `mailbox`, `--branch test`).
 
-Keep email and password on in Neon Auth: turning it off also turns off emailed codes.
+## Deploy
+
+Test first, then `main`. Migrate before deploying.
+
+```sh
+DATABASE_URL="$(neon connection-string <branch> --project-id <id>)" npm run migrate
+neon deploy --project-id <id> --branch <branch> --no-env-pull
+neon functions deploy mailbox --src test/mailbox.ts --project-id <id> --branch test   # test only
+```
+
+Keep email and password on in Neon Auth: turning it off also turns off emailed codes. The app never uses passwords, and `auth.ts` ignores accounts whose address isn't confirmed.
