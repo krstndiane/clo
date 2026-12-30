@@ -33,8 +33,8 @@ People forget to tap "Wear this", and an empty diary makes an empty recap.
 | Shown | Rule |
 |---|---|
 | Headline | "18 outfits from 14 pieces". **[G]** Only when there are more outfits than pieces. Otherwise "7 outfits in January" |
-| **[G]** "Carried January" | A tag on the piece worn on the most days. No count, so nobody gets teased for repeats |
-| Colours | The two or three main colours, as dots with names |
+| **[G]** "Carried January" | A tag on the piece of clothing worn on the most days, if more than one. No count, so nobody gets teased for repeats. Not shoes or bags: they would win every month |
+| Colours | The two or three main colours, as dots. Named when no day was rainy |
 | Rainy days | "Dressed for 6 rainy days". Left out if none |
 
 - Never a score, a percentage of the closet, a streak, or the word "only". Never "you didn't wear".
@@ -50,10 +50,11 @@ People forget to tap "Wear this", and an empty diary makes an empty recap.
 ## 5. The picture
 
 - 1080 x 1920 for Stories, made on the phone and sent through the system share sheet.
+- Night by default, with a switch to Day (Gerald, 2026-12-31).
 - **[G]** One direction: the aparador. The calendar leaves blank squares on uniform days, and one giant cutout shows rough edges.
 - Top to bottom, inside the Stories safe area: month, headline, the open aparador with 4 to 6 outfits on two rails, the "Carried January" tag, colours and rainy days, the CLO logo.
 - **[G]** Which outfits: the most worn piece first, then the ones that differ most. 3 outfits make a one-rail closet.
-- **[G]** Text on cream, never on wood. No web address until CLO has its own short domain.
+- **[G]** Text on cream or on the night, never on wood. No web address until CLO has its own short domain.
 - **[G]** Clothes only. No names of pieces, no person's name, place or dates: "Ateneo org shirt" says too much.
 - Preview first. Tap an outfit to hide it: another takes its place and the numbers follow.
 

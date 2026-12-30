@@ -82,16 +82,17 @@ The landing page in `website/` opens with a photographic CLO wordmark that unfol
   - Closet: Pieces (lit shelves, a named grid per category, edit, "OK for campus", looks that use a piece, progress card under 9 pieces) and Looks (planned or worn status, share as image, plan for a day, post).
   - Add: camera or up to 20 photos, each split into its pieces ("Use as one piece" undoes it), reviewed on one list with Retry, category check and "Add all". On-device background removal and tag guesses.
   - Community: feed, like (no counts), share, report, block, delete own post, composer from a saved look. Needs Supabase.
+  - Monthly recap: a picture of the month's outfits to share, with outfits to leave out and a Night or Day look. On You, and on Today when a month ends.
   - Morning outfit: daily local reminder with a picture and a "Wearing it" button, Home Screen (small, medium) and Lock Screen widgets, seven days ahead.
   - You: pieces waiting for a turn, campus week, weather, premium, email-code sign-in, backup and restore. Username, delete account and stored data are in Privacy and data.
-- 48 unit tests pass. Walked through in the iPhone 17 Pro Simulator.
+- 54 unit tests pass. Walked through in the iPhone 17 Pro Simulator.
 - "AI" means Apple's on-device Vision only: background removal, splitting a photo into pieces, a clothing-type guess and a colour name. Outfit picks are rules (weather, dress code, rotation, colour, pairs you skipped or saved), not learning.
 - Not done: Supabase project not connected yet; real-device check of background removal; App Store Connect products for real purchases; moderation review tool for reported posts.
 
 ## Android status (2026-12-27)
 
 - `android/`: the iOS app in Jetpack Compose, 4 tabs (Today, Closet, Add, You), Android 9 and newer. Offline, and everything stays on the phone.
-- Same outfit rules, planner, looks, campus week, weather, 30-piece limit, 6:30 AM reminder and home screen widget as iOS. 52 JVM tests pass: the iOS cases, plus a full phone and CLO closed halfway.
+- Same outfit rules, planner, looks, campus week, weather, 30-piece limit, 6:30 AM reminder and home screen widget as iOS. 57 JVM tests pass: the iOS cases, plus a full phone and CLO closed halfway.
 - Splitting: all 16 pieces found in four AI-made test photos, 15 with the right kind. A denim jacket read as a top. Sandals are found but marked as closed shoes.
 - Checked on an Android 15 emulator at 412 × 915 and 360 × 640, with text at 1.5 times, and with animations off.
 - Not done: a real phone, TalkBack by ear, Community, sign-in, backup, Premium, a Lock Screen widget and a store build.

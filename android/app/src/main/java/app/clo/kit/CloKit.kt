@@ -196,25 +196,25 @@ fun Shelf(modifier: Modifier = Modifier) = Box(
 )
 
 /** Wooden shoulders on a brass hook. */
-@Composable
-fun Hanger(modifier: Modifier = Modifier.size(84.dp, 33.dp)) {
-    Canvas(modifier) {
-        val cx = size.width / 2; val h = size.height
-        val hook = Path().apply {
-            moveTo(cx, h * 0.42f)
-            cubicTo(cx, h * 0.26f, cx + h * 0.15f, h * 0.26f, cx + h * 0.15f, h * 0.12f)
-            cubicTo(cx + h * 0.15f, -h * 0.01f, cx - h * 0.08f, -h * 0.01f, cx - h * 0.12f, h * 0.1f)
-        }
-        drawPath(hook, WoodTone.Rail[2], style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
-        val wood = Path().apply {
-            moveTo(cx, h * 0.36f)
-            cubicTo(cx - h * 0.2f, h * 0.38f, 0f, h * 0.82f, 0f, h)
-            lineTo(size.width, h)
-            cubicTo(size.width, h * 0.82f, cx + h * 0.2f, h * 0.38f, cx, h * 0.36f)
-        }
-        drawPath(wood, Brush.verticalGradient(WoodTone.Hanger, startY = h * 0.42f, endY = h))
+fun DrawScope.hanger() {
+    val cx = size.width / 2; val h = size.height
+    val hook = Path().apply {
+        moveTo(cx, h * 0.42f)
+        cubicTo(cx, h * 0.26f, cx + h * 0.15f, h * 0.26f, cx + h * 0.15f, h * 0.12f)
+        cubicTo(cx + h * 0.15f, -h * 0.01f, cx - h * 0.08f, -h * 0.01f, cx - h * 0.12f, h * 0.1f)
     }
+    drawPath(hook, WoodTone.Rail[2], style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
+    val wood = Path().apply {
+        moveTo(cx, h * 0.36f)
+        cubicTo(cx - h * 0.2f, h * 0.38f, 0f, h * 0.82f, 0f, h)
+        lineTo(size.width, h)
+        cubicTo(size.width, h * 0.82f, cx + h * 0.2f, h * 0.38f, cx, h * 0.36f)
+    }
+    drawPath(wood, Brush.verticalGradient(WoodTone.Hanger, startY = h * 0.42f, endY = h))
 }
+
+@Composable
+fun Hanger(modifier: Modifier = Modifier.size(84.dp, 33.dp)) = Canvas(modifier) { hanger() }
 
 // Controls
 

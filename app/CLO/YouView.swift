@@ -16,6 +16,7 @@ struct YouView: View {
     @State private var backingUp = false
     @State private var open: Item?
     @State private var note: String?
+    @State private var recap: String?
 
     private enum Page: Hashable { case campus, morning, privacy }
 
@@ -30,6 +31,7 @@ struct YouView: View {
             ScrollView {
                 VStack(spacing: 12) {
                     header
+                    RecapRows { recap = $0 }
                     if !waiting.isEmpty { turn }
                     campusWeek
                     settings
@@ -55,6 +57,7 @@ struct YouView: View {
             .sheet(isPresented: $signingIn) { SignInView { _ in } }
             .sheet(isPresented: $paywall) { Paywall(reason: .browsing) }
             .sheet(item: $open) { ItemSheet(item: $0) }
+            .sheet(isPresented: Binding { recap != nil } set: { if !$0 { recap = nil } }) { if let recap { RecapSheet(month: recap) } }
         }
         .tint(.walnut)
     }
@@ -252,6 +255,7 @@ struct PrivacyView: View {
                 try? context.delete(model: Clash.self)
                 try? context.delete(model: Wear.self)
                 UserDefaults.standard.removeObject(forKey: Choice.key)
+                for key in [Recap.seenKey, Recap.dayKey] { UserDefaults.standard.removeObject(forKey: key) }
                 Morning.clear()
                 cloud.phoneWiped()
                 onboarded = false

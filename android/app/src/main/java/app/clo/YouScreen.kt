@@ -48,6 +48,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.clo.kit.*
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -102,6 +103,7 @@ private fun SubPage(title: String, onBack: () -> Unit, content: @Composable () -
 private fun You(app: AppModel, onOpen: (Page) -> Unit) {
     val data = app.closet.data; val items = data.items
     var open by remember { mutableStateOf<Item?>(null) }
+    var recap by rememberSaveable { mutableStateOf<YearMonth?>(null) }
     // Longest since worn first. Only pieces rested for two weeks, or never worn.
     val waiting = items.filter { (it.lastWorn ?: 0) < System.currentTimeMillis() - 14 * 86_400_000L }.sortedBy { it.lastWorn ?: 0 }.take(3)
     Column(
@@ -109,6 +111,7 @@ private fun You(app: AppModel, onOpen: (Page) -> Unit) {
         Arrangement.spacedBy(Space.M),
     ) {
         ScreenHeader("You", subtitle = "Your closet lives on this phone")
+        RecapRows(app) { recap = it }
         if (waiting.isNotEmpty()) Card("Waiting for a turn", if (waiting.all { it.lastWorn == null }) "Not worn yet" else "Not worn lately") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (i in 0 until 3) Box(Modifier.weight(1f).height(112.dp)) {
@@ -153,6 +156,7 @@ private fun You(app: AppModel, onOpen: (Page) -> Unit) {
         }
     }
     open?.let { ItemSheet(app, it.id) { open = null } }
+    recap?.let { RecapSheet(app, it) { recap = null } }
 }
 
 @Composable

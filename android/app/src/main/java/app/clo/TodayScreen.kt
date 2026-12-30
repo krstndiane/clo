@@ -44,6 +44,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -71,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.clo.kit.*
 import java.time.LocalDate
+import java.time.YearMonth
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -100,6 +102,8 @@ fun TodayScreen(app: AppModel) {
     /** Goes up with every outfit put on, and the clothes swing. */
     var worn by remember { mutableIntStateOf(0) }
     val touch = LocalHapticFeedback.current
+    val news = remember(data.wears, data.items, data.recapSeen, today) { Recap.fresh(data, today) }
+    var recap by rememberSaveable { mutableStateOf<YearMonth?>(null) }
 
     // Yesterday or the day before, to log what was worn.
     val isPast = selected < today; val isYesterday = selected == today.minusDays(1)
@@ -242,7 +246,12 @@ fun TodayScreen(app: AppModel) {
     }
 
     RackColumn(
-        top = { Header(app, code, weather, isToday) { planning = true } },
+        top = {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.M)) {
+                Header(app, code, weather, isToday) { planning = true }
+                news?.takeIf { isToday }?.let { n -> RecapNews(n, { recap = n.month }) { closet.change { copy(recapSeen = n.month.toString()) } } }
+            }
+        },
         rack = {
             Cabinet(Modifier.fillMaxSize()) {
                 if (logged.isNotEmpty()) items.pick(logged.last().itemIDs).let { pieces ->
@@ -325,6 +334,7 @@ fun TodayScreen(app: AppModel) {
     )
     if (planning) WeekPlanner(app, if (isToday) outfit else emptyMap()) { planning = false }
     if (ask) MorningAsk(app) { ask = false }
+    recap?.let { RecapSheet(app, it) { recap = null } }
 }
 
 /** These pieces with nothing added, all free to shuffle. */

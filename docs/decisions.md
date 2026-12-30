@@ -2,6 +2,7 @@
 
 Newest first. One line each, with the date.
 
+- 2026-12-31 The monthly recap is built on both apps, from the wear diary: up to six outfits in a lit aparador, 1080 x 1920, dark by default with a Day version. It counts only the person's own clothes, needs three different outfits, and says how many pieces only when there are more outfits than pieces. Tapping an outfit leaves it out. You lists this month so far and finished months, and Today says when a new one is ready, for three days.
 - 2026-12-31 The week planner starts two days back. Tapping a past day opens it on the rack to log what was worn, or to remove an entry made by mistake. Dress codes don't limit a past day, and its rain comes from the forecast's own past days. Two days only: further back, people guess.
 - 2026-12-31 The Neon build follows `docs/neon-build-brief.md`. A closet is saved as one record with a revision, not five tables, so two phones or a dropped connection can't mix or halve it. Photos go through our server, which checks them. A person's first Community post waits for a reviewer. Reports are reviewed in the app instead of on a web page.
 - 2026-12-31 CLO signs people in with Neon's managed sign-in, called straight from the app. It worked from a phone app, so the fallback in `docs/neon-plan.md` isn't needed. The session is a cookie that iOS keeps. Deleting an account is a call to our own function, because Neon has none. Backup and Community stay off until their steps.

@@ -28,6 +28,8 @@ struct TodayView: View {
     @AppStorage(Morning.promisedKey) private var promised = false
     @State private var ask = false
     @State private var askNext = false
+    @AppStorage(Recap.seenKey) private var recapSeen = ""
+    @State private var recap: String?
 
     private var today: Date { Date.now.startOfDay }
     private var selected: Date { app.rackDay }
@@ -85,6 +87,9 @@ struct TodayView: View {
         let rack = rack(), outfit = rack.outfit
         VStack(alignment: .leading, spacing: 12) {
             header
+            if isToday, let news = Recap.fresh(wears: wears, items: items, seen: recapSeen) {
+                RecapNews(recap: news, onOpen: { recap = news.month }, onClose: { recapSeen = news.month })
+            }
             if let entry = logged.last {
                 diary(entry)
             } else {
@@ -130,6 +135,7 @@ struct TodayView: View {
             (askNext, asked, ask) = (false, true, true)
         }
         .sheet(isPresented: $ask) { MorningAsk() }
+        .sheet(isPresented: Binding { recap != nil } set: { if !$0 { recap = nil } }) { if let recap { RecapSheet(month: recap) } }
         .sensoryFeedback(.impact(weight: .light), trigger: shuffles + draftShuffle)
     }
 

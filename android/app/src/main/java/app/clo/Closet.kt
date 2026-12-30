@@ -35,6 +35,8 @@ data class Data(
     val morning: MorningPrefs = MorningPrefs(),
     /** The wear diary, in the order it was written. A past day can be logged late. */
     val wears: List<Wear> = emptyList(),
+    /** The last recap opened or dismissed, "2027-01". */
+    val recapSeen: String = "",
 ) {
     val taste get() = Taste(clashes, looks)
     val hasRoom get() = items.size < FREE_LIMIT
@@ -231,6 +233,7 @@ class Closet(private val dir: File, private val store: (File, ByteArray) -> Unit
             .put("looks", JSONArray(d.looks.map { JSONObject().put("id", it.id).put("items", JSONArray(it.itemIDs)).put("saved", it.saved) }))
             .put("plans", JSONArray(d.plans.map { JSONObject().put("day", it.day.toString()).put("items", JSONArray(it.itemIDs)) }))
             .put("clashes", JSONArray(d.clashes.map { JSONArray(listOf(it.a, it.b)) }))
+            .put("recapSeen", d.recapSeen)
             .put("wears", JSONArray(d.wears.map { JSONObject().put("day", it.day.toString()).put("items", JSONArray(it.itemIDs)).put("rained", it.rained) }))
             .put("weather", JSONObject().put("mode", d.sky.mode.title).put("live", d.sky.live?.json()).put("usesLocation", d.sky.usesLocation)
                 .put("days", JSONObject().also { o -> d.sky.days.forEach { (day, w) -> o.put(day.toString(), w.json()) } }))
@@ -254,6 +257,7 @@ class Closet(private val dir: File, private val store: (File, ByteArray) -> Unit
                 clashes = j.getJSONArray("clashes").map { getJSONArray(it) }.map { p -> Pair.of(p.getString(0), p.getString(1)) },
                 // Closets from before the diary have none.
                 wears = j.optJSONArray("wears")?.map { getJSONObject(it) }.orEmpty().map { Wear(LocalDate.parse(it.getString("day")), it.getJSONArray("items").strings(), it.getBoolean("rained")) },
+                recapSeen = j.optString("recapSeen"),
                 codes = j.getString("codes"),
                 day = j.getString("day"),
                 choice = Choice.of(j.getString("choice")) ?: Choice(),
