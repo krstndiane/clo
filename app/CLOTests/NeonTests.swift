@@ -31,6 +31,17 @@ struct NeonLiveTests {
         return neon
     }
 
+    /// As far as a test can go: the rest needs a person and a Google password.
+    @Test func googlePageOpensAndAStrayAnswerIsRefused() async throws {
+        let neon = try Self.neon()
+        let page = try await neon.googlePage()
+        #expect(page.host() == neon.auth.host())
+        #expect((HTTPCookieStorage.shared.cookies(for: neon.auth) ?? []).contains { $0.name.hasSuffix("session_challenge") })
+        for answer in ["code=made-up", "error=access_denied", ""] {
+            await #expect(throws: Neon.Failure.self) { _ = try await neon.verify(returned: URL(string: "app.clo.signin://done?\(answer)")!) }
+        }
+    }
+
     @Test func accountFromStartToEnd() async throws {
         let neon = try Self.neon()
         let user = try await Self.signIn(neon)
@@ -78,27 +89,11 @@ struct CloudTests {
 
 struct SampleTests {
     @Test func samplePiecesAreAddedOnce() throws {
-        let context = ModelContext(try CLOApp.closet(at: URL.temporaryDirectory.appending(path: "\(UUID()).store")))
+        let container = try CLOApp.closet(at: URL.temporaryDirectory.appending(path: "\(UUID()).store"))
+        defer { withExtendedLifetime(container) {} }
+        let context = container.mainContext
         #expect(Sample.load(into: context) == Sample.pieces.count)
         #expect(Sample.load(into: context) == 0)
     }
 }
 
-struct GoogleSignInTests {
-    private let google = GoogleSignIn(info: ["GoogleClientID": "1-ios.apps.googleusercontent.com", "GoogleServerClientID": "1-web.apps.googleusercontent.com"])
-
-    @Test func asksGoogleOnlyForNameAndEmail() throws {
-        let page = try #require(google).page(state: "s", nonce: "n", verifier: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
-        let items = Dictionary(uniqueKeysWithValues: try #require(URLComponents(url: page, resolvingAgainstBaseURL: false)?.queryItems).map { ($0.name, $0.value) })
-        #expect(items["scope"] == "openid email profile" && items["redirect_uri"] == "com.googleusercontent.apps.1-ios:/oauth2redirect")
-        // The example in RFC 7636.
-        #expect(items["code_challenge"] == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
-        #expect(GoogleSignIn(info: ["GoogleClientID": "", "GoogleServerClientID": ""]) == nil)
-    }
-
-    @Test func takesOnlyTheAnswerToItsOwnQuestion() {
-        func code(_ s: String) -> String? { GoogleSignIn.code(in: URL(string: "x:/oauth2redirect?" + s)!, state: "mine") }
-        #expect(code("state=mine&code=abc") == "abc")
-        #expect(code("state=other&code=abc") == nil && code("code=abc") == nil && code("state=mine&error=access_denied") == nil)
-    }
-}

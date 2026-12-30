@@ -40,6 +40,12 @@ test('every route needs a signed-in person', async () => {
   }
 })
 
+test('Google’s page leads back to the app, carrying only the code', async () => {
+  const back = async (query: string) => (await fetch(`${process.env.NEON_API_URL}/signed-in?${query}`, { redirect: 'manual' })).headers.get('location')
+  assert.equal(await back('neon_auth_session_verifier=a%26b%3Dc&next=https://evil.example'), 'app.clo.signin://done?code=a%26b%3Dc')
+  assert.equal(await back('error=access_denied'), 'app.clo.signin://done?error=failed')
+})
+
 test('A can’t read, change or delete B’s closet or photos', async () => {
   const p = photo()
   assert.equal((await b.call('PUT', `/photos/${p.name}`, p.bytes)).status, 204)

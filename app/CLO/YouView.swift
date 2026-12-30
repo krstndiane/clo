@@ -366,10 +366,10 @@ struct SignInView: View {
 
     private var emailStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(cloud.google == nil ? "Sign in with email" : "Sign in").font(.dm(28, .bold)).foregroundStyle(Color.walnut)
-            if let google = cloud.google {
+            Text(cloud.hasGoogle ? "Sign in" : "Sign in with email").font(.dm(28, .bold)).foregroundStyle(Color.walnut)
+            if cloud.hasGoogle {
                 Button {
-                    enter("Google sign-in didn't work. Try again, or use a code.") { try await cloud.signIn(with: google, using: webSession) }
+                    enter("Google sign-in didn't work. Try again, or use a code.") { try await cloud.signInWithGoogle(using: webSession) }
                 } label: {
                     Label { Text("Continue with Google") } icon: { Image("google-g").resizable().frame(width: 20, height: 20) }
                 }
@@ -394,7 +394,7 @@ struct SignInView: View {
                 .background(Color.beige.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
                 .submitLabel(.send)
                 .onSubmit(send)
-                .onAppear { focused = cloud.google == nil }
+                .onAppear { focused = !cloud.hasGoogle }
             errorText
             Button(action: send) {
                 if busy { ProgressView().tint(.cream) } else { Text("Send code") }

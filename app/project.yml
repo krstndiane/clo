@@ -38,8 +38,6 @@ targets:
         UIUserInterfaceStyle: Light
         NeonAuthURL: $(NEON_AUTH_URL)
         NeonAPIURL: $(NEON_API_URL)
-        GoogleClientID: $(GOOGLE_CLIENT_ID)
-        GoogleServerClientID: $(GOOGLE_SERVER_CLIENT_ID)
         NSCameraUsageDescription: Take a photo of a piece to add it to your closet.
         NSLocationWhenInUseUsageDescription: Your area's weather helps CLO suggest what to wear. Only a rough location is used.
     settings:

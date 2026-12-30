@@ -34,9 +34,23 @@ final class Neon {
         try signedIn(try await post("sign-in/email-otp", ["email": email, "otp": code]))
     }
 
-    func verify(google: GoogleSignIn.Token) async throws -> User {
-        struct Body: Encodable { let provider = "google"; let idToken: [String: String] }
-        return try signedIn(try await post("sign-in/social", Body(idToken: ["token": google.value, "nonce": google.nonce])))
+    /// Neon runs Google's page. It ends at our server, which sends the phone back here with a one-time code.
+    /// The code is useless without the cookie from the first call, so another app that catches it gets nothing.
+    static let returnScheme = "app.clo.signin"
+
+    func googlePage() async throws -> URL {
+        struct Body: Encodable { let provider = "google"; let callbackURL, errorCallbackURL: URL; let disableRedirect = true }
+        struct Reply: Decodable { let url: URL }
+        let back = api.appending(path: "signed-in")
+        let data = try await post("sign-in/social", Body(callbackURL: back, errorCallbackURL: back), from: api)
+        return try JSONDecoder().decode(Reply.self, from: data).url
+    }
+
+    func verify(returned: URL) async throws -> User {
+        let items = URLComponents(url: returned, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        guard let code = items.first(where: { $0.name == "code" })?.value else { throw Failure(status: 401) }
+        let page = auth.appending(path: "get-session").appending(queryItems: [.init(name: "neon_auth_session_verifier", value: code)])
+        return try signedIn(try await send(URLRequest(url: page)))
     }
 
     private func signedIn(_ data: Data) throws -> User {
@@ -163,12 +177,13 @@ final class Neon {
     }
 
     @discardableResult
-    private func post(_ path: String, _ body: some Encodable, cookies: [HTTPCookie]? = nil) async throws -> Data {
+    private func post(_ path: String, _ body: some Encodable, cookies: [HTTPCookie]? = nil, from origin: URL? = nil) async throws -> Data {
         var request = URLRequest(url: auth.appending(path: path))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        // Neon refuses a cookie without a trusted Origin. Its own address is always trusted.
-        request.setValue("\(auth.scheme ?? "https")://\(auth.host() ?? "")", forHTTPHeaderField: "Origin")
+        // Neon refuses a cookie without a trusted Origin. Its own address will do, except for Google.
+        let origin = origin ?? auth
+        request.setValue("\(origin.scheme ?? "https")://\(origin.host() ?? "")", forHTTPHeaderField: "Origin")
         if let cookies {
             request.httpShouldHandleCookies = false
             request.setValue(HTTPCookie.requestHeaderFields(with: cookies)["Cookie"], forHTTPHeaderField: "Cookie")
