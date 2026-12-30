@@ -23,7 +23,9 @@ import app.clo.kit.Toast
 import java.io.File
 import java.io.IOException
 import java.time.LocalDate
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -49,6 +51,11 @@ data class MorningDay(
 ) {
     /** Enough to go out in. A closet with only shoes isn't worth a reminder. */
     val isOutfit get() = Category.Dress in outfit || Category.Top in outfit && Category.Bottom in outfit
+}
+
+/** The outfit a reminder showed, carried by it so the button logs exactly that. */
+data class Promise(val day: LocalDate, val ids: List<String>, val rained: Boolean) {
+    constructor(d: MorningDay) : this(d.date, d.outfit.values.toList(), d.symbol == "rain")
 }
 
 object MorningStore {
@@ -229,12 +236,29 @@ object Morning {
             .setContentIntent(open).setAutoCancel(true)
             // Yesterday's outfit is no use tomorrow.
             .setTimeoutAfter(day.date.plusDays(1).millis - System.currentTimeMillis())
+        val promise = Promise(day)
+        val wear = Intent(context, MorningReceiver::class.java).setAction(WEAR)
+            .putExtra("day", promise.day.toString()).putExtra("ids", promise.ids.toTypedArray()).putExtra("rained", promise.rained)
+        val tap = PendingIntent.getBroadcast(context, promise.day.toEpochDay().toInt(), wear, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        note.addAction(Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_check), "Wearing it", tap).build())
         day.picture?.let { BitmapFactory.decodeFile(File(MorningStore.folder(context), it).path) }?.let { look ->
             val card = card(look, 400, 200)
             note.setLargeIcon(Icon.createWithBitmap(card(look, 96, 96)))
                 .setStyle(Notification.BigPictureStyle().bigPicture(card).bigLargeIcon(null as Bitmap?).setSummaryText(day.names))
         }
         manager.notify(1, note.build())
+    }
+
+    const val WEAR = "app.clo.WEAR"
+
+    /** The reminder's button. Logs without opening CLO. Call on the main thread. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun wear(context: Context, intent: Intent): Deferred<Boolean>? {
+        val day = intent.getStringExtra("day") ?: return null; val ids = intent.getStringArrayExtra("ids") ?: return null
+        val saved = Closet.of(context).change { wearing(Promise(LocalDate.parse(day), ids.toList(), intent.getBooleanExtra("rained", false))) }
+        // On a full phone the reminder stays, to try again.
+        saved.invokeOnCompletion { if (it == null && saved.getCompleted()) context.getSystemService(NotificationManager::class.java).cancel(1) }
+        return saved
     }
 
     /** The outfit on lit wood. */
@@ -248,6 +272,11 @@ object Morning {
 class MorningReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val done = goAsync()
+        if (intent.action == Morning.WEAR) {
+            val saved = Morning.wear(context.applicationContext, intent)
+            if (saved == null) done.finish() else saved.invokeOnCompletion { done.finish() }
+            return
+        }
         Thread { try { Morning.woke(context.applicationContext) } finally { done.finish() } }.start()
     }
 }

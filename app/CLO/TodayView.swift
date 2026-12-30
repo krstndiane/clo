@@ -392,12 +392,12 @@ struct TodayView: View {
     }
 
     private func wear(_ outfit: [Category: Item]) {
-        let undo = Wear.log(outfit, rained: dayWeather?.rainText != nil, in: context)
+        let undo = Wear.log(Category.allCases.compactMap { outfit[$0] }, rained: dayWeather?.rainText != nil, in: context)
         // Waits for the toast, so its Undo isn't covered.
         askNext = !asked && !reminds
         toast = Toast(text: "Have a good day.") {
             askNext = false
-            undo()
+            undo?()
         }
     }
 

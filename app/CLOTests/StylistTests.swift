@@ -373,23 +373,17 @@ struct StylistTests {
     private func diary() throws -> [Wear] { try container.mainContext.fetch(FetchDescriptor<Wear>(sortBy: [SortDescriptor(\.day)])) }
 
     @Test func wearingIsLoggedOncePerOutfitPerDay() throws {
-        let c = container.mainContext
-        let a: [Kind: Item] = [.top: item("Tee", .top), .bottom: item("Jeans", .bottom), .shoes: item("Sneakers", .shoes)]
-        var b = a
-        b[.top] = item("Knit", .top)
-        let first = Wear.log(a, rained: true, at: today, in: c)
-        let again = Wear.log(a, rained: false, at: today, in: c)
-        #expect(try diary().count == 1 && diary()[0].rained && diary()[0].day == Plan.key(today))
-        #expect(try Set(diary()[0].itemIDs) == Set(a.values.map(\.id)))
-        #expect(a[.top]?.wornCount == 1)
-        // Undoing the second tap leaves what the first one wrote.
-        again()
-        #expect(try diary().count == 1 && a[.top]?.wornCount == 1)
-        let other = Wear.log(b, rained: false, at: today, in: c)
-        #expect(try diary().count == 2 && a[.shoes]?.wornCount == 2)
-        other()
+        let c = container.mainContext, tee = item("Tee", .top), knit = item("Knit", .top), jeans = item("Jeans", .bottom)
+        let first = try #require(Wear.log([tee, jeans], rained: true, at: today, in: c))
+        #expect(try diary().count == 1 && diary()[0].rained && diary()[0].day == Plan.key(today) && diary()[0].itemIDs == [tee.id, jeans.id])
+        #expect(Wear.log([jeans, tee], rained: false, at: today, in: c) == nil && tee.wornCount == 1)
+        // The first one's Undo is still up when another outfit with the same jeans is logged.
+        let later = today.addingTimeInterval(60)
+        let other = try #require(Wear.log([knit, jeans], rained: false, at: later, in: c))
         first()
-        #expect(try diary().isEmpty && a.values.allSatisfy { $0.wornCount == 0 && $0.lastWorn == nil })
+        #expect(try diary().map(\.itemIDs) == [[knit.id, jeans.id]] && jeans.wornCount == 1 && jeans.lastWorn == later && tee.lastWorn == nil)
+        other()
+        #expect(try diary().isEmpty && [tee, knit, jeans].allSatisfy { $0.wornCount == 0 })
     }
 
     /// Closing CLO right after the tap must not lose the day.
@@ -401,14 +395,14 @@ struct StylistTests {
             let c = ModelContext(try CLOApp.closet(at: url))
             return [try c.fetchCount(FetchDescriptor<Wear>()), try c.fetch(FetchDescriptor<Item>()).first?.wornCount ?? -1]
         }
-        let undo = Wear.log([.top: tee], rained: false, in: app.mainContext)
+        let undo = try #require(Wear.log([tee], rained: false, in: app.mainContext))
         #expect(try onDisk() == [1, 1])
         undo()
         #expect(try onDisk() == [0, 0])
     }
 
     @Test func theDiaryChangesDayAtLocalMidnight() throws {
-        let outfit: [Kind: Item] = [.dress: item("Dress", .dress), .shoes: item("Flats", .shoes)]
+        let outfit = [item("Dress", .dress), item("Flats", .shoes)]
         let newYear = try #require(Calendar.current.date(from: DateComponents(year: 2027, month: 1, day: 1)))
         for t in [newYear - 1, newYear, newYear + 7 * 3600] { _ = Wear.log(outfit, rained: false, at: t, in: container.mainContext) }
         #expect(try diary().map(\.day) == ["2026-12-31", "2027-01-01"])
@@ -416,7 +410,7 @@ struct StylistTests {
 
     @Test func aDeletedPieceLeavesItsDay() throws {
         let tee = item("Tee", .top), jeans = item("Jeans", .bottom)
-        _ = Wear.log([.top: tee, .bottom: jeans], rained: false, in: container.mainContext)
+        _ = Wear.log([tee, jeans], rained: false, in: container.mainContext)
         container.mainContext.delete(tee)
         try container.mainContext.save()
         #expect(try diary().count == 1 && diary()[0].itemIDs.contains(jeans.id))
@@ -499,6 +493,42 @@ struct StylistTests {
         #expect(Morning.due([day(0, worn: true)], at: 390, now: at6).isEmpty)
         let when = Morning.due(days, at: 390, now: at6)[0].when
         #expect(when.hour == 6 && when.minute == 30 && when.day == Calendar.current.component(.day, from: today))
+    }
+
+    @Test func theReminderButtonLogsWhatItShowed() throws {
+        let c = container.mainContext, d = UserDefaults(suiteName: "wear-\(UUID())")!
+        let top = item("Tee", .top), jeans = item("Jeans", .bottom), knit = item("Knit", .top)
+        let day = MorningDay(date: today, reason: "", names: "", symbol: "cloud.rain", ids: ["Tops": top.id, "Bottoms": jeans.id])
+        let p = try #require(Morning.Promise(Morning.Promise(day).info))
+        #expect(p.rained && Set(p.ids) == [top.id, jeans.id])
+        // Today was shuffled to something else before the button was tapped.
+        d.set(Plan.key(today), forKey: "today.day")
+        d.set(Choice(showing: [.top: knit.id]).rawValue, forKey: Choice.key)
+        Morning.wear(p, now: today.addingTimeInterval(7 * 3600), in: c, defaults: d)
+        #expect(try diary().count == 1 && diary()[0].rained && top.wornCount == 1)
+        let shown = d.string(forKey: Choice.key).flatMap(Choice.init)
+        #expect(shown?.fixed == [.top: top.id, .bottom: jeans.id] && shown?.without == [.jacket, .bag])
+        // Already logged: a second tap leaves a newer shuffle alone.
+        d.set("||", forKey: Choice.key)
+        Morning.wear(p, now: today.addingTimeInterval(8 * 3600), in: c, defaults: d)
+        #expect(try diary().count == 1 && top.wornCount == 1 && d.string(forKey: Choice.key) == "||")
+
+        // Tapped the next morning: it is still yesterday's outfit, and Today is left alone.
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: today)!, late = tomorrow.addingTimeInterval(3600)
+        d.set(Plan.key(tomorrow), forKey: "today.day")
+        d.set("||", forKey: Choice.key)
+        knit.lastWorn = late
+        var other = p
+        other.ids = [knit.id, jeans.id]
+        // Moved to another kind since. It was still worn.
+        jeans.category = .top
+        Morning.wear(other, now: late, in: c, defaults: d)
+        #expect(try diary().map(\.day) == [p.day, p.day] && diary().contains { $0.itemIDs == [knit.id, jeans.id] } && knit.lastWorn == late && d.string(forKey: Choice.key) == "||")
+
+        // Everything it showed was deleted since.
+        other.ids = [UUID()]
+        Morning.wear(other, now: late, in: c, defaults: d)
+        #expect(try diary().count == 2 && Morning.Promise(["day": 3]) == nil)
     }
 
     @Test func theWidgetMovesOnAtMidnightThenAsksToOpen() {

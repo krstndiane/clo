@@ -127,6 +127,32 @@ enum Morning {
 
     // MARK: Reminder
 
+    /// The outfit a reminder showed, carried by it so the button logs exactly that.
+    nonisolated struct Promise: Equatable, Sendable {
+        var day: String, ids: [UUID], rained: Bool
+
+        init(_ d: MorningDay) { (day, ids, rained) = (Plan.key(d.date), Category.allCases.compactMap { d.ids[$0.rawValue] }, d.symbol == "cloud.rain") }
+        init?(_ info: [AnyHashable: Any]) {
+            guard let day = info["day"] as? String, let ids = info["ids"] as? [String] else { return nil }
+            (self.day, self.ids, rained) = (day, ids.compactMap(UUID.init), info["rained"] as? Bool ?? false)
+        }
+        var info: [String: Any] { ["day": day, "ids": ids.map(\.uuidString), "rained": rained] }
+    }
+
+    /// "Wearing it" on a reminder. It belongs to the reminder's day, even when tapped after midnight.
+    static func wear(_ p: Promise, now: Date = .now, in context: ModelContext, defaults: UserDefaults = .standard) {
+        guard let day = Plan.date(p.day), let items = try? context.fetch(FetchDescriptor<Item>()) else { return }
+        let pieces = p.ids.compactMap { id in items.first { $0.id == id } }, isToday = p.day == Plan.key(now)
+        guard Wear.log(pieces, rained: p.rained, at: isToday ? now : day.addingTimeInterval(12 * 3600), in: context) != nil, isToday else { return }
+        // Today shows what was put on, with nothing added, even if it was shuffled since or hasn't been opened yet.
+        let outfit = Dictionary(pieces.map { ($0.category, $0.id) }, uniquingKeysWith: { a, _ in a })
+        var choice = Choice()
+        choice.restore(outfit, without: Set(Category.extras.filter { outfit[$0] == nil }))
+        defaults.set(choice.rawValue, forKey: Choice.key)
+        defaults.set(0, forKey: "today.shuffles")
+        defaults.set(p.day, forKey: "today.day")
+    }
+
     /// When each day's reminder is due. Uniform days, worn outfits and times already past stay quiet.
     static func due(_ days: [MorningDay], at minutes: Int, now: Date = .now) -> [(day: MorningDay, when: DateComponents)] {
         days.compactMap { day in
@@ -150,6 +176,8 @@ enum Morning {
             content.body = day.names
             content.sound = .default
             content.threadIdentifier = "morning"
+            content.categoryIdentifier = ReminderTap.category
+            content.userInfo = Promise(day).info
             if let picture = attachment(day.card) { content.attachments = [picture] }
             requests.append(UNNotificationRequest(identifier: "morning-" + Plan.key(day.date), content: content,
                                                   trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
@@ -264,12 +292,28 @@ struct MorningKeeper: ViewModifier {
     }
 }
 
-/// Tapping a reminder always lands on today's outfit.
+/// Tapping a reminder always lands on today's outfit. Its button logs the outfit without opening CLO.
 final class ReminderTap: NSObject, UNUserNotificationCenterDelegate {
     static let shared = ReminderTap()
     static let opened = Notification.Name("clo.reminder")
+    nonisolated static let category = "morning", wearing = "wearing"
+    private var context: ModelContext?
+
+    func start(_ context: ModelContext) {
+        self.context = context
+        // Unlocked only: after an overnight restart the closet can't be read until then.
+        let button = UNNotificationAction(identifier: Self.wearing, title: "Wearing it", options: .authenticationRequired)
+        let center = UNUserNotificationCenter.current()
+        center.setNotificationCategories([UNNotificationCategory(identifier: Self.category, actions: [button], intentIdentifiers: [])])
+        center.delegate = self
+    }
+
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        await MainActor.run { NotificationCenter.default.post(name: Self.opened, object: nil) }
+        let promise = response.actionIdentifier == Self.wearing ? Morning.Promise(response.notification.request.content.userInfo) : nil
+        await MainActor.run {
+            if let promise, let context { Morning.wear(promise, in: context) }
+            else { NotificationCenter.default.post(name: Self.opened, object: nil) }
+        }
     }
 }
 
@@ -310,7 +354,7 @@ struct MorningSettings: View {
                     Button("Open Settings") { if let u = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(u) } }.buttonStyle(.pill)
                 }
             }
-            Text("Uniform days stay quiet. If you stop opening CLO, the reminders stop after a week.")
+            Text("Hold the reminder and tap Wearing it to log the outfit.\n\nUniform days stay quiet. If you stop opening CLO, the reminders stop after a week.")
                 .font(.dm(13)).foregroundStyle(Color.oak)
                 .fixedSize(horizontal: false, vertical: true)
         }
