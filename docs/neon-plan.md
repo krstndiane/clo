@@ -19,6 +19,10 @@ Region: Singapore (`aws-ap-southeast-1`), the closest one that has all four.
 - Neon has no iPhone or Android kit, so both apps call its web address directly. Neon's docs cover this for scripts, not for phone apps, so phase 1 proves it first.
 - Neon has no "delete my account" call for users, and Apple requires one. The function has to do it.
 
+## Where photos live
+
+The phone keeps the main copy of every photo, signed in or not, and works offline. Neon holds a smaller copy for people who sign in. It uploads in the background on Wi-Fi, only what changed. Starter pieces ship with the app, so they are never uploaded. A person who isn't signed in sends nothing.
+
 ## Phases
 
 Each phase is its own PR and leaves the app working. Without keys, CLO still runs with no account, as it does now.
