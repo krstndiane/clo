@@ -10,6 +10,8 @@ cd android && ./gradlew :app:testDebugUnitTest  # JVM tests, the same cases as S
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
+For a phone someone will really use, build `./gradlew :app:assembleRelease` instead. A debug build opens tabs with a hitch of up to 0.2 s: on an Infinix ZERO 30, 17% of frames were late, against 1% in release.
+
 Everything is in `app/src/main/java/app/clo/`:
 
 | File | What | iOS |
