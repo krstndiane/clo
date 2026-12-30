@@ -1,46 +1,43 @@
-import { DeleteObjectsCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
-import { attachDatabasePool } from '@neon/functions'
-import { createRemoteJWKSet, errors, jwtVerify } from 'jose'
-import { Pool } from 'pg'
-import { createApp } from './app.ts'
+import { Hono } from 'hono'
+import { HTTPException } from 'hono/http-exception'
+import { type Env, signedIn } from './auth.ts'
+import { closet } from './closet.ts'
+import { inTurn } from './db.ts'
+import * as storage from './storage.ts'
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 })
-attachDatabasePool(pool)
-const s3 = new S3Client({ forcePathStyle: true })
-const jwks = createRemoteJWKSet(new URL(process.env.NEON_AUTH_JWKS_URL!))
-const issuer = new URL(process.env.NEON_AUTH_BASE_URL!).origin
-const Bucket = 'closet'
-const expiresIn = 300
+const app = new Hono<Env>()
 
-export default createApp({
-  async user(token) {
-    let id: string | undefined
-    try {
-      id = (await jwtVerify(token, jwks, { issuer, audience: issuer })).payload.sub
-    } catch (e) {
-      if (e instanceof errors.JWKSTimeout) throw e
-      return null
-    }
-    // A token outlives its account by up to 15 minutes, so check the account too.
-    const { rows } = await pool.query('select id::text, email from neon_auth."user" where id::text = $1', [id])
-    return rows[0] ?? null
-  },
-  photos: {
-    putURL: (Key) => getSignedUrl(s3, new PutObjectCommand({ Bucket, Key, ContentType: 'image/png' }), { expiresIn }),
-    getURL: (Key) => getSignedUrl(s3, new GetObjectCommand({ Bucket, Key }), { expiresIn }),
-    async deleteAll(Prefix) {
-      for (;;) {
-        const { Contents } = await s3.send(new ListObjectsV2Command({ Bucket, Prefix }))
-        if (!Contents?.length) return
-        const { Errors } = await s3.send(
-          new DeleteObjectsCommand({ Bucket, Delete: { Objects: Contents.map(({ Key }) => ({ Key })), Quiet: true } }),
-        )
-        if (Errors?.length) throw new Error(`Couldn't delete ${Errors.length} photos`)
-      }
-    },
-  },
-  async deleteUser(id) {
-    await pool.query('delete from neon_auth."user" where id::text = $1', [id])
-  },
+app.onError((e, c) => {
+  if (e instanceof HTTPException) return c.json({ error: 'unauthorized' }, e.status)
+  // Database errors can quote the closet they choked on.
+  console.error(c.req.method, e.name, (e as { code?: string }).code ?? e.message)
+  return c.json({ error: 'server error' }, 500)
 })
+// Neon stalls the connection if we answer before reading the upload. Past 10 MB, let it.
+app.use(async (c, next) => {
+  await next()
+  const { body, bodyUsed } = c.req.raw
+  if (!body || bodyUsed || body.locked) return
+  let bytes = 0
+  for await (const chunk of body) if ((bytes += chunk.length) > 10 * 1024 * 1024) break
+})
+app.use(signedIn)
+
+app.get('/me', (c) => c.json({ id: c.var.userId, email: c.var.email }))
+
+// If storage fails halfway, the account is left empty but whole, and asking again finishes the job.
+app.delete('/me', async (c) => {
+  await inTurn(c.var.userId, async (db) => {
+    await db.query('delete from closets where user_id = $1', [c.var.userId])
+    await db.query('delete from photos where user_id = $1', [c.var.userId])
+  })
+  await inTurn(c.var.userId, async (db) => {
+    await storage.removeAll(`${c.var.userId}/`)
+    await db.query('delete from neon_auth."user" where id = $1', [c.var.userId])
+  })
+  return c.body(null, 204)
+})
+
+app.route('/', closet)
+
+export default app

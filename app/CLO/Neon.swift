@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Neon: email-code sign-in, and the server in `server/`.
@@ -47,25 +48,26 @@ final class Neon {
 
     // MARK: Server
 
-    func upload(_ png: Data, id: UUID) async throws {
-        var request = URLRequest(url: try await photoLink("PUT", id))
-        request.httpMethod = "PUT"
-        request.setValue("image/png", forHTTPHeaderField: "Content-Type")
-        try await send(request, body: png)
+    /// A changed picture gets a new name, so a saved closet never points at the wrong one.
+    static func photoName(_ png: Data, item: UUID) -> String {
+        let hash = SHA256.hash(data: png).prefix(8).map { String(format: "%02x", $0) }.joined()
+        return "\(item.uuidString.lowercased())-\(hash).png"
     }
 
-    func photo(_ id: UUID) async throws -> Data {
-        try await send(URLRequest(url: try await photoLink("GET", id)))
+    func upload(_ png: Data, name: String) async throws {
+        try await call("PUT", "photos/\(name)", body: png)
+    }
+
+    /// Links that work for five minutes. Names the server doesn't have are left out.
+    func photoLinks(_ names: [String]) async throws -> [String: URL] {
+        struct Reply: Decodable { let links: [String: URL] }
+        let data = try await call("POST", "photos/links", body: JSONEncoder().encode(["names": names]))
+        return try JSONDecoder().decode(Reply.self, from: data).links
     }
 
     func deleteAccount() async throws {
         try await call("DELETE", "me")
         forget()
-    }
-
-    private func photoLink(_ method: String, _ id: UUID) async throws -> URL {
-        struct Reply: Decodable { let url: URL }
-        return try JSONDecoder().decode(Reply.self, from: try await call(method, "photos/\(id.uuidString)")).url
     }
 
     // MARK: Requests
@@ -81,11 +83,11 @@ final class Neon {
     }
 
     @discardableResult
-    private func call(_ method: String, _ path: String) async throws -> Data {
+    private func call(_ method: String, _ path: String, body: Data? = nil) async throws -> Data {
         var request = URLRequest(url: api.appending(path: path))
         request.httpMethod = method
         request.setValue("Bearer \(try await bearer())", forHTTPHeaderField: "Authorization")
-        return try await send(request)
+        return try await send(request, body: body)
     }
 
     @discardableResult
