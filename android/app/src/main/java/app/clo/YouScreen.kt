@@ -273,7 +273,7 @@ fun MorningSettings(app: AppModel) = Column(verticalArrangement = Arrangement.sp
         CloText("Notifications are off for CLO.", CloType.Label.normal, modifier = Modifier.weight(1f))
         PillButton("Open Settings", { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) })
     }
-    CloText("Uniform days stay quiet. If you stop opening CLO, the reminders stop after a week.", CloType.Caption, CloColor.Oak)
+    CloText("Tap Wearing it on the reminder to log the outfit.\n\nUniform days stay quiet. If you stop opening CLO, the reminders stop after a week.", CloType.Caption, CloColor.Oak)
 }
 
 /** Asked once, after the first outfit is worn. */

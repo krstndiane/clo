@@ -298,13 +298,14 @@ class StylistTest {
         val again = first.wearing(a, false, noon)
         assertEquals(first, again)
         // Undoing the second tap leaves what the first one wrote.
-        assertEquals(first, again.unwearing(a, first))
-        val other = first.wearing(b, false, noon)
+        assertEquals(first, again.unwearing(first, again))
+        val later = noon + 60_000; val other = first.wearing(b, false, later)
         assertEquals(2, other.wears.size)
         assertEquals(2, other.items.last().wornCount)
-        assertEquals(first, other.unwearing(b, first))
-        assertEquals(start, first.unwearing(a, start))
-        assertEquals(start.copy(shuffles = 3), first.copy(shuffles = 3).unwearing(a, start))
+        assertEquals(first, other.unwearing(first, other))
+        assertEquals(start.copy(shuffles = 3), first.copy(shuffles = 3).unwearing(start, first))
+        // The first one's Undo is still up when another outfit with the same jeans is logged.
+        assertEquals(start.wearing(b, false, later), other.unwearing(start, first))
     }
 
     @Test fun theDiaryChangesDayAtLocalMidnight() {
@@ -416,6 +417,34 @@ class StylistTest {
         assertEquals(3, Morning.due(days, 390, at6).size)
         assertTrue(Morning.due(listOf(day(0, worn = true)), 390, at6).isEmpty())
         assertEquals(at6 + hour / 2, Morning.due(days, 390, at6)[0].second)
+    }
+
+    @Test fun theReminderButtonLogsWhatItShowed() {
+        val top = item("Tee", Category.Top); val jeans = item("Jeans", Category.Bottom); val knit = item("Knit", Category.Top)
+        val outfit = mapOf(Category.Top to top.id, Category.Bottom to jeans.id)
+        val p = Promise(MorningDay(today, symbol = "rain", outfit = outfit)); val at7 = today.millis + 7 * hour
+        // Today was shuffled to something else before the button was tapped.
+        val d = Data(items = listOf(top, jeans, knit), day = today.toString(), choice = Choice.showing(mapOf(Category.Top to knit.id)))
+        val worn = d.wearing(p, at7)
+        assertEquals(listOf(Wear(today, listOf(top.id, jeans.id), true)), worn.wears)
+        assertTrue(worn.choice.fixed == outfit && worn.choice.without == setOf(Category.Jacket, Category.Bag))
+        // Already logged: a second tap leaves a newer shuffle alone.
+        val shuffled = worn.copy(choice = none, shuffles = 2)
+        assertEquals(shuffled, shuffled.wearing(p, at7 + hour))
+
+        // Logged, then a piece deleted, then tapped again: still the same outfit.
+        val without = worn.copy(items = worn.items - worn.items[0])
+        assertEquals(without, without.wearing(p, at7 + hour))
+
+        // Tapped the next morning: it is still yesterday's outfit, and Today is left alone.
+        val late = today.plusDays(1).millis + hour
+        // The jeans were moved to another kind since. They were still worn.
+        val next = d.copy(items = listOf(top.copy(lastWorn = late), jeans.copy(category = Category.Top), knit), day = today.plusDays(1).toString())
+        val after = next.wearing(p, late)
+        assertTrue(after.wears.single().let { it.day == today && it.itemIDs == listOf(top.id, jeans.id) } && after.items[0].lastWorn == late && after.choice == next.choice)
+
+        // Everything it showed was deleted since.
+        assertEquals(next, next.wearing(p.copy(ids = listOf("gone")), late))
     }
 
     @Test fun theSnapshotReadsBackAsWritten() {

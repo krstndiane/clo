@@ -44,13 +44,27 @@ data class Data(
     /** Counts the pieces as worn and writes the diary, once per outfit per day. */
     fun wearing(ids: List<String>, rained: Boolean, now: Long = System.currentTimeMillis()): Data {
         if (ids.isEmpty() || wore(ids, now.localDate)) return this
-        return copy(items = items.map { if (it.id in ids) it.copy(lastWorn = now, wornCount = it.wornCount + 1) else it }, wears = wears + Wear(now.localDate, ids, rained))
+        return copy(items = items.map { if (it.id in ids) it.copy(lastWorn = maxOf(it.lastWorn ?: now, now), wornCount = it.wornCount + 1) else it }, wears = wears + Wear(now.localDate, ids, rained))
     }
 
-    /** Takes back one [wearing], given the closet from before it. Anything else that changed since stays. */
-    fun unwearing(ids: List<String>, before: Data) = copy(
-        items = items.map { i -> before.items.find { it.id == i.id && it.id in ids }?.let { i.copy(lastWorn = it.lastWorn, wornCount = it.wornCount) } ?: i },
-        wears = wears.filter { w -> w.itemIDs != ids || w in before.wears },
+    /** "Wearing it" on a reminder. It belongs to the reminder's day, even when tapped after midnight. */
+    fun wearing(promise: Promise, now: Long = System.currentTimeMillis()): Data {
+        val pieces = items.pick(promise.ids); val isToday = promise.day == now.localDate
+        val worn = wearing(if (pieces.isEmpty()) emptyList() else promise.ids, promise.rained, if (isToday) now else promise.day.millis + 12 * 3_600_000L)
+        if (worn == this || !isToday) return worn
+        // Today shows what was put on, with nothing added, even if it was shuffled since or hasn't been opened yet.
+        val outfit = pieces.associate { it.category to it.id }
+        return worn.copy(day = promise.day.toString(), shuffles = 0, choice = Choice().restore(outfit, Category.extras.filter { it !in outfit }.toSet()))
+    }
+
+    /** Takes back what one [wearing] did between [before] and [after], whatever was logged since. */
+    fun unwearing(before: Data, after: Data) = copy(
+        items = items.map { i ->
+            val a = before.items.find { it.id == i.id }; val b = after.items.find { it.id == i.id }
+            if (a == null || b == null || a.wornCount == b.wornCount) i
+            else i.copy(lastWorn = if (i.lastWorn == b.lastWorn) a.lastWorn else i.lastWorn, wornCount = i.wornCount - 1)
+        },
+        wears = wears - (after.wears - before.wears.toSet()).toSet(),
     )
 
     companion object { const val FREE_LIMIT = 30 }
@@ -99,7 +113,8 @@ class Closet(private val dir: File, private val store: (File, ByteArray) -> Unit
      */
     fun change(gone: List<String> = emptyList(), edit: Data.() -> Data): Deferred<Boolean> {
         val next = data.edit(); val saved = CompletableDeferred<Boolean>()
-        if (next == data && !unsaved) return saved.apply { complete(true) }
+        // The same thing may still be on its way to disk.
+        if (next == data && !unsaved) return saved.apply { writer.executor.execute { complete(!unsaved) } }
         data = next
         writer.executor.execute { doomed += gone; saved.complete(write(next)) }
         return saved

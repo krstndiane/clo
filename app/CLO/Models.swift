@@ -124,14 +124,16 @@ final class Wear {
 
     func isFor(_ ids: Set<UUID>, on key: String) -> Bool { day == key && Set(itemIDs) == ids }
 
-    /// Counts the pieces as worn and writes the diary, once per outfit per day. Call the result to undo exactly that.
-    static func log(_ outfit: [Category: Item], rained: Bool, at now: Date = .now, in context: ModelContext) -> () -> Void {
-        let day = Plan.key(now), ids = Category.allCases.compactMap { outfit[$0]?.id }
+    /// Counts the pieces as worn and writes the diary, once per outfit per day.
+    /// - Returns: takes back exactly this, whatever was logged since. Nil when there was nothing to log.
+    /// - Parameter shown: what the outfit was, if some of it may have been deleted since.
+    static func log(_ pieces: [Item], shown: [UUID]? = nil, rained: Bool, at now: Date = .now, in context: ModelContext) -> (() -> Void)? {
+        let day = Plan.key(now), ids = shown ?? pieces.map(\.id)
         let known = (try? context.fetch(FetchDescriptor<Wear>())) ?? []
-        guard !ids.isEmpty, !known.contains(where: { $0.isFor(Set(ids), on: day) }) else { return {} }
-        let before = outfit.values.map { ($0, $0.lastWorn, $0.wornCount) }
-        for item in outfit.values {
-            item.lastWorn = now
+        guard !pieces.isEmpty, !known.contains(where: { $0.isFor(Set(ids), on: day) }) else { return nil }
+        let before = pieces.map { ($0, $0.lastWorn) }
+        for item in pieces {
+            item.lastWorn = max(item.lastWorn ?? now, now)
             item.wornCount += 1
         }
         let wear = Wear(day: day, itemIDs: ids, rained: rained)
@@ -139,9 +141,9 @@ final class Wear {
         // SwiftData saves by itself, but seconds later. A lost day can't be rebuilt.
         try? context.save()
         return {
-            for (item, last, count) in before {
-                item.lastWorn = last
-                item.wornCount = count
+            for (item, last) in before {
+                if item.lastWorn == now { item.lastWorn = last }
+                item.wornCount -= 1
             }
             context.delete(wear)
             try? context.save()
