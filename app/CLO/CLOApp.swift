@@ -7,8 +7,8 @@ struct CLOApp: App {
     let container: ModelContainer
     init() {
         Theme.setup()
-        UNUserNotificationCenter.current().delegate = ReminderTap.shared
         do { container = try Self.closet() } catch { fatalError("Couldn't open the closet: \(error)") }
+        ReminderTap.shared.start(container.mainContext)
     }
     var body: some Scene {
         WindowGroup { RootView() }

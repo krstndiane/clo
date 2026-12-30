@@ -179,11 +179,12 @@ fun TodayScreen(app: AppModel) {
         if (LocalDate.now() != today) return app.rollDay()
         val before = closet.data; val ids = Category.entries.mapNotNull { outfit[it]?.id }
         closet.change { wearing(ids, weather?.rainText != null) }
+        val after = closet.data
         // Waits for the toast, so its Undo isn't covered.
         askNext = !data.morning.asked && !data.morning.on
         app.toast = Toast("Have a good day.") {
             askNext = false
-            closet.change { unwearing(ids, before) }
+            closet.change { unwearing(before, after) }
         }
     }
 

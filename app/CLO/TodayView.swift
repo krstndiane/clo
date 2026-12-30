@@ -102,6 +102,7 @@ struct TodayView: View {
         .onAppear(perform: rollDay)
         .onChange(of: phase) { if phase == .active { rollDay() } }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in rollDay() }
+        .onChange(of: day) { history = [] }
         .onChange(of: selected) {
             draftShuffle = 0
             draft = nil
@@ -287,7 +288,6 @@ struct TodayView: View {
         day = key
         shuffles = 0
         stored = Choice()
-        history = []
         if let plan = plans.first(where: { Calendar.current.isDateInToday($0.day) }) {
             stored = Choice(wearing: plan.pieces(from: items))
         } else if promised, let outfit = app.week.on(today)?.outfit, !outfit.isEmpty {
@@ -392,12 +392,12 @@ struct TodayView: View {
     }
 
     private func wear(_ outfit: [Category: Item]) {
-        let undo = Wear.log(outfit, rained: dayWeather?.rainText != nil, in: context)
+        let undo = Wear.log(Category.allCases.compactMap { outfit[$0] }, rained: dayWeather?.rainText != nil, in: context)
         // Waits for the toast, so its Undo isn't covered.
         askNext = !asked && !reminds
         toast = Toast(text: "Have a good day.") {
             askNext = false
-            undo()
+            undo?()
         }
     }
 
