@@ -14,18 +14,23 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -40,21 +45,23 @@ fun Modifier.press(enabled: Boolean = true, role: Role? = Role.Button, label: St
     val source = remember { MutableInteractionSource() }
     val down = remember { Animatable(0f) }
     LaunchedEffect(source) {
-        var sinking: Job? = null
+        var sinking: Job? = null; var rising: Job? = null
         source.interactions.collect { i ->
             when (i) {
-                is PressInteraction.Press -> sinking = launch { down.animateTo(1f, tween(80)) }
+                is PressInteraction.Press -> { rising?.cancel(); sinking = launch { down.animateTo(1f, tween(80)) } }
                 // A quick tap is over within a frame or two. It still sinks all the way first.
-                is PressInteraction.Release, is PressInteraction.Cancel -> { val before = sinking; launch { before?.join(); down.animateTo(0f, spring(0.45f, 700f)) } }
+                is PressInteraction.Release, is PressInteraction.Cancel -> { val before = sinking; rising = launch { before?.join(); down.animateTo(0f, spring(0.45f, 700f)) } }
             }
         }
     }
+    // Only ever with a keyboard: a finger doesn't focus.
+    val focused by source.collectIsFocusedAsState()
     // The tap area stays outside the layer, so it keeps its size while the rest shrinks.
     return clickable(source, null, enabled, label, role, onClick).graphicsLayer {
         val s = 1 - (1 - sink) * down.value
         scaleX = s; scaleY = s
         alpha = 1 - 0.18f * down.value.coerceIn(0f, 1f)
-    }
+    }.then(if (focused) Modifier.border(3.dp, CloColor.Oak, RoundedCornerShape(Radius.Button)) else Modifier)
 }
 
 /** One thing in the place of another: a tab, a filter, a line of text. */

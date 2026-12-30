@@ -13,7 +13,6 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -232,7 +231,7 @@ fun TextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
 fun Toggle(title: String, on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val at by animateFloatAsState(if (on) 1f else 0f, spring(0.7f, 500f)); val touch = LocalHapticFeedback.current
     Row(
-        modifier.fillMaxWidth().toggleable(on, remember { MutableInteractionSource() }, null, role = Role.Switch) { touch.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff); onChange(it) }.heightIn(min = 50.dp).padding(vertical = Space.Xs),
+        modifier.fillMaxWidth().toggleable(on, role = Role.Switch) { touch.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff); onChange(it) }.heightIn(min = 50.dp).padding(vertical = Space.Xs),
         Arrangement.spacedBy(Space.M), Alignment.CenterVertically,
     ) {
         CloText(title, CloType.Body.medium, modifier = Modifier.weight(1f))
