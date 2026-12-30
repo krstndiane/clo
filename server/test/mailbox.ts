@@ -4,7 +4,8 @@ import { Pool } from 'pg'
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 2 })
 pool.on('error', () => {})
-const ready = pool.query('create table if not exists test_mailbox (at timestamptz default now(), email text, type text, event jsonb)')
+// Two instances creating it at once trip over each other. Either way it exists.
+const ready = pool.query('create table if not exists test_mailbox (at timestamptz default now(), email text, type text, event jsonb)').catch(() => {})
 
 export default {
   async fetch(request: Request) {

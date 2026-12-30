@@ -81,13 +81,14 @@ The landing page in `website/` opens with a photographic CLO wordmark that unfol
   - Today: swipeable tops and bottoms or dresses, and shoes, a jacket and bag strip, colour matching, Not this combo, Keep per row, shuffle and swipe with undo, save, wear with undo (kept in a wear diary for the coming monthly recap), live weather and 7-day forecast, dress-code line, uniform days, week planner sheet, which also logs the last 2 days.
   - Closet: Pieces (lit shelves, a named grid per category, edit, "OK for campus", looks that use a piece, progress card under 9 pieces) and Looks (planned or worn status, share as image, plan for a day, post).
   - Add: camera or up to 20 photos, each split into its pieces ("Use as one piece" undoes it), reviewed on one list with Retry, category check and "Add all". On-device background removal and tag guesses.
-  - Community: feed, like (no counts), share, report, block, delete own post, composer from a saved look. Needs Supabase.
+  - Community: feed, like (no counts), share, report, block, delete own post, composer from a saved look. Hidden behind "Coming soon" until it has a server.
   - Monthly recap: a picture of the month's outfits to share, with outfits to leave out and a Night or Day look. On You, and on Today when a month ends.
   - Morning outfit: daily local reminder with a picture and a "Wearing it" button, Home Screen (small, medium) and Lock Screen widgets, seven days ahead.
   - You: pieces waiting for a turn, campus week, weather, premium, email-code sign-in, backup and restore. Username, delete account and stored data are in Privacy and data.
 - 54 unit tests pass. Walked through in the iPhone 17 Pro Simulator.
 - "AI" means Apple's on-device Vision only: background removal, splitting a photo into pieces, a clothing-type guess and a colour name. Outfit picks are rules (weather, dress code, rotation, colour, pairs you skipped or saved), not learning.
-- Not done: Supabase project not connected yet; real-device check of background removal; App Store Connect products for real purchases; moderation review tool for reported posts.
+- Accounts and closet backup run on Neon: emailed codes, backup when CLO closes, restore on a new phone.
+- Not done: Community server; real-device check of background removal; App Store Connect products for real purchases; moderation review tool for reported posts.
 
 ## Android status (2026-12-27)
 

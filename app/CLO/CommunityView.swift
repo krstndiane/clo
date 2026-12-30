@@ -16,14 +16,14 @@ struct CommunityView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             ScreenHeader(title: "Community", subtitle: "Looks from people's own closets") {
-                if cloud.hasServer, cloud.isSignedIn {
+                if cloud.hasCommunity, cloud.isSignedIn {
                     Button("Post a look") {
                         if store.isPremium { composing = true } else { paywall = true }
                     }
                     .buttonStyle(.pill)
                 }
             }
-            if !cloud.hasServer {
+            if !cloud.hasCommunity {
                 Gate(icon: Image("icon-community"), title: "Coming soon", text: "Soon you can see what others wear and share your own looks.")
             } else if !cloud.isSignedIn {
                 Gate(icon: Image("icon-community"), title: "See what others wear",
@@ -133,7 +133,7 @@ struct PostCard: View {
     let onDelete: () -> Void
     @State private var liked: Bool?
 
-    private var isLiked: Bool { liked ?? post.likes.contains { $0.user_id == cloud.userID } }
+    private var isLiked: Bool { liked ?? post.liked }
     private var mine: Bool { post.user_id == cloud.userID }
 
     var body: some View {
@@ -246,7 +246,7 @@ struct Composer: View {
     var body: some View {
         NavigationStack {
             Group {
-                if !cloud.hasServer {
+                if !cloud.hasCommunity {
                     Gate(icon: Image("icon-community"), title: "Coming soon", text: "You can't post yet. You can still share this look from the Looks screen.")
                 } else if !cloud.isSignedIn {
                     Gate(icon: Image("icon-community"), title: "Sign in to post", text: "Posting needs an account. You can still share this look from the Looks screen.")

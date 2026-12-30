@@ -14,20 +14,11 @@ xcodebuild -project CLO.xcodeproj -scheme CLO -destination 'id=<device-udid>' -d
 xcrun devicectl device install app --device <device-udid> /tmp/clo-dd-dev/Build/Products/Debug-iphoneos/CLO.app
 ```
 
-## Neon (accounts)
+## Neon (accounts and backup)
 
 Fill in `NEON_AUTH_URL` and `NEON_API_URL` in `Config.xcconfig` (see `../server/README.md`). Without them there is no sign-in and the app works offline.
 
 The live test signs in on the server's test copy. It needs the addresses in `../server/README.md`, each with `TEST_RUNNER_` in front.
-
-## Supabase (backup, community; being replaced by Neon)
-
-1. Create a free project at supabase.com.
-2. SQL Editor: run `../supabase/schema.sql`.
-3. Authentication > Email Templates > Magic Link: put `{{ .Token }}` in the body so emails carry a 6-digit code.
-4. Copy `Config.example.xcconfig` to `Config.xcconfig` and fill in the Project URL and anon key (Project Settings > API). Then `xcodegen generate` and rebuild.
-
-Without it the app works offline; Community and sign-in show a setup note.
 
 ## Premium
 
@@ -48,7 +39,8 @@ Build and test from the repo root: `make ios`, `make ios-test`.
 | `CLO/Splitter.swift` | Finds each piece in a photo and guesses its type (Vision) |
 | `CLO/Tagger.swift` | Photo to cutout, colour and tags |
 | `CLO/Neon.swift` | Sign-in and calls to `../server` |
-| `CLO/Cloud.swift` | Who is signed in, backup/restore, community |
+| `CLO/Cloud.swift` | Who is signed in, and when to back up, bring back or ask |
+| `CLO/Backup.swift` | The closet as the account keeps it, shared with Android |
 | `CLO/Store.swift` | Premium (StoreKit 2) and the 30-piece free cap |
 | `CLO/*View.swift` | Onboarding, Today, Closet, Looks, Add, Community, You |
 

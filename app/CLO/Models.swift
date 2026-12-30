@@ -51,8 +51,8 @@ final class Item {
     var wornCount = 0
     /// False for pieces campus rules don't allow (shorts, slippers, sleeveless).
     var campusOK = true
-    /// Photo is in the account backup.
-    var uploaded = false
+    /// What the account calls this picture: a photo's name, or one of CLO's pieces. Nil until the first backup.
+    var photoName: String?
     /// CLO's own piece, not the person's. Never counts in a recap.
     var sample = false
 
@@ -351,6 +351,7 @@ enum Sample {
         ("sample-tote", "Canvas tote", .bag, "Cream", .light),
     ]
 
+    static let assets = Set(pieces.map(\.asset))
     static var starter: ArraySlice<(asset: String, name: String, category: Category, color: String, warmth: Warmth)> { pieces.prefix(9) }
 
     /// Skips the ones already there. Returns how many were added.
@@ -367,6 +368,10 @@ enum Sample {
         }
         return added
     }
+
+    private static let art = Dictionary(pieces.compactMap { p in UIImage(named: p.asset)?.pngData().map { ($0, p.asset) } }) { a, _ in a }
+    /// Which of CLO's pieces this is, going by the picture.
+    static func asset(of item: Item) -> String? { item.sample ? art[item.imageData] : nil }
 
     /// For closets from before `sample` existed. Goes by the picture: a name can be changed, or be the same as one of the person's own.
     static func mark(in context: ModelContext) throws {

@@ -62,6 +62,14 @@ struct RootView: View {
         Group {
             if onboarded { MainTabs().modifier(MorningKeeper()) } else { WelcomeView() }
         }
+        .overlay {
+            if cloud.isRestoring {
+                ProgressView("Getting your closet…")
+                    .font(.dm(16)).tint(.walnut).foregroundStyle(Color.walnut)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.cream.opacity(0.94).ignoresSafeArea())
+            }
+        }
         .environment(app)
         .environment(weather)
         .environment(cloud)
@@ -72,8 +80,15 @@ struct RootView: View {
         .onOpenURL { _ in app.showToday() }
         .onReceive(NotificationCenter.default.publisher(for: ReminderTap.opened)) { _ in app.showToday() }
         .task { await cloud.listen() }
-        .onChange(of: phase) {
-            if phase == .background, cloud.isSignedIn { Task { try? await cloud.backup(context) } }
+        .onChange(of: phase, initial: true) {
+            guard phase != .inactive, cloud.isSignedIn, onboarded else { return }
+            // iOS gives a few more seconds after the app closes. Whatever doesn't fit is sent next time.
+            var task = UIBackgroundTaskIdentifier.invalid
+            task = UIApplication.shared.beginBackgroundTask { UIApplication.shared.endBackgroundTask(task) }
+            Task {
+                await cloud.keepUp(context)
+                UIApplication.shared.endBackgroundTask(task)
+            }
         }
         .task { await store.listen() }
         .task { await store.refresh() }

@@ -31,10 +31,19 @@ export function callAs(token: string | null) {
     })
 }
 
+async function codeFor(email: string) {
+  for (let i = 0; i < 20; i++) {
+    const res = await fetch(`${mailbox}?email=${encodeURIComponent(email)}`)
+    if (res.ok) return res.text()
+    await new Promise((r) => setTimeout(r, 250))
+  }
+  throw new Error(`No code arrived for ${email}`)
+}
+
 /** Signs in the way a person does: ask for a code, read it, type it. */
 export async function signIn(email = newAddress()) {
   assert.equal((await authPost('/email-otp/send-verification-otp', { email, type: 'sign-in' })).status, 200)
-  const otp = await (await fetch(`${mailbox}?email=${encodeURIComponent(email)}`)).text()
+  const otp = await codeFor(email)
   const { status, cookie } = await authPost('/sign-in/email-otp', { email, otp })
   assert.equal(status, 200)
   const token = await tokenFor(cookie)
