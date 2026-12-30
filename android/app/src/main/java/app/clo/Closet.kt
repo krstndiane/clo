@@ -33,7 +33,7 @@ data class Data(
     val shuffles: Int = 0,
     val sky: Sky = Sky(),
     val morning: MorningPrefs = MorningPrefs(),
-    /** The wear diary, oldest first. */
+    /** The wear diary, in the order it was written. A past day can be logged late. */
     val wears: List<Wear> = emptyList(),
 ) {
     val taste get() = Taste(clashes, looks)
@@ -50,11 +50,24 @@ data class Data(
     /** "Wearing it" on a reminder. It belongs to the reminder's day, even when tapped after midnight. */
     fun wearing(promise: Promise, now: Long = System.currentTimeMillis()): Data {
         val pieces = items.pick(promise.ids); val isToday = promise.day == now.localDate
-        val worn = wearing(if (pieces.isEmpty()) emptyList() else promise.ids, promise.rained, if (isToday) now else promise.day.millis + 12 * 3_600_000L)
+        val worn = wearing(if (pieces.isEmpty()) emptyList() else promise.ids, promise.rained, if (isToday) now else promise.day.noon)
         if (worn == this || !isToday) return worn
         // Today shows what was put on, with nothing added, even if it was shuffled since or hasn't been opened yet.
         val outfit = pieces.associate { it.category to it.id }
         return worn.copy(day = promise.day.toString(), shuffles = 0, choice = Choice().restore(outfit, Category.extras.filter { it !in outfit }.toSet()))
+    }
+
+    /** Takes an entry back, however old. A piece goes back to the day before that it was worn, if the diary knows one. */
+    fun without(wear: Wear): Data {
+        val left = wears - wear
+        return copy(wears = left, items = items.map { i ->
+            if (i.id !in wear.itemIDs) return@map i
+            val count = maxOf(0, i.wornCount - 1); val before = left.filter { i.id in it.itemIDs }.maxOfOrNull { it.day }
+            i.copy(wornCount = count, 
+                // Worn again since: that stays the last time.
+                lastWorn = if (count == 0) null else if (i.lastWorn == null || i.lastWorn.localDate > wear.day) i.lastWorn else before?.noon ?: i.lastWorn,
+            )
+        })
     }
 
     /** Takes back what one [wearing] did between [before] and [after], whatever was logged since. */

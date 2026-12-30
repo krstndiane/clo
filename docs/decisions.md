@@ -2,6 +2,7 @@
 
 Newest first. One line each, with the date.
 
+- 2026-12-31 The week planner starts two days back. Tapping a past day opens it on the rack to log what was worn, or to remove an entry made by mistake. Dress codes don't limit a past day, and its rain comes from the forecast's own past days. Two days only: further back, people guess.
 - 2026-12-31 CLO signs people in with Neon's managed sign-in, called straight from the app. It worked from a phone app, so the fallback in `docs/neon-plan.md` isn't needed. The session is a cookie that iOS keeps. Deleting an account is a call to our own function, because Neon has none. Backup and Community stay off until their steps.
 - 2026-12-31 Android moves and can be felt: whatever is tapped sinks and springs back, tabs, pages, filters and menus slide or fade, the actions that matter give a small vibration, and clothes swing on their hangers after "Wear this". Screens take no taps while they move. All of it stops when the phone's animations are off.
 - 2026-12-31 The morning reminder has a "Wearing it" button that logs its outfit without opening CLO. It logs what the reminder showed, for that reminder's day, even when tapped after midnight. On iPhone the phone has to be unlocked, because the closet can't be read after a restart until then.

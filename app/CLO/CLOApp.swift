@@ -32,6 +32,8 @@ final class AppModel {
     var addCategory: Category?
     /// The day on the Today rack. Later days are for planning.
     var rackDay = Date.now.startOfDay
+    /// The day it was when Today last looked, so midnight can tell a chosen past day from an old today.
+    var today = Date.now.startOfDay
     /// What the reminder and the widget show for the next seven days.
     var week = MorningStore.load()
 

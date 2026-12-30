@@ -198,6 +198,8 @@ fun lookStatus(look: Look, pieces: List<Item>, plans: List<Plan>, today: LocalDa
 
 // Days are where the person is. UTC would still be yesterday in Manila until 8 AM.
 val LocalDate.millis get() = atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+/** For a piece put on some time that day. */
+val LocalDate.noon get() = atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 val Long.localDate: LocalDate get() = Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDate()
 
 /** The app speaks English, so its dates do too. */

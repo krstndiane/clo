@@ -50,9 +50,11 @@ class AppModel private constructor(val context: Context) {
     /** Starts a new day from its plan, or from what the reminder or the widget already said. */
     fun rollDay() {
         // The reminder's button may have started the day already.
-        if (today != LocalDate.now()) history.clear()
-        today = LocalDate.now()
-        if (rackDay < today) rackDay = today
+        if (today != LocalDate.now()) {
+            history.clear()
+            today = LocalDate.now()
+            if (rackDay < today) rackDay = today
+        }
         val d = closet.data
         if (d.day == today.toString()) return
         val plan = d.plans.find { it.day == today }

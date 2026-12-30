@@ -401,6 +401,31 @@ struct StylistTests {
         #expect(try onDisk() == [0, 0])
     }
 
+    @Test func aPickedWeatherIsNotAboutYesterday() {
+        let store = WeatherStore(), was = store.mode, yesterday = Calendar.current.date(byAdding: .day, value: -1, to: today)!
+        defer { store.mode = was }
+        store.mode = .rainy
+        #expect(store.on(today)?.rainText != nil && store.on(yesterday) == store.days[Plan.key(yesterday)])
+    }
+
+    @Test func aPastDayCanBeLoggedAndTakenBack() throws {
+        let c = container.mainContext, tee = item("Tee", .top), jeans = item("Jeans", .bottom), knit = item("Knit", .top)
+        func day(_ i: Int) -> Date { Wear.noon(Calendar.current.date(byAdding: .day, value: i, to: today)!) }
+        _ = Wear.log([tee, jeans], rained: false, at: day(-2), in: c)
+        // Logged late, after today: today stays the last time the jeans were worn.
+        _ = Wear.log([knit, jeans], rained: false, at: day(0), in: c)
+        _ = Wear.log([tee, jeans], rained: true, at: day(-1), in: c)
+        #expect(jeans.wornCount == 3 && jeans.lastWorn == day(0) && tee.lastWorn == day(-1))
+        try Wear.remove(#require(diary().first { $0.day == Plan.key(day(-1)) }), in: c)
+        #expect(try diary().count == 2 && tee.wornCount == 1 && tee.lastWorn == day(-2) && jeans.lastWorn == day(0))
+        try Wear.remove(#require(diary().first), in: c)
+        #expect(tee.wornCount == 0 && tee.lastWorn == nil && jeans.wornCount == 1)
+        // Worn before the diary began, so the day before isn't known.
+        knit.wornCount = 5
+        try Wear.remove(#require(diary().first), in: c)
+        #expect(try diary().isEmpty && knit.wornCount == 4 && knit.lastWorn == day(0))
+    }
+
     @Test func theDiaryChangesDayAtLocalMidnight() throws {
         let outfit = [item("Dress", .dress), item("Flats", .shoes)]
         let newYear = try #require(Calendar.current.date(from: DateComponents(year: 2027, month: 1, day: 1)))
