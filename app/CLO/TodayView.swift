@@ -11,6 +11,7 @@ struct TodayView: View {
     @Query private var looks: [Look]
     @Query private var plans: [Plan]
     @Query private var clashes: [Clash]
+    @Query private var wears: [Wear]
     @AppStorage("today.day") private var day = ""
     @AppStorage("today.shuffles") private var shuffles = 0
     @AppStorage(Choice.key) private var stored = Choice()
@@ -239,7 +240,7 @@ struct TodayView: View {
 
     private func actions(_ rack: Rack) -> some View {
         let outfit = rack.outfit
-        let worn = !outfit.isEmpty && outfit.values.allSatisfy { ($0.lastWorn ?? .distantPast) >= today }
+        let ids = Set(outfit.values.map(\.id)), key = Plan.key(today), worn = wears.contains { $0.isFor(ids, on: key) }
         return HStack(spacing: 10) {
             Button { shuffle(rack) } label: { Label("Shuffle", image: "icon-shuffle") }
                 .buttonStyle(.outline)
@@ -391,19 +392,12 @@ struct TodayView: View {
     }
 
     private func wear(_ outfit: [Category: Item]) {
-        let before = outfit.values.map { ($0, $0.lastWorn, $0.wornCount) }
-        for item in outfit.values {
-            item.lastWorn = .now
-            item.wornCount += 1
-        }
+        let undo = Wear.log(outfit, rained: dayWeather?.rainText != nil, in: context)
         // Waits for the toast, so its Undo isn't covered.
         askNext = !asked && !reminds
         toast = Toast(text: "Have a good day.") {
             askNext = false
-            for (item, last, count) in before {
-                item.lastWorn = last
-                item.wornCount = count
-            }
+            undo()
         }
     }
 

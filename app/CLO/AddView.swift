@@ -16,7 +16,12 @@ struct Draft: Identifiable {
     /// Nil until guessed or chosen; the row asks for it.
     var category: Category?
     var color = ""
-    var warmth = Warmth.medium
+    /// Nil until chosen, so it follows the category.
+    var chosenWarmth: Warmth?
+    var warmth: Warmth {
+        get { chosenWarmth ?? category?.usualWarmth ?? .medium }
+        set { chosenWarmth = newValue }
+    }
     var closed = true
     var campusOK = true
 

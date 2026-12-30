@@ -33,9 +33,25 @@ data class Data(
     val shuffles: Int = 0,
     val sky: Sky = Sky(),
     val morning: MorningPrefs = MorningPrefs(),
+    /** The wear diary, oldest first. */
+    val wears: List<Wear> = emptyList(),
 ) {
     val taste get() = Taste(clashes, looks)
     val hasRoom get() = items.size < FREE_LIMIT
+
+    fun wore(ids: Collection<String>, day: LocalDate) = wears.any { it.day == day && it.itemIDs.toSet() == ids.toSet() }
+
+    /** Counts the pieces as worn and writes the diary, once per outfit per day. */
+    fun wearing(ids: List<String>, rained: Boolean, now: Long = System.currentTimeMillis()): Data {
+        if (ids.isEmpty() || wore(ids, now.localDate)) return this
+        return copy(items = items.map { if (it.id in ids) it.copy(lastWorn = now, wornCount = it.wornCount + 1) else it }, wears = wears + Wear(now.localDate, ids, rained))
+    }
+
+    /** Takes back one [wearing], given the closet from before it. Anything else that changed since stays. */
+    fun unwearing(ids: List<String>, before: Data) = copy(
+        items = items.map { i -> before.items.find { it.id == i.id && it.id in ids }?.let { i.copy(lastWorn = it.lastWorn, wornCount = it.wornCount) } ?: i },
+        wears = wears.filter { w -> w.itemIDs != ids || w in before.wears },
+    )
 
     companion object { const val FREE_LIMIT = 30 }
 }
@@ -182,11 +198,12 @@ class Closet(private val dir: File, private val store: (File, ByteArray) -> Unit
             .put("onboarded", d.onboarded).put("codes", d.codes).put("day", d.day).put("choice", d.choice.raw).put("shuffles", d.shuffles)
             .put("items", JSONArray(d.items.map { i ->
                 JSONObject().put("id", i.id).put("name", i.name).put("category", i.category.raw).put("color", i.color).put("warmth", i.warmth.raw)
-                    .put("closed", i.closed).put("image", i.image).put("added", i.added).put("lastWorn", i.lastWorn).put("wornCount", i.wornCount).put("campusOK", i.campusOK)
+                    .put("closed", i.closed).put("image", i.image).put("added", i.added).put("lastWorn", i.lastWorn).put("wornCount", i.wornCount).put("campusOK", i.campusOK).put("sample", i.sample)
             }))
             .put("looks", JSONArray(d.looks.map { JSONObject().put("id", it.id).put("items", JSONArray(it.itemIDs)).put("saved", it.saved) }))
             .put("plans", JSONArray(d.plans.map { JSONObject().put("day", it.day.toString()).put("items", JSONArray(it.itemIDs)) }))
             .put("clashes", JSONArray(d.clashes.map { JSONArray(listOf(it.a, it.b)) }))
+            .put("wears", JSONArray(d.wears.map { JSONObject().put("day", it.day.toString()).put("items", JSONArray(it.itemIDs)).put("rained", it.rained) }))
             .put("weather", JSONObject().put("mode", d.sky.mode.title).put("live", d.sky.live?.json()).put("usesLocation", d.sky.usesLocation)
                 .put("days", JSONObject().also { o -> d.sky.days.forEach { (day, w) -> o.put(day.toString(), w.json()) } }))
             .put("morning", JSONObject().put("on", d.morning.on).put("minutes", d.morning.minutes).put("asked", d.morning.asked).put("promised", d.morning.promised))
@@ -199,12 +216,16 @@ class Closet(private val dir: File, private val store: (File, ByteArray) -> Unit
                     Item(
                         i.getString("name"), Category.of(i.getString("category")) ?: Category.Top, i.getString("color"), Warmth.of(i.getString("warmth")) ?: Warmth.Medium,
                         i.getBoolean("closed"), i.getString("image"), i.getString("id"), i.getLong("added"),
-                        if (i.has("lastWorn")) i.getLong("lastWorn") else null, i.getInt("wornCount"), i.getBoolean("campusOK"),
+                        if (i.has("lastWorn")) i.getLong("lastWorn") else null, i.getInt("wornCount"), i.getBoolean("campusOK"), 
+                        // Before this was saved, only CLO's own pictures were webp.
+                        i.optBoolean("sample", i.getString("image").endsWith(".webp")),
                     )
                 },
                 looks = j.getJSONArray("looks").map { getJSONObject(it) }.map { Look(it.getJSONArray("items").strings(), it.getLong("saved"), it.getString("id")) },
                 plans = j.getJSONArray("plans").map { getJSONObject(it) }.map { Plan(LocalDate.parse(it.getString("day")), it.getJSONArray("items").strings()) },
                 clashes = j.getJSONArray("clashes").map { getJSONArray(it) }.map { p -> Pair.of(p.getString(0), p.getString(1)) },
+                // Closets from before the diary have none.
+                wears = j.optJSONArray("wears")?.map { getJSONObject(it) }.orEmpty().map { Wear(LocalDate.parse(it.getString("day")), it.getJSONArray("items").strings(), it.getBoolean("rained")) },
                 codes = j.getString("codes"),
                 day = j.getString("day"),
                 choice = Choice.of(j.getString("choice")) ?: Choice(),

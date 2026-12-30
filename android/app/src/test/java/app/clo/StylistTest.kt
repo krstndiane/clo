@@ -258,6 +258,7 @@ class StylistTest {
         val d = Data(
             true, listOf(a, b), listOf(Look(listOf(a.id, b.id))), listOf(Plan(today, listOf(a.id))), listOf(Pair.of(a.id, b.id)), "FCCCCUF", today.toString(),
             Choice.keeping(mapOf(Category.Top to a.id)), 4, Sky(WeatherMode.Rainy, hot.copy(rainAt = 9, place = "Manila"), mapOf(today to cool), true), MorningPrefs(true, 400, true, true),
+            listOf(Wear(today, listOf(a.id, b.id), true)),
         )
         assertEquals(d, Closet.read(JSONObject(Closet.json(d).toString())))
         assertEquals(Data(), Closet.read(Closet.json(Data())))
@@ -270,6 +271,46 @@ class StylistTest {
         File(folder, "closet.json").writeText("{half")
         assertEquals(Data(), Closet(folder).data)
         assertEquals("{half", folder.listFiles()!!.single { it.name.startsWith("closet-unreadable") }.readText())
+    }
+
+    @Test fun aClosetFromBeforeTheDiaryOpens() {
+        val ours = item("Work shirt", Category.Top).copy(image = "1.webp"); val mine = item("Blue oxford", Category.Top, Warmth.Light, color = "Blue").copy(image = "2.jpg")
+        val old = Closet.json(Data(items = listOf(ours, mine))).apply { remove("wears"); getJSONArray("items").map { getJSONObject(it) }.forEach { it.remove("sample") } }
+        assertEquals(Data(items = listOf(ours.copy(sample = true), mine)), Closet.read(old))
+    }
+
+    @Test fun warmthFollowsTheKindUntilChosen() {
+        val d = Draft(File("photo"))
+        assertEquals(Warmth.Medium, d.warmth)
+        assertEquals(Warmth.Light, d.copy(category = Category.Top).warmth)
+        assertEquals(Warmth.Warm, d.copy(category = Category.Jacket).warmth)
+        assertEquals(Warmth.Medium, d.copy(category = Category.Jacket, chosenWarmth = Warmth.Medium).copy(category = Category.Dress).warmth)
+    }
+
+    // Wear diary
+
+    @Test fun wearingIsLoggedOncePerOutfitPerDay() {
+        val tee = item("Tee", Category.Top); val knit = item("Knit", Category.Top); val jeans = item("Jeans", Category.Bottom)
+        val a = listOf(tee.id, jeans.id); val b = listOf(knit.id, jeans.id); val noon = today.millis + 12 * hour
+        val start = Data(items = listOf(tee, knit, jeans))
+        val first = start.wearing(a, true, noon)
+        assertEquals(listOf(Wear(today, a, true)), first.wears)
+        val again = first.wearing(a, false, noon)
+        assertEquals(first, again)
+        // Undoing the second tap leaves what the first one wrote.
+        assertEquals(first, again.unwearing(a, first))
+        val other = first.wearing(b, false, noon)
+        assertEquals(2, other.wears.size)
+        assertEquals(2, other.items.last().wornCount)
+        assertEquals(first, other.unwearing(b, first))
+        assertEquals(start, first.unwearing(a, start))
+        assertEquals(start.copy(shuffles = 3), first.copy(shuffles = 3).unwearing(a, start))
+    }
+
+    @Test fun theDiaryChangesDayAtLocalMidnight() {
+        val dress = item("Dress", Category.Dress); val newYear = LocalDate.of(2027, 1, 1)
+        val d = listOf(-1L, 0L, 7 * hour).fold(Data(items = listOf(dress))) { d, t -> d.wearing(listOf(dress.id), false, newYear.millis + t) }
+        assertEquals(listOf(newYear.minusDays(1), newYear), d.wears.map { it.day })
     }
 
     // Weather

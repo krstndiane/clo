@@ -4,6 +4,25 @@ import Testing
 import UIKit
 @testable import CLO
 
+/// A piece as it was saved before `sample` existed. The stored entity is named after the class, so it has to be `Item`.
+enum Before {
+    @Model final class Item {
+        var id = UUID()
+        var name = ""
+        var categoryRaw = ""
+        var color = ""
+        var warmthRaw = "Light"
+        var closed = true
+        @Attribute(.externalStorage) var imageData = Data()
+        var added = Date.now
+        var lastWorn: Date?
+        var wornCount = 0
+        var campusOK = true
+        var uploaded = false
+        init() {}
+    }
+}
+
 @MainActor
 struct StylistTests {
     typealias Kind = CLO.Category
@@ -11,7 +30,12 @@ struct StylistTests {
         Stylist.pick(items, weather: weather, choice: choice, shuffle: shuffle, day: day, today: today, code: code, taste: taste).outfit
     }
 
-    let container = try! ModelContainer(for: Item.self, Look.self, Plan.self, Clash.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+    let container = {
+        let c = try! ModelContainer(for: Item.self, Look.self, Plan.self, Clash.self, Wear.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        // SwiftData traps if the app goes inactive while a container with changes is being freed. Tests free one each; the app never does.
+        c.mainContext.autosaveEnabled = false
+        return c
+    }()
     let today = Calendar.current.startOfDay(for: .now)
 
     func item(_ name: String, _ c: CLO.Category, _ w: Warmth = .medium, closed: Bool = true, color: String = "") -> Item {
@@ -311,11 +335,10 @@ struct StylistTests {
         let url = FileManager.default.temporaryDirectory.appending(path: "older-\(UUID()).store")
         let photo = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0) }), top = UUID(), bottom = UUID()
         try autoreleasepool {
-            let old = try ModelContainer(for: Item.self, Look.self, Plan.self, configurations: ModelConfiguration(url: url))
+            let old = try ModelContainer(for: Before.Item.self, Look.self, Plan.self, configurations: ModelConfiguration(url: url))
             for (id, name, c) in [(top, "Purple top", Kind.top), (bottom, "Blue bottom", .bottom)] {
-                let i = Item(name: name, category: c, color: "Purple", warmth: .light, imageData: photo)
-                i.id = id
-                i.wornCount = 3
+                let i = Before.Item()
+                (i.id, i.name, i.categoryRaw, i.color, i.wornCount, i.imageData) = (id, name, c.rawValue, "Purple", 3, photo)
                 old.mainContext.insert(i)
             }
             old.mainContext.insert(Look(itemIDs: [top, bottom]))
@@ -324,12 +347,91 @@ struct StylistTests {
         }
         let new = try CLOApp.closet(at: url)
         let items = try new.mainContext.fetch(FetchDescriptor<Item>())
-        #expect(items.count == 2 && items.allSatisfy { $0.imageData == photo && $0.wornCount == 3 })
+        #expect(Set(items.map(\.id)) == [top, bottom] && items.allSatisfy { $0.imageData == photo && $0.wornCount == 3 })
         #expect(try new.mainContext.fetchCount(FetchDescriptor<Look>()) == 1)
         #expect(try new.mainContext.fetchCount(FetchDescriptor<Plan>()) == 1)
         new.mainContext.insert(Clash(Pair(top, bottom)))
         try new.mainContext.save()
         #expect(try new.mainContext.fetchCount(FetchDescriptor<Clash>()) == 1)
+        #expect(try new.mainContext.fetchCount(FetchDescriptor<Wear>()) == 0 && items.allSatisfy { !$0.sample })
+    }
+
+    @Test func warmthFollowsTheKindUntilChosen() {
+        var d = Draft(source: Data())
+        #expect(d.warmth == .medium)
+        d.category = .top
+        #expect(d.warmth == .light)
+        d.category = .jacket
+        #expect(d.warmth == .warm)
+        d.warmth = .medium
+        d.category = .dress
+        #expect(d.warmth == .medium)
+    }
+
+    // MARK: Wear diary
+
+    private func diary() throws -> [Wear] { try container.mainContext.fetch(FetchDescriptor<Wear>(sortBy: [SortDescriptor(\.day)])) }
+
+    @Test func wearingIsLoggedOncePerOutfitPerDay() throws {
+        let c = container.mainContext
+        let a: [Kind: Item] = [.top: item("Tee", .top), .bottom: item("Jeans", .bottom), .shoes: item("Sneakers", .shoes)]
+        var b = a
+        b[.top] = item("Knit", .top)
+        let first = Wear.log(a, rained: true, at: today, in: c)
+        let again = Wear.log(a, rained: false, at: today, in: c)
+        #expect(try diary().count == 1 && diary()[0].rained && diary()[0].day == Plan.key(today))
+        #expect(try Set(diary()[0].itemIDs) == Set(a.values.map(\.id)))
+        #expect(a[.top]?.wornCount == 1)
+        // Undoing the second tap leaves what the first one wrote.
+        again()
+        #expect(try diary().count == 1 && a[.top]?.wornCount == 1)
+        let other = Wear.log(b, rained: false, at: today, in: c)
+        #expect(try diary().count == 2 && a[.shoes]?.wornCount == 2)
+        other()
+        first()
+        #expect(try diary().isEmpty && a.values.allSatisfy { $0.wornCount == 0 && $0.lastWorn == nil })
+    }
+
+    /// Closing CLO right after the tap must not lose the day.
+    @Test func wearingAndUndoAreOnDiskAtOnce() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "diary-\(UUID()).store")
+        let app = try CLOApp.closet(at: url), tee = Item(name: "Tee", category: .top, color: "", warmth: .light, imageData: Data())
+        app.mainContext.insert(tee)
+        func onDisk() throws -> [Int] {
+            let c = ModelContext(try CLOApp.closet(at: url))
+            return [try c.fetchCount(FetchDescriptor<Wear>()), try c.fetch(FetchDescriptor<Item>()).first?.wornCount ?? -1]
+        }
+        let undo = Wear.log([.top: tee], rained: false, in: app.mainContext)
+        #expect(try onDisk() == [1, 1])
+        undo()
+        #expect(try onDisk() == [0, 0])
+    }
+
+    @Test func theDiaryChangesDayAtLocalMidnight() throws {
+        let outfit: [Kind: Item] = [.dress: item("Dress", .dress), .shoes: item("Flats", .shoes)]
+        let newYear = try #require(Calendar.current.date(from: DateComponents(year: 2027, month: 1, day: 1)))
+        for t in [newYear - 1, newYear, newYear + 7 * 3600] { _ = Wear.log(outfit, rained: false, at: t, in: container.mainContext) }
+        #expect(try diary().map(\.day) == ["2026-12-31", "2027-01-01"])
+    }
+
+    @Test func aDeletedPieceLeavesItsDay() throws {
+        let tee = item("Tee", .top), jeans = item("Jeans", .bottom)
+        _ = Wear.log([.top: tee, .bottom: jeans], rained: false, in: container.mainContext)
+        container.mainContext.delete(tee)
+        try container.mainContext.save()
+        #expect(try diary().count == 1 && diary()[0].itemIDs.contains(jeans.id))
+    }
+
+    @Test func onlyCLOsOwnPiecesAreMarkedAsSamples() throws {
+        let c = container.mainContext, mine = item("Black skirt", .bottom, .light, color: "Black")
+        Sample.load(into: c)
+        // An older closet, with one of ours renamed.
+        let ours = try c.fetch(FetchDescriptor<Item>()).filter { $0.id != mine.id }
+        #expect(ours.count == Sample.pieces.count && ours.allSatisfy(\.sample))
+        ours.forEach { $0.sample = false }
+        ours[0].name = "Work shirt"
+        try Sample.mark(in: c)
+        #expect(ours.allSatisfy(\.sample) && !mine.sample)
     }
 
     // MARK: Splitting a photo

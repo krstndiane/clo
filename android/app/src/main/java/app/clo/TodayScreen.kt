@@ -175,13 +175,15 @@ fun TodayScreen(app: AppModel) {
     }
 
     fun wear() {
-        val before = outfit.values.associate { it.id to (it.lastWorn to it.wornCount) }
-        closet.change { copy(items = items.map { if (it.id in before) it.copy(lastWorn = System.currentTimeMillis(), wornCount = it.wornCount + 1) else it }) }
+        // Midnight passed with Today open: this is yesterday's outfit.
+        if (LocalDate.now() != today) return app.rollDay()
+        val before = closet.data; val ids = Category.entries.mapNotNull { outfit[it]?.id }
+        closet.change { wearing(ids, weather?.rainText != null) }
         // Waits for the toast, so its Undo isn't covered.
         askNext = !data.morning.asked && !data.morning.on
         app.toast = Toast("Have a good day.") {
             askNext = false
-            closet.change { copy(items = items.map { i -> before[i.id]?.let { (last, n) -> i.copy(lastWorn = last, wornCount = n) } ?: i }) }
+            closet.change { unwearing(ids, before) }
         }
     }
 
@@ -253,7 +255,7 @@ fun TodayScreen(app: AppModel) {
                 else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlineButton("Shuffle", ::shuffle, Modifier.weight(0.4f), icon = R.drawable.ic_shuffle, enabled = canShuffle(rack, isToday))
                     val main = Modifier.weight(0.6f)
-                    val worn = pieces.all { (it.lastWorn ?: 0) >= today.millis }
+                    val worn = data.wore(rack.ids.values, today)
                     when {
                         isToday && worn -> FilledButton("Worn today", {}, main, icon = R.drawable.ic_check, enabled = false)
                         isToday -> FilledButton("Wear this", ::wear, main)

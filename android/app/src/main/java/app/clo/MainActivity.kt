@@ -79,6 +79,7 @@ private fun Root(app: AppModel) {
         Morning.sync(app)
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { Morning.sync(app) }
+    LaunchedEffect(app.today) { delay(app.today.plusDays(1).millis - System.currentTimeMillis() + 500); app.rollDay() }
     LaunchedEffect(data) { delay(1200); app.rollDay(); Morning.sync(app) }
     LaunchedEffect(app.closet.unsaved) { if (app.closet.unsaved) app.toast = Toast(AppModel.NO_SPACE) }
     CloScreen {

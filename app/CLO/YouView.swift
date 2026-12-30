@@ -242,6 +242,7 @@ struct PrivacyView: View {
                 try? context.delete(model: Look.self)
                 try? context.delete(model: Plan.self)
                 try? context.delete(model: Clash.self)
+                try? context.delete(model: Wear.self)
                 UserDefaults.standard.removeObject(forKey: Choice.key)
                 Morning.clear()
                 cloud.phoneWiped()
