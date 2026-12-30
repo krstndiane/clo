@@ -31,8 +31,16 @@ final class Neon {
     }
 
     func verify(email: String, code: String) async throws -> User {
+        try signedIn(try await post("sign-in/email-otp", ["email": email, "otp": code]))
+    }
+
+    func verify(google: GoogleSignIn.Token) async throws -> User {
+        struct Body: Encodable { let provider = "google"; let idToken: [String: String] }
+        return try signedIn(try await post("sign-in/social", Body(idToken: ["token": google.value, "nonce": google.nonce])))
+    }
+
+    private func signedIn(_ data: Data) throws -> User {
         struct Reply: Decodable { let user: User }
-        let data = try await post("sign-in/email-otp", ["email": email, "otp": code])
         session += 1
         token = nil
         return try JSONDecoder().decode(Reply.self, from: data).user
@@ -49,7 +57,7 @@ final class Neon {
     func signOut() async {
         let cookies = HTTPCookieStorage.shared.cookies(for: auth) ?? []
         forget()
-        _ = try? await post("sign-out", [:], cookies: cookies)
+        _ = try? await post("sign-out", [String: String](), cookies: cookies)
     }
 
     // MARK: Server
@@ -155,7 +163,7 @@ final class Neon {
     }
 
     @discardableResult
-    private func post(_ path: String, _ body: [String: String], cookies: [HTTPCookie]? = nil) async throws -> Data {
+    private func post(_ path: String, _ body: some Encodable, cookies: [HTTPCookie]? = nil) async throws -> Data {
         var request = URLRequest(url: auth.appending(path: path))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")

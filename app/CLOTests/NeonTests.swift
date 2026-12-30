@@ -83,3 +83,22 @@ struct SampleTests {
         #expect(Sample.load(into: context) == 0)
     }
 }
+
+struct GoogleSignInTests {
+    private let google = GoogleSignIn(info: ["GoogleClientID": "1-ios.apps.googleusercontent.com", "GoogleServerClientID": "1-web.apps.googleusercontent.com"])
+
+    @Test func asksGoogleOnlyForNameAndEmail() throws {
+        let page = try #require(google).page(state: "s", nonce: "n", verifier: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
+        let items = Dictionary(uniqueKeysWithValues: try #require(URLComponents(url: page, resolvingAgainstBaseURL: false)?.queryItems).map { ($0.name, $0.value) })
+        #expect(items["scope"] == "openid email profile" && items["redirect_uri"] == "com.googleusercontent.apps.1-ios:/oauth2redirect")
+        // The example in RFC 7636.
+        #expect(items["code_challenge"] == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+        #expect(GoogleSignIn(info: ["GoogleClientID": "", "GoogleServerClientID": ""]) == nil)
+    }
+
+    @Test func takesOnlyTheAnswerToItsOwnQuestion() {
+        func code(_ s: String) -> String? { GoogleSignIn.code(in: URL(string: "x:/oauth2redirect?" + s)!, state: "mine") }
+        #expect(code("state=mine&code=abc") == "abc")
+        #expect(code("state=other&code=abc") == nil && code("code=abc") == nil && code("state=mine&error=access_denied") == nil)
+    }
+}

@@ -4,5 +4,9 @@
 NEON_AUTH_URL = https:/$()/YOUR-PROJECT.neonauth.REGION.aws.neon.tech/neondb/auth
 NEON_API_URL = https:/$()/YOUR-BRANCH-api.compute.REGION.aws.neon.tech
 
+// Google Cloud > Google Auth Platform > Clients: the iOS one, then the web one that Neon knows. Empty = no Google button.
+GOOGLE_CLIENT_ID =
+GOOGLE_SERVER_CLIENT_ID =
+
 // Your Apple team ID, for installing on an iPhone. It has to be here, not on the command line, or Xcode won't register the widget's app group.
 DEVELOPMENT_TEAM =

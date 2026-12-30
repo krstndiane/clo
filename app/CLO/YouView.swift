@@ -1,3 +1,4 @@
+import AuthenticationServices
 import StoreKit
 import SwiftData
 import SwiftUI
@@ -341,6 +342,7 @@ struct SignInView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Environment(\.openURL) private var openURL
+    @Environment(\.webAuthenticationSession) private var webSession
     @Environment(Cloud.self) private var cloud
     @Query private var items: [Item]
     @State private var email = ""
@@ -364,7 +366,22 @@ struct SignInView: View {
 
     private var emailStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Sign in with email").font(.dm(28, .bold)).foregroundStyle(Color.walnut)
+            Text(cloud.google == nil ? "Sign in with email" : "Sign in").font(.dm(28, .bold)).foregroundStyle(Color.walnut)
+            if let google = cloud.google {
+                Button {
+                    enter("Google sign-in didn't work. Try again, or use a code.") { try await cloud.signIn(with: google, using: webSession) }
+                } label: {
+                    Label { Text("Continue with Google") } icon: { Image("google-g").resizable().frame(width: 20, height: 20) }
+                }
+                .buttonStyle(.outline)
+                .disabled(busy)
+                HStack(spacing: 12) {
+                    Rectangle().fill(Color.tan.opacity(0.5)).frame(height: 1)
+                    Text("or").font(.dm(14)).foregroundStyle(Color.oak)
+                    Rectangle().fill(Color.tan.opacity(0.5)).frame(height: 1)
+                }
+                .accessibilityHidden(true)
+            }
             Text("We'll send a 6-digit code. No password.").font(.dm(15)).foregroundStyle(Color.oak)
             TextField("you@school.edu.ph", text: $email)
                 .font(.dm(17))
@@ -377,7 +394,7 @@ struct SignInView: View {
                 .background(Color.beige.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
                 .submitLabel(.send)
                 .onSubmit(send)
-                .onAppear { focused = true }
+                .onAppear { focused = cloud.google == nil }
             errorText
             Button(action: send) {
                 if busy { ProgressView().tint(.cream) } else { Text("Send code") }
@@ -467,21 +484,28 @@ struct SignInView: View {
     }
 
     private func verify() {
+        enter("That code didn't work. Check it or get a new one.") {
+            try await cloud.verify(email: email, code: code)
+            return true
+        }
+    }
+
+    private func enter(_ problem: String, _ signIn: @escaping () async throws -> Bool) {
         guard !busy else { return }
         busy = true
         error = nil
         Task {
+            defer { busy = false }
             do {
-                try await cloud.verify(email: email, code: code)
+                guard try await signIn() else { return }
                 // If this fails, or needs an answer, Backup in You picks it up.
                 let restored = (try? await cloud.connect(context)) ?? 0
                 done(restored)
                 dismiss()
             } catch {
-                self.error = "That code didn't work. Check it or get a new one."
+                self.error = problem
                 code = ""
             }
-            busy = false
         }
     }
 }
