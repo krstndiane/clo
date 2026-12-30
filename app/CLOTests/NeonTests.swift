@@ -25,13 +25,16 @@ struct NeonLiveTests {
         throw URLError(.timedOut)
     }
 
-    static func neon() throws -> Neon {
-        try #require(Neon(info: ["NeonAuthURL": env["NEON_AUTH_URL"] ?? "", "NeonAPIURL": env["NEON_API_URL"] ?? ""]))
+    static func neon(for user: UUID? = nil) throws -> Neon {
+        let neon = try #require(Neon(info: ["NeonAuthURL": env["NEON_AUTH_URL"] ?? "", "NeonAPIURL": env["NEON_API_URL"] ?? ""]))
+        neon.userID = user
+        return neon
     }
 
     @Test func accountFromStartToEnd() async throws {
         let neon = try Self.neon()
         let user = try await Self.signIn(neon)
+        neon.userID = user.id
         #expect(try await neon.currentUser() == user)
 
         let photo = try #require(UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { $0.fill(CGRect(x: 0, y: 0, width: 20, height: 20)) }.pngData())
@@ -50,7 +53,8 @@ struct NeonLiveTests {
         #expect(try await Self.signIn(neon, as: user.email) == user)
         try await neon.deleteAccount()
         #expect(try await neon.currentUser() == nil)
-        #expect(try await Self.signIn(neon, as: user.email).id != user.id)
+        neon.userID = try await Self.signIn(neon, as: user.email).id
+        #expect(neon.userID != user.id)
         try await neon.deleteAccount()
     }
 }

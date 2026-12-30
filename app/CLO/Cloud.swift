@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import Observation
 import SwiftData
@@ -23,14 +22,20 @@ final class Cloud {
     private let defaults: UserDefaults
     /// Kept on the phone so a restart without signal stays signed in.
     private var user: Neon.User? {
-        didSet { defaults.set(try? JSONEncoder().encode(user), forKey: "cloud.user") }
+        didSet {
+            defaults.set(try? JSONEncoder().encode(user), forKey: "cloud.user")
+            neon?.userID = user?.id
+        }
     }
+    /// Moves on with every sign-in, sign-out and wipe. Work that began before one stops.
+    private var signIns = 0
     private(set) var username: String?
 
     /// Where this phone's closet is backed up.
     private struct Link: Codable {
         let owner: UUID
-        var revision: Int
+        /// Nil when the phone and the account are out of step, so nothing is sent before the person is asked.
+        var revision: Int?
         /// What was last saved, so an unchanged closet isn't sent again.
         var digest: String?
         var savedAt: Date?
@@ -47,7 +52,7 @@ final class Cloud {
     var isConfigured: Bool { neon != nil }
     var isSignedIn: Bool { userID != nil }
     /// This phone's closet backs up to the account that is signed in.
-    var isLinked: Bool { userID != nil && link?.owner == userID }
+    var isLinked: Bool { userID != nil && link?.owner == userID && link?.revision != nil }
     /// False until Community moves to Neon.
     var hasCommunity: Bool { false }
     struct NotConnected: Error {}
@@ -57,6 +62,7 @@ final class Cloud {
         self.defaults = defaults
         guard neon != nil else { return }
         user = defaults.data(forKey: "cloud.user").flatMap { try? JSONDecoder().decode(Neon.User.self, from: $0) }
+        neon?.userID = user?.id
         link = defaults.data(forKey: "cloud.link").flatMap { try? JSONDecoder().decode(Link.self, from: $0) }
     }
 
@@ -80,7 +86,9 @@ final class Cloud {
 
     func verify(email: String, code: String) async throws {
         guard let neon else { return }
-        user = try await neon.verify(email: clean(email), code: code)
+        let new = try await neon.verify(email: clean(email), code: code)
+        forget()
+        user = new
     }
 
     func signOut() async {
@@ -92,7 +100,7 @@ final class Cloud {
 
     func deleteAccount() async throws {
         try await neon?.deleteAccount()
-        if isLinked { link = nil }
+        // The link stays, so whoever signs in next is asked before getting these clothes.
         forget()
     }
 
@@ -101,6 +109,9 @@ final class Cloud {
         user = nil
         username = nil
         question = nil
+        putOff = false
+        signIns += 1
+        running?.cancel()
     }
 
     // MARK: Backup
@@ -110,77 +121,113 @@ final class Cloud {
         /// The account's closet isn't the one on this phone.
         case twoClosets(revision: Int, pieces: Int)
         /// This phone's closet was backed up to somebody else's account.
-        case anotherAccount
+        case anotherAccount(revision: Int)
     }
     private(set) var question: Question?
-    func notNow() { question = nil }
+    /// Until CLO is opened again, or the person taps Backup.
+    private var putOff = false
+    func notNow() { (question, putOff) = (nil, true) }
 
+    /// `question` is set, and nothing was changed.
     struct Asked: Error {}
-    private(set) var isBackingUp = false
+    /// The phone's closet was changed while the account's was on its way.
+    struct Edited: Error {}
 
-    /// After signing in, and from the Backup row. Fills an empty phone, backs up, or sets `question`. Returns pieces brought back.
+    private var running: Task<Void, any Error>?
+    var isBackingUp: Bool { running != nil }
+    /// True while a closet is on its way in. Nothing on the phone should be opened or changed.
+    private(set) var isRestoring = false
+
+    /// When CLO opens or closes. New photos wait for Wi-Fi, and the backup with them.
+    func keepUp(_ context: ModelContext) async {
+        guard isSignedIn, question == nil, !putOff, running == nil, !isRestoring else { return }
+        _ = try? await connect(context, cellular: false)
+    }
+
+    /// Fills an empty phone, backs up, or sets `question`. Returns pieces brought back.
     @discardableResult
-    func connect(_ context: ModelContext) async throws -> Int {
+    func connect(_ context: ModelContext, cellular: Bool = true) async throws -> Int {
         guard let neon, let me = userID else { throw NotConnected() }
-        let isEmpty = try context.fetchCount(FetchDescriptor<Item>()) == 0
-        if isLinked, !isEmpty {
-            try await backup(context)
-            return 0
-        }
-        let theirs = try await neon.closet()
-        guard me == userID else { throw CancellationError() }
-        if isEmpty, let theirs { return try await bring(theirs, to: context) }
-        if let theirs, !theirs.data.items.isEmpty {
-            question = .twoClosets(revision: theirs.revision, pieces: theirs.data.items.count)
-        } else if let link, link.owner != me {
-            question = .anotherAccount
-        } else {
+        if !isLinked {
+            let mine = signIns, before = try SavedCloset(from: context)
+            let theirs = try await neon.closet()
+            guard mine == signIns else { throw CancellationError() }
+            if let theirs, before.isEmpty { return try await bring(theirs, to: context, over: before) }
+            if let theirs, !theirs.data.isEmpty {
+                question = .twoClosets(revision: theirs.revision, pieces: theirs.data.items.count)
+                throw Asked()
+            }
+            if let link, link.owner != me, !before.isEmpty {
+                question = .anotherAccount(revision: theirs?.revision ?? 0)
+                throw Asked()
+            }
             link = Link(owner: me, revision: theirs?.revision ?? 0)
-            if !isEmpty { try await backup(context) }
-            return 0
         }
-        throw Asked()
+        try await backup(context, cellular: cellular)
+        return 0
     }
 
     /// Answers `question`: the account's closet replaces the phone's.
     @discardableResult
     func useAccountCloset(_ context: ModelContext) async throws -> Int {
+        guard let neon, case .twoClosets(let revision, _) = question else { throw NotConnected() }
         question = nil
-        guard let neon, let me = userID, let theirs = try await neon.closet() else { throw NotConnected() }
-        guard me == userID else { throw CancellationError() }
-        return try await bring(theirs, to: context)
+        let mine = signIns, before = try SavedCloset(from: context)
+        let theirs = try await neon.closet()
+        guard mine == signIns else { throw CancellationError() }
+        guard let theirs else { throw NotConnected() }
+        // Not the closet the person was told about any more.
+        guard theirs.revision == revision else {
+            question = .twoClosets(revision: theirs.revision, pieces: theirs.data.items.count)
+            throw Asked()
+        }
+        return try await bring(theirs, to: context, over: before)
     }
 
     /// Answers `question`: the phone's closet replaces the account's, but only the one the person was told about.
     func usePhoneCloset(_ context: ModelContext) async throws {
-        guard let me = userID, let question else { throw NotConnected() }
-        self.question = nil
-        link = if case .twoClosets(let revision, _) = question { Link(owner: me, revision: revision) } else { Link(owner: me, revision: 0) }
-        try await backup(context)
+        guard let me = userID, let asked = question else { throw NotConnected() }
+        let mine = signIns, before = link
+        let revision = switch asked { case .twoClosets(let r, _), .anotherAccount(let r): r }
+        question = nil
+        link = Link(owner: me, revision: revision)
+        do { try await backup(context) } catch {
+            // It didn't happen, so it mustn't happen later without a word.
+            if mine == signIns, link?.savedAt == nil {
+                link = before
+                if question == nil { question = asked }
+            }
+            throw error
+        }
     }
 
-    /// Without `cellular`, new photos wait for Wi-Fi and the backup with them.
+    /// One at a time. A second one waits, then sends what the first one missed.
     func backup(_ context: ModelContext, cellular: Bool = true) async throws {
-        guard let neon, let me = userID, isLinked else { throw NotConnected() }
-        guard !isBackingUp else { return }
-        isBackingUp = true
-        defer { isBackingUp = false }
-        func check() throws { guard me == userID, link?.owner == me else { throw CancellationError() } }
+        while let running { _ = try? await running.value }
+        guard isLinked else { throw NotConnected() }
+        let task = Task { try await send(context, cellular: cellular) }
+        running = task
+        defer { running = nil }
+        try await task.value
+    }
 
-        for item in try context.fetch(FetchDescriptor<Item>()) where item.photoName == nil {
-            if let asset = Sample.asset(of: item) { item.photoName = asset } else { try await upload(item, with: neon, cellular: cellular, check) }
-        }
-        try check()
-        try context.save()
-
-        let closet = try SavedCloset(from: context)
-        let digest = SHA256.hash(data: try closet.encoded()).map { String(format: "%02x", $0) }.joined()
-        guard digest != link?.digest || link?.pending.isEmpty == false else { return }
+    private func send(_ context: ModelContext, cellular: Bool) async throws {
+        guard let neon, let me = userID else { throw NotConnected() }
+        let mine = signIns
+        func check() throws { guard mine == signIns, isLinked else { throw CancellationError() } }
 
         let write = UUID()
-        link?.pending.append(write)
-        for _ in 0..<4 {
-            try check()
+        for _ in 0..<5 {
+            // Pieces come and go while photos upload, so look again each time.
+            while let item = try context.fetch(FetchDescriptor<Item>()).first(where: { $0.photoName == nil }) {
+                if let asset = Sample.asset(of: item) { item.photoName = asset; continue }
+                try await upload(item.id, from: context, to: neon, cellular: cellular, check)
+            }
+            try context.save()
+            let closet = try SavedCloset(from: context), digest = try closet.digest()
+            guard digest != link?.digest || link?.pending.isEmpty == false else { return }
+
+            if let pending = link?.pending, !pending.contains(write) { link?.pending = pending.suffix(20) + [write] }
             let reply = try await neon.save(.init(baseRevision: link?.revision ?? 0, format: SavedCloset.format, writeId: .init(write), data: closet))
             try check()
             switch reply {
@@ -189,25 +236,16 @@ final class Cloud {
                 return
             case .changed(let revision, let theirs):
                 // Our own earlier save. Only its reply was lost.
-                guard let theirs, link?.pending.contains(theirs) == true else {
-                    link?.pending = []
-                    let other = try await neon.closet()
-                    try check()
-                    // The account has none, so there is nothing to lose.
-                    guard other != nil else { link?.revision = 0; continue }
-                    question = .twoClosets(revision: other?.revision ?? revision, pieces: other?.data.items.count ?? 0)
-                    throw Asked()
-                }
-                link?.revision = revision
+                if let theirs, link?.pending.contains(theirs) == true { link?.revision = revision; continue }
+                let other = try await neon.closet()
+                try check()
+                // The account has none, so there is nothing to lose.
+                guard let other else { link?.revision = 0; continue }
+                link?.revision = nil
+                question = .twoClosets(revision: other.revision, pieces: other.data.items.count)
+                throw Asked()
             case .missingPhotos(let names):
-                for item in try context.fetch(FetchDescriptor<Item>()) where item.photoName.map(names.contains) == true {
-                    try await upload(item, with: neon, cellular: cellular, check)
-                }
-                // A copy made again can get another name. The closet has to say so too.
-                if try SavedCloset(from: context) != closet {
-                    isBackingUp = false
-                    return try await backup(context, cellular: cellular)
-                }
+                for item in try context.fetch(FetchDescriptor<Item>()) where item.photoName.map(names.contains) == true { item.photoName = nil }
             case .newerFormat:
                 throw Neon.NewerFormat()
             }
@@ -215,22 +253,24 @@ final class Cloud {
         throw Neon.Failure(status: 409)
     }
 
-    private func upload(_ item: Item, with neon: Neon, cellular: Bool, _ check: () throws -> Void) async throws {
-        let id = item.id
-        guard let png = await BackupPhoto.make(from: item.imageData) else { throw SavedCloset.Unreadable() }
+    private func upload(_ id: UUID, from context: ModelContext, to neon: Neon, cellular: Bool, _ check: () throws -> Void) async throws {
+        func item() throws -> Item? { try context.fetch(FetchDescriptor<Item>(predicate: #Predicate { $0.id == id })).first }
+        guard let data = try item()?.imageData else { return }
+        guard let png = await BackupPhoto.make(from: data) else { throw SavedCloset.Unreadable() }
         try check()
         let name = Neon.photoName(png, item: id)
         try await neon.upload(png, name: name, cellular: cellular)
         try check()
-        // Deleted while it was uploading.
-        guard !item.isDeleted, item.modelContext != nil else { return }
-        item.photoName = name
+        // It may have been deleted meanwhile.
+        try item()?.photoName = name
     }
 
     /// Downloads everything first, then swaps the closets in one go.
-    private func bring(_ theirs: Neon.Backup, to context: ModelContext) async throws -> Int {
+    private func bring(_ theirs: Neon.Backup, to context: ModelContext, over before: SavedCloset) async throws -> Int {
         guard let neon, let me = userID else { throw NotConnected() }
-        let names = theirs.data.photos
+        isRestoring = true
+        defer { isRestoring = false }
+        let mine = signIns, names = theirs.data.photos
         var photos: [String: Data] = [:]
         for start in stride(from: 0, to: names.count, by: 20) {
             let some = Array(names[start..<min(start + 20, names.count)])
@@ -240,15 +280,20 @@ final class Cloud {
                 for try await (name, data) in group { photos[name] = data }
             }
         }
-        guard me == userID else { throw CancellationError() }
+        guard mine == signIns else { throw CancellationError() }
+        guard try SavedCloset(from: context) == before else { throw Edited() }
+        // Let go first. If CLO is closed right here, it asks next time instead of trusting the wrong link.
+        link = Link(owner: me)
         try theirs.data.replaceCloset(in: context, photos: photos)
-        let digest = SHA256.hash(data: try SavedCloset(from: context).encoded()).map { String(format: "%02x", $0) }.joined()
-        link = Link(owner: me, revision: theirs.revision, digest: digest, savedAt: .now)
+        link = Link(owner: me, revision: theirs.revision, digest: try SavedCloset(from: context).digest(), savedAt: .now)
         return theirs.data.items.count
     }
 
-    /// An empty phone must not replace the backup, so the closet it had is forgotten.
-    func phoneWiped() { link = nil }
+    /// Call before deleting. An empty phone must not replace the backup.
+    func willWipePhone() {
+        signIns += 1
+        link = nil
+    }
 
     // MARK: Community
 

@@ -17,7 +17,7 @@ A phone app that helps you get more outfits from the clothes you already own. Yo
 | `android/` | Android design kit and gallery, Jetpack Compose |
 | `kit/` | Design system: tokens, generator, visual reference |
 | `docs/` | Product, brand, plans, decision log |
-| `supabase/` | Backend schema |
+| `server/` | The server between the apps and Neon, and its database |
 | `website/` | Static landing page. Run `make website` and serve `dist/`. `make deploy` publishes it to https://clo-closet.geraldberongoy04.workers.dev |
 | `prototypes/` | HTML prototypes and QA reports |
 | `design/` | Branding plan PDF |
@@ -33,4 +33,4 @@ make android   # build the Android gallery
 make verify    # token check, iOS tests, Android build
 ```
 
-Supabase setup and device installs are in `app/README.md`.
+Device installs are in `app/README.md`, the server in `server/README.md`.

@@ -9,6 +9,8 @@ final class Neon {
 
     let auth: URL
     let api: URL
+    /// Who CLO thinks is signed in. A token for anybody else is never used.
+    var userID: UUID?
     private var token: (value: String, until: Date)?
     /// Moves on when somebody signs in or out, so a slow reply can't be used for the next person.
     private var session = 0
@@ -111,6 +113,14 @@ final class Neon {
 
     // MARK: Requests
 
+    private static func owner(of token: String) -> UUID? {
+        struct Claims: Decodable { let sub: UUID }
+        let part = token.split(separator: ".").dropFirst().first ?? ""
+        let base64 = part.replacing("-", with: "+").replacing("_", with: "/")
+        let padded = base64.padding(toLength: (base64.count + 3) / 4 * 4, withPad: "=", startingAt: 0)
+        return Data(base64Encoded: padded).flatMap { try? JSONDecoder().decode(Claims.self, from: $0) }?.sub
+    }
+
     /// Tokens last 15 minutes.
     private func bearer(_ mine: Int) async throws -> String {
         if let token, token.until > .now { return token.value }
@@ -118,6 +128,7 @@ final class Neon {
         let data = try await send(URLRequest(url: auth.appending(path: "token")))
         guard mine == session else { throw CancellationError() }
         let value = try JSONDecoder().decode(Reply.self, from: data).token
+        guard Self.owner(of: value) == userID else { throw CancellationError() }
         token = (value, .now + 10 * 60)
         return value
     }

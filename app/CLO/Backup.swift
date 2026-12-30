@@ -1,3 +1,4 @@
+import CryptoKit
 import ImageIO
 import SwiftData
 import UIKit
@@ -40,6 +41,10 @@ nonisolated struct SavedCloset: Codable, Equatable {
     let wears: [Worn]
 
     var photos: [String] { Array(Set(items.compactMap(\.photo))) }
+
+    var isEmpty: Bool { items.isEmpty && looks.isEmpty && plans.isEmpty && clashes.isEmpty && wears.isEmpty }
+
+    func digest() throws -> String { SHA256.hash(data: try encoded()).map { String(format: "%02x", $0) }.joined() }
 
     /// The same closet always gives the same bytes, so an unchanged one isn't sent again.
     func encoded() throws -> Data {

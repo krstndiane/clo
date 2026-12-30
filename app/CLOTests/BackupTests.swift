@@ -138,10 +138,12 @@ struct BackupLiveTests {
 
         try await signIn(phone, as: bob)
         await #expect(throws: Cloud.Asked.self) { try await phone.cloud.connect(phone.context) }
-        #expect(phone.cloud.question == .anotherAccount)
+        #expect(phone.cloud.question == .anotherAccount(revision: 0))
         await #expect(throws: Cloud.NotConnected.self) { try await phone.cloud.backup(phone.context) }
-        #expect(try await NeonLiveTests.neon().closet() == nil, "Bob's account got Alice's clothes")
+        #expect(try await NeonLiveTests.neon(for: phone.cloud.userID).closet() == nil, "Bob's account got Alice's clothes")
         phone.cloud.notNow()
+        await phone.cloud.keepUp(phone.context)
+        #expect(phone.cloud.question == nil, "Not now means not now")
         try await phone.cloud.deleteAccount()
 
         // Alice comes back to the same phone and nothing needs asking.
@@ -149,6 +151,95 @@ struct BackupLiveTests {
         #expect(phone.cloud.isLinked)
         #expect(try await phone.cloud.connect(phone.context) == 0)
         try await phone.cloud.deleteAccount()
+
+        // Even with Alice's account gone, her clothes aren't Bob's.
+        try await signIn(phone, as: bob)
+        await #expect(throws: Cloud.Asked.self) { try await phone.cloud.connect(phone.context) }
+        #expect(phone.cloud.question == .anotherAccount(revision: 0))
+        try await phone.cloud.usePhoneCloset(phone.context)
+        #expect(try await NeonLiveTests.neon(for: phone.cloud.userID).closet()?.data.items.count == 1)
+        try await phone.cloud.deleteAccount()
+    }
+
+    @Test func aChangeDuringARestoreIsKept() async throws {
+        let old = try Phone(try NeonLiveTests.neon()), new = try Phone(try NeonLiveTests.neon()), email = address()
+        for n in 1...3 { try old.add("Tee \(n)") }
+        try await signIn(old, as: email)
+        try await old.cloud.connect(old.context)
+        try await signIn(new, as: email)
+
+        let restore = Task { try await new.cloud.connect(new.context) }
+        try await Task.sleep(for: .milliseconds(50))
+        try new.add("Just bought")
+        await #expect(throws: Cloud.Edited.self) { try await restore.value }
+        #expect(try new.names == ["Just bought"])
+        await #expect(throws: Cloud.Asked.self) { try await new.cloud.connect(new.context) }
+
+        // The account moves on while the question is open: asked again, about the new one.
+        try old.add("Tee 4")
+        try await old.cloud.backup(old.context)
+        await #expect(throws: Cloud.Asked.self) { try await new.cloud.useAccountCloset(new.context) }
+        #expect(new.cloud.question == .twoClosets(revision: 2, pieces: 4))
+        #expect(try new.names == ["Just bought"])
+        try await new.cloud.deleteAccount()
+    }
+
+    @Test func closedHalfwayThroughASwapAsksInsteadOfTrusting() async throws {
+        let neon = try NeonLiveTests.neon(), phone = try Phone(neon), email = address()
+        try phone.add("Tee")
+        try await signIn(phone, as: email)
+        try await phone.cloud.connect(phone.context)
+        var link = try #require(try JSONSerialization.jsonObject(with: phone.defaults.data(forKey: "cloud.link")!) as? [String: Any])
+        link["revision"] = nil
+        phone.defaults.set(try JSONSerialization.data(withJSONObject: link), forKey: "cloud.link")
+
+        let reopened = Cloud(neon: neon, defaults: phone.defaults)
+        try phone.add("Jeans", .bottom)
+        await reopened.keepUp(phone.context)
+        #expect(reopened.question == .twoClosets(revision: 1, pieces: 1))
+        try await reopened.deleteAccount()
+    }
+
+    @Test func anAnswerThatFailsIsAskedAgain() async throws {
+        let one = try Phone(try NeonLiveTests.neon()), email = address()
+        try one.add("One")
+        try await signIn(one, as: email)
+        try await one.cloud.connect(one.context)
+        let two = try Phone(try NeonLiveTests.neon())
+        try two.add("Two")
+        try await signIn(two, as: email)
+        await #expect(throws: Cloud.Asked.self) { try await two.cloud.connect(two.context) }
+
+        // The other phone saves first, so this phone's answer is about a closet that's gone.
+        try one.add("Three")
+        try await one.cloud.backup(one.context)
+        await #expect(throws: Cloud.Asked.self) { try await two.cloud.usePhoneCloset(two.context) }
+        #expect(two.cloud.question == .twoClosets(revision: 2, pieces: 2))
+        #expect(!two.cloud.isLinked, "It would back up later without asking")
+        #expect(try await NeonLiveTests.neon(for: two.cloud.userID).closet()?.data.items.count == 2)
+        try await two.cloud.deleteAccount()
+    }
+
+    @Test func takingOutTheLastPieceIsBackedUp() async throws {
+        let phone = try Phone(try NeonLiveTests.neon()), email = address()
+        let tee = try phone.add("Tee")
+        try await signIn(phone, as: email)
+        try await phone.cloud.connect(phone.context)
+        phone.context.delete(tee)
+        #expect(try await phone.cloud.connect(phone.context) == 0)
+        #expect(try phone.names == [])
+        try await phone.cloud.deleteAccount()
+    }
+
+    @Test func aTokenForSomebodyElseIsNeverUsed() async throws {
+        let phone = try Phone(try NeonLiveTests.neon()), stranger = try NeonLiveTests.neon()
+        try phone.add("Tee")
+        try await signIn(phone, as: address())
+        // Another sign-in took over the shared cookie, but this phone's CLO doesn't know yet.
+        stranger.userID = try await NeonLiveTests.signIn(stranger).id
+        await #expect(throws: CancellationError.self) { try await phone.cloud.connect(phone.context) }
+        #expect(try await stranger.closet() == nil)
+        try await stranger.deleteAccount()
     }
 
     @Test func aLostReplyIsNotAnotherPhone() async throws {
@@ -178,8 +269,8 @@ struct BackupLiveTests {
         try await signIn(phone, as: email)
         try await phone.cloud.connect(phone.context)
 
+        phone.cloud.willWipePhone()
         try phone.context.delete(model: Item.self)
-        phone.cloud.phoneWiped()
         await #expect(throws: Cloud.NotConnected.self) { try await phone.cloud.backup(phone.context) }
         #expect(try await phone.cloud.connect(phone.context) == 1)
         #expect(try phone.names == ["Tee"])
