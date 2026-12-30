@@ -1,57 +1,63 @@
+import CryptoKit
 import Foundation
 import Observation
-import Supabase
 import SwiftData
+import UIKit
 
-struct Post: Identifiable, Decodable, Hashable {
-    struct Author: Decodable, Hashable { let username: String }
-    struct Like: Decodable, Hashable { let user_id: UUID }
+struct Post: Identifiable, Hashable {
     let id: UUID
     let user_id: UUID
     let caption: String
-    let image_path: String
     let created_at: Date
-    let profiles: Author?
-    let likes: [Like]
-
-    var username: String { profiles?.username ?? "someone" }
+    let username: String
+    let liked: Bool
 }
 
-/// Neon: accounts. Supabase, until the Neon server replaces it: backup and community. Accounts are off when Config.xcconfig is empty.
+/// Who is signed in, and their closet's backup. Accounts are off when Config.xcconfig is empty.
+///
+/// The phone's closet is the real one; the account keeps a copy. The phone remembers which account and which
+/// revision its closet belongs to, and never sends it anywhere else without asking.
 @Observable
 final class Cloud {
-    let client: SupabaseClient?
     let neon: Neon?
+    private let defaults: UserDefaults
     /// Kept on the phone so a restart without signal stays signed in.
     private var user: Neon.User? {
-        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(user), forKey: "cloud.user") }
+        didSet { defaults.set(try? JSONEncoder().encode(user), forKey: "cloud.user") }
     }
+    private(set) var username: String?
+
+    /// Where this phone's closet is backed up.
+    private struct Link: Codable {
+        let owner: UUID
+        var revision: Int
+        /// What was last saved, so an unchanged closet isn't sent again.
+        var digest: String?
+        var savedAt: Date?
+        /// Saves whose reply hasn't come. One of them may have arrived.
+        var pending: [UUID] = []
+    }
+    private var link: Link? {
+        didSet { defaults.set(try? JSONEncoder().encode(link), forKey: "cloud.link") }
+    }
+
     var userID: UUID? { user?.id }
     var email: String? { user?.email }
-    private(set) var username: String?
-    private(set) var lastBackup: Date? {
-        didSet { UserDefaults.standard.set(lastBackup, forKey: "cloud.lastBackup") }
-    }
-
+    var lastBackup: Date? { isLinked ? link?.savedAt : nil }
     var isConfigured: Bool { neon != nil }
     var isSignedIn: Bool { userID != nil }
-    /// False until backup and Community move to Neon. Their screens stay hidden, and nothing pretends to save.
-    var hasServer: Bool { client != nil }
+    /// This phone's closet backs up to the account that is signed in.
+    var isLinked: Bool { userID != nil && link?.owner == userID }
+    /// False until Community moves to Neon.
+    var hasCommunity: Bool { false }
     struct NotConnected: Error {}
 
-    init(neon: Neon? = Neon()) {
+    init(neon: Neon? = Neon(), defaults: UserDefaults = .standard) {
         self.neon = neon
-        let info = Bundle.main.infoDictionary
-        if let s = info?["SupabaseURL"] as? String, let url = URL(string: s), url.host != nil,
-           let key = info?["SupabaseAnonKey"] as? String, !key.isEmpty {
-            client = SupabaseClient(supabaseURL: url, supabaseKey: key)
-        } else {
-            client = nil
-        }
-        lastBackup = UserDefaults.standard.object(forKey: "cloud.lastBackup") as? Date
-        if neon != nil, let saved = UserDefaults.standard.data(forKey: "cloud.user") {
-            user = try? JSONDecoder().decode(Neon.User.self, from: saved)
-        }
+        self.defaults = defaults
+        guard neon != nil else { return }
+        user = defaults.data(forKey: "cloud.user").flatMap { try? JSONDecoder().decode(Neon.User.self, from: $0) }
+        link = defaults.data(forKey: "cloud.link").flatMap { try? JSONDecoder().decode(Link.self, from: $0) }
     }
 
     /// Renews the session, or signs out if it has ended. Offline changes nothing.
@@ -62,7 +68,6 @@ final class Cloud {
             guard user == before else { return }
             if let now { user = now } else { forget() }
         } catch {}
-        if user != nil { await loadProfile() }
     }
 
     // MARK: Account
@@ -76,7 +81,6 @@ final class Cloud {
     func verify(email: String, code: String) async throws {
         guard let neon else { return }
         user = try await neon.verify(email: clean(email), code: code)
-        await loadProfile()
     }
 
     func signOut() async {
@@ -84,174 +88,175 @@ final class Cloud {
         await neon?.signOut()
     }
 
-    private func loadProfile() async {
-        struct Row: Decodable { let username: String }
-        guard let client, let userID else { return }
-        let rows: [Row]? = try? await client.from("profiles").select("username").eq("id", value: userID).execute().value
-        username = rows?.first?.username
-    }
-
-    func setUsername(_ name: String) async throws {
-        guard let client, let userID else { throw NotConnected() }
-        let clean = name.lowercased().trimmingCharacters(in: .whitespaces)
-        try await client.from("profiles").upsert(["id": userID.uuidString, "username": clean]).execute()
-        username = clean
-    }
+    func setUsername(_ name: String) async throws { throw NotConnected() }
 
     func deleteAccount() async throws {
         try await neon?.deleteAccount()
+        if isLinked { link = nil }
         forget()
     }
 
+    /// The link stays: the same person may come back, and somebody else is asked first.
     private func forget() {
         user = nil
         username = nil
-        lastBackup = nil
-        restorePending = false
+        question = nil
     }
 
     // MARK: Backup
 
-    private struct ItemRow: Codable {
-        let id: UUID; let name: String; let category: String; let color: String; let warmth: String
-        let closed: Bool; let campus_ok: Bool; let added: Date; let last_worn: Date?; let worn_count: Int
+    /// Two closets and no safe way to pick one. The person decides.
+    enum Question: Equatable {
+        /// The account's closet isn't the one on this phone.
+        case twoClosets(revision: Int, pieces: Int)
+        /// This phone's closet was backed up to somebody else's account.
+        case anotherAccount
     }
-    private struct LookRow: Codable { let id: UUID; let item_ids: [UUID]; let saved: Date }
-    private struct PlanRow: Codable { let day: String; let item_ids: [UUID] }
-    private struct ClashRow: Codable, Hashable { let first: UUID; let second: UUID }
+    private(set) var question: Question?
+    func notNow() { question = nil }
 
-    /// Set when an empty phone signs in, cleared when its closet is back. Until then a backup would erase the account's copy.
-    var restorePending: Bool {
-        get { UserDefaults.standard.bool(forKey: "cloud.restorePending") }
-        set { UserDefaults.standard.set(newValue, forKey: "cloud.restorePending") }
-    }
-    struct RestoreFirst: Error {}
-    /// Moves on when the phone is wiped, so a restore still downloading doesn't bring the clothes back.
-    private var wipes = 0
-    func phoneWiped() { wipes += 1 }
+    struct Asked: Error {}
+    private(set) var isBackingUp = false
 
-    // ponytail: this phone is the source of truth (backup, not two-way sync). Two-way merge needs per-row updated_at.
-    func backup(_ context: ModelContext) async throws {
-        guard let client, let userID else { throw NotConnected() }
-        guard !restorePending else { throw RestoreFirst() }
-        let items = try context.fetch(FetchDescriptor<Item>())
-        let looks = try context.fetch(FetchDescriptor<Look>())
-        let plans = try context.fetch(FetchDescriptor<Plan>())
-        let clashes = Set(try context.fetch(FetchDescriptor<Clash>()).map { ClashRow(first: $0.first, second: $0.second) })
-
-        for item in items where !item.uploaded {
-            try await client.storage.from("closet").upload("\(userID.uuidString)/\(item.id.uuidString).png", data: item.imageData,
-                                                            options: FileOptions(contentType: "image/png", upsert: true))
-            item.uploaded = true
+    /// After signing in, and from the Backup row. Fills an empty phone, backs up, or sets `question`. Returns pieces brought back.
+    @discardableResult
+    func connect(_ context: ModelContext) async throws -> Int {
+        guard let neon, let me = userID else { throw NotConnected() }
+        let isEmpty = try context.fetchCount(FetchDescriptor<Item>()) == 0
+        if isLinked, !isEmpty {
+            try await backup(context)
+            return 0
         }
-        try await client.from("items").upsert(items.map {
-            ItemRow(id: $0.id, name: $0.name, category: $0.categoryRaw, color: $0.color, warmth: $0.warmthRaw, closed: $0.closed,
-                    campus_ok: $0.campusOK, added: $0.added, last_worn: $0.lastWorn, worn_count: $0.wornCount)
-        }).execute()
-        try await client.from("looks").upsert(looks.map { LookRow(id: $0.id, item_ids: $0.itemIDs, saved: $0.saved) }).execute()
-        try await client.from("plans").upsert(plans.map { PlanRow(day: Plan.key($0.day), item_ids: $0.itemIDs) }).execute()
-
-        // Drop what was deleted here.
-        struct ID: Decodable { let id: UUID }
-        let remote: [ID] = try await client.from("items").select("id").execute().value
-        let gone = Set(remote.map(\.id)).subtracting(items.map(\.id))
-        if !gone.isEmpty {
-            try await client.from("items").delete().in("id", values: gone.map(\.uuidString)).execute()
-            _ = try? await client.storage.from("closet").remove(paths: gone.map { "\(userID.uuidString)/\($0.uuidString).png" })
+        let theirs = try await neon.closet()
+        guard me == userID else { throw CancellationError() }
+        if isEmpty, let theirs { return try await bring(theirs, to: context) }
+        if let theirs, !theirs.data.items.isEmpty {
+            question = .twoClosets(revision: theirs.revision, pieces: theirs.data.items.count)
+        } else if let link, link.owner != me {
+            question = .anotherAccount
+        } else {
+            link = Link(owner: me, revision: theirs?.revision ?? 0)
+            if !isEmpty { try await backup(context) }
+            return 0
         }
-        let remoteLooks: [ID] = try await client.from("looks").select("id").execute().value
-        let goneLooks = Set(remoteLooks.map(\.id)).subtracting(looks.map(\.id))
-        if !goneLooks.isEmpty { try await client.from("looks").delete().in("id", values: goneLooks.map(\.uuidString)).execute() }
-        struct Day: Decodable { let day: String }
-        let remotePlans: [Day] = try await client.from("plans").select("day").execute().value
-        let gonePlans = Set(remotePlans.map(\.day)).subtracting(plans.map { Plan.key($0.day) })
-        if !gonePlans.isEmpty { try await client.from("plans").delete().in("day", values: Array(gonePlans)).execute() }
-        try await client.rpc("replace_clashes", params: ["pairs": Array(clashes)]).execute()
-        lastBackup = .now
+        throw Asked()
     }
 
-    /// Fills an empty phone from the account, all of it or none of it. Returns pieces restored.
-    func restore(_ context: ModelContext) async throws -> Int {
-        guard let client, let userID else { throw NotConnected() }
-        let started = wipes
-        let rows: [ItemRow] = try await client.from("items").select().execute().value
-        var items: [Item] = []
-        for r in rows {
-            let data = try await client.storage.from("closet").download(path: "\(userID.uuidString)/\(r.id.uuidString).png")
-            let item = Item(name: r.name, category: Category(rawValue: r.category) ?? .top, color: r.color,
-                            warmth: Warmth(rawValue: r.warmth) ?? .medium, closed: r.closed, imageData: data)
-            item.id = r.id
-            item.campusOK = r.campus_ok
-            item.added = r.added
-            item.lastWorn = r.last_worn
-            item.wornCount = r.worn_count
-            item.uploaded = true
-            items.append(item)
-        }
-        let looks: [LookRow] = try await client.from("looks").select().execute().value
-        let plans: [PlanRow] = try await client.from("plans").select().execute().value
-        let clashes: [ClashRow] = try await client.from("clashes").select().execute().value
-
-        guard started == wipes else { throw CancellationError() }
-        // Everything arrived. Nothing below can fail halfway.
-        items.forEach(context.insert)
-        for l in looks {
-            let look = Look(itemIDs: l.item_ids)
-            look.id = l.id
-            look.saved = l.saved
-            context.insert(look)
-        }
-        for p in plans {
-            if let day = Plan.date(p.day) { context.insert(Plan(day: day, itemIDs: p.item_ids)) }
-        }
-        for c in clashes { context.insert(Clash(Pair(c.first, c.second))) }
-        try Sample.mark(in: context)
-        restorePending = false
-        lastBackup = .now
-        return items.count
+    /// Answers `question`: the account's closet replaces the phone's.
+    @discardableResult
+    func useAccountCloset(_ context: ModelContext) async throws -> Int {
+        question = nil
+        guard let neon, let me = userID, let theirs = try await neon.closet() else { throw NotConnected() }
+        guard me == userID else { throw CancellationError() }
+        return try await bring(theirs, to: context)
     }
+
+    /// Answers `question`: the phone's closet replaces the account's, but only the one the person was told about.
+    func usePhoneCloset(_ context: ModelContext) async throws {
+        guard let me = userID, let question else { throw NotConnected() }
+        self.question = nil
+        link = if case .twoClosets(let revision, _) = question { Link(owner: me, revision: revision) } else { Link(owner: me, revision: 0) }
+        try await backup(context)
+    }
+
+    /// Without `cellular`, new photos wait for Wi-Fi and the backup with them.
+    func backup(_ context: ModelContext, cellular: Bool = true) async throws {
+        guard let neon, let me = userID, isLinked else { throw NotConnected() }
+        guard !isBackingUp else { return }
+        isBackingUp = true
+        defer { isBackingUp = false }
+        func check() throws { guard me == userID, link?.owner == me else { throw CancellationError() } }
+
+        for item in try context.fetch(FetchDescriptor<Item>()) where item.photoName == nil {
+            if let asset = Sample.asset(of: item) { item.photoName = asset } else { try await upload(item, with: neon, cellular: cellular, check) }
+        }
+        try check()
+        try context.save()
+
+        let closet = try SavedCloset(from: context)
+        let digest = SHA256.hash(data: try closet.encoded()).map { String(format: "%02x", $0) }.joined()
+        guard digest != link?.digest || link?.pending.isEmpty == false else { return }
+
+        let write = UUID()
+        link?.pending.append(write)
+        for _ in 0..<4 {
+            try check()
+            let reply = try await neon.save(.init(baseRevision: link?.revision ?? 0, format: SavedCloset.format, writeId: .init(write), data: closet))
+            try check()
+            switch reply {
+            case .saved(let revision):
+                link = Link(owner: me, revision: revision, digest: digest, savedAt: .now)
+                return
+            case .changed(let revision, let theirs):
+                // Our own earlier save. Only its reply was lost.
+                guard let theirs, link?.pending.contains(theirs) == true else {
+                    link?.pending = []
+                    let other = try await neon.closet()
+                    try check()
+                    // The account has none, so there is nothing to lose.
+                    guard other != nil else { link?.revision = 0; continue }
+                    question = .twoClosets(revision: other?.revision ?? revision, pieces: other?.data.items.count ?? 0)
+                    throw Asked()
+                }
+                link?.revision = revision
+            case .missingPhotos(let names):
+                for item in try context.fetch(FetchDescriptor<Item>()) where item.photoName.map(names.contains) == true {
+                    try await upload(item, with: neon, cellular: cellular, check)
+                }
+                // A copy made again can get another name. The closet has to say so too.
+                if try SavedCloset(from: context) != closet {
+                    isBackingUp = false
+                    return try await backup(context, cellular: cellular)
+                }
+            case .newerFormat:
+                throw Neon.NewerFormat()
+            }
+        }
+        throw Neon.Failure(status: 409)
+    }
+
+    private func upload(_ item: Item, with neon: Neon, cellular: Bool, _ check: () throws -> Void) async throws {
+        let id = item.id
+        guard let png = await BackupPhoto.make(from: item.imageData) else { throw SavedCloset.Unreadable() }
+        try check()
+        let name = Neon.photoName(png, item: id)
+        try await neon.upload(png, name: name, cellular: cellular)
+        try check()
+        // Deleted while it was uploading.
+        guard !item.isDeleted, item.modelContext != nil else { return }
+        item.photoName = name
+    }
+
+    /// Downloads everything first, then swaps the closets in one go.
+    private func bring(_ theirs: Neon.Backup, to context: ModelContext) async throws -> Int {
+        guard let neon, let me = userID else { throw NotConnected() }
+        let names = theirs.data.photos
+        var photos: [String: Data] = [:]
+        for start in stride(from: 0, to: names.count, by: 20) {
+            let some = Array(names[start..<min(start + 20, names.count)])
+            let links = try await neon.photoLinks(some)
+            try await withThrowingTaskGroup(of: (String, Data).self) { group in
+                for (name, link) in links { group.addTask { (name, try await neon.photo(at: link)) } }
+                for try await (name, data) in group { photos[name] = data }
+            }
+        }
+        guard me == userID else { throw CancellationError() }
+        try theirs.data.replaceCloset(in: context, photos: photos)
+        let digest = SHA256.hash(data: try SavedCloset(from: context).encoded()).map { String(format: "%02x", $0) }.joined()
+        link = Link(owner: me, revision: theirs.revision, digest: digest, savedAt: .now)
+        return theirs.data.items.count
+    }
+
+    /// An empty phone must not replace the backup, so the closet it had is forgotten.
+    func phoneWiped() { link = nil }
 
     // MARK: Community
 
-    // ponytail: likes come back as rows and are counted here; swap for a count view past a few thousand likes per post.
-    func feed(mine: Bool = false) async throws -> [Post] {
-        guard let client else { return [] }
-        var query = client.from("posts").select("id, user_id, caption, image_path, created_at, profiles(username), likes(user_id)")
-        if mine, let userID { query = query.eq("user_id", value: userID) }
-        return try await query.order("created_at", ascending: false).limit(50).execute().value
-    }
-
-    func imageURL(_ post: Post) -> URL? {
-        try? client?.storage.from("posts").getPublicURL(path: post.image_path)
-    }
-
-    func publish(image: Data, caption: String) async throws {
-        guard let client, let userID else { throw NotConnected() }
-        let path = "\(userID.uuidString)/\(UUID().uuidString).jpg"
-        try await client.storage.from("posts").upload(path, data: image, options: FileOptions(contentType: "image/jpeg"))
-        try await client.from("posts").insert(["caption": caption, "image_path": path]).execute()
-    }
-
-    func setLiked(_ liked: Bool, post: Post) async throws {
-        guard let client, let userID else { return }
-        if liked {
-            try await client.from("likes").insert(["post_id": post.id.uuidString]).execute()
-        } else {
-            try await client.from("likes").delete().eq("post_id", value: post.id).eq("user_id", value: userID).execute()
-        }
-    }
-
-    func report(_ post: Post, reason: String) async throws {
-        try await client?.from("reports").insert(["post_id": post.id.uuidString, "reason": reason]).execute()
-    }
-
-    func block(_ post: Post) async throws {
-        try await client?.from("blocks").insert(["blocked_id": post.user_id.uuidString]).execute()
-    }
-
-    func delete(_ post: Post) async throws {
-        guard let client else { return }
-        _ = try? await client.storage.from("posts").remove(paths: [post.image_path])
-        try await client.from("posts").delete().eq("id", value: post.id).execute()
-    }
+    func feed() async throws -> [Post] { [] }
+    func imageURL(_ post: Post) -> URL? { nil }
+    func publish(image: Data, caption: String) async throws { throw NotConnected() }
+    func setLiked(_ liked: Bool, post: Post) async throws { throw NotConnected() }
+    func report(_ post: Post, reason: String) async throws { throw NotConnected() }
+    func block(_ post: Post) async throws { throw NotConnected() }
+    func delete(_ post: Post) async throws { throw NotConnected() }
 }

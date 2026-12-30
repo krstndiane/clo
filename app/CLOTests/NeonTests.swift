@@ -12,9 +12,17 @@ nonisolated private let env = ProcessInfo.processInfo.environment
 struct NeonLiveTests {
     static func signIn(_ neon: Neon, as email: String = "\(UUID().uuidString.lowercased())@example.com") async throws -> Neon.User {
         try await neon.sendCode(to: email)
+        return try await neon.verify(email: email, code: try await code(for: email))
+    }
+
+    static func code(for email: String) async throws -> String {
         let mailbox = try #require(URL(string: "\(env["MAILBOX_URL"]!)?email=\(email)"))
-        let code = String(decoding: try await URLSession.shared.data(from: mailbox).0, as: UTF8.self)
-        return try await neon.verify(email: email, code: code)
+        for _ in 0..<20 {
+            let (data, response) = try await URLSession.shared.data(from: mailbox)
+            if (response as? HTTPURLResponse)?.statusCode == 200 { return String(decoding: data, as: UTF8.self) }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        throw URLError(.timedOut)
     }
 
     static func neon() throws -> Neon {
@@ -47,23 +55,20 @@ struct NeonLiveTests {
     }
 }
 
-@Suite(.serialized)
 struct CloudTests {
     @Test func offlineRestartStaysSignedIn() async throws {
-        let defaults = UserDefaults.standard
-        let before = defaults.data(forKey: "cloud.user")
-        defer { defaults.set(before, forKey: "cloud.user") }
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         let user = Neon.User(id: UUID(), email: "a@example.com")
         defaults.set(try JSONEncoder().encode(user), forKey: "cloud.user")
         let nowhere = Neon(info: ["NeonAuthURL": "https://127.0.0.1:1", "NeonAPIURL": "https://127.0.0.1:1"])
 
-        let cloud = Cloud(neon: nowhere)
+        let cloud = Cloud(neon: nowhere, defaults: defaults)
         await cloud.listen()
         #expect(cloud.userID == user.id)
 
         await cloud.signOut()
         #expect(!cloud.isSignedIn)
-        #expect(!Cloud(neon: nowhere).isSignedIn)
+        #expect(!Cloud(neon: nowhere, defaults: defaults).isSignedIn)
     }
 }
 

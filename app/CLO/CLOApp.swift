@@ -71,7 +71,14 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: ReminderTap.opened)) { _ in app.showToday() }
         .task { await cloud.listen() }
         .onChange(of: phase) {
-            if phase == .background, cloud.isSignedIn { Task { try? await cloud.backup(context) } }
+            guard phase != .inactive, cloud.isLinked else { return }
+            // iOS gives a few more seconds after the app closes. Whatever doesn't fit is sent next time.
+            var task = UIBackgroundTaskIdentifier.invalid
+            task = UIApplication.shared.beginBackgroundTask { UIApplication.shared.endBackgroundTask(task) }
+            Task {
+                try? await cloud.backup(context, cellular: false)
+                UIApplication.shared.endBackgroundTask(task)
+            }
         }
         .task { await store.listen() }
         .task { await store.refresh() }

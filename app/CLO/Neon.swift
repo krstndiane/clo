@@ -5,11 +5,13 @@ import Foundation
 /// The session is a cookie. URLSession keeps it across restarts and stores the renewed one.
 final class Neon {
     struct User: Codable, Equatable { let id: UUID; let email: String }
-    struct Failure: Error { let status: Int }
+    struct Failure: Error { let status: Int; var body = Data() }
 
     let auth: URL
     let api: URL
     private var token: (value: String, until: Date)?
+    /// Moves on when somebody signs in or out, so a slow reply can't be used for the next person.
+    private var session = 0
 
     init?(info: [String: Any]? = Bundle.main.infoDictionary) {
         func url(_ key: String) -> URL? {
@@ -29,6 +31,8 @@ final class Neon {
     func verify(email: String, code: String) async throws -> User {
         struct Reply: Decodable { let user: User }
         let data = try await post("sign-in/email-otp", ["email": email, "otp": code])
+        session += 1
+        token = nil
         return try JSONDecoder().decode(Reply.self, from: data).user
     }
 
@@ -48,15 +52,50 @@ final class Neon {
 
     // MARK: Server
 
+    struct Backup: Decodable { let revision: Int; let format: Int; let data: SavedCloset }
+    struct Save: Encodable { let baseRevision: Int; let format: Int; let writeId: SavedCloset.ID; let data: SavedCloset }
+    enum SaveReply: Equatable {
+        case saved(revision: Int)
+        /// Another phone saved since. `writeID` is that save's.
+        case changed(revision: Int, writeID: UUID?)
+        case newerFormat
+        case missingPhotos([String])
+    }
+
+    /// Nil when the account has none yet.
+    func closet() async throws -> Backup? {
+        do {
+            let data = try await call("GET", "closet")
+            struct Format: Decodable { let format: Int }
+            guard try JSONDecoder().decode(Format.self, from: data).format <= SavedCloset.format else { throw NewerFormat() }
+            return try JSONDecoder().decode(Backup.self, from: data)
+        } catch let e as Failure where e.status == 404 { return nil }
+    }
+    struct NewerFormat: Error {}
+
+    func save(_ save: Save) async throws -> SaveReply {
+        struct Reply: Decodable { var revision: Int?; var error: String?; var writeId: UUID?; var missing: [String]? }
+        do {
+            let reply = try JSONDecoder().decode(Reply.self, from: try await call("PUT", "closet", body: JSONEncoder().encode(save)))
+            return .saved(revision: reply.revision ?? 0)
+        } catch let e as Failure where e.status == 409 || e.status == 422 {
+            let reply = try JSONDecoder().decode(Reply.self, from: e.body)
+            if let missing = reply.missing { return .missingPhotos(missing) }
+            return reply.error == "newer format" ? .newerFormat : .changed(revision: reply.revision ?? 0, writeID: reply.writeId)
+        }
+    }
+
     /// A changed picture gets a new name, so a saved closet never points at the wrong one.
     static func photoName(_ png: Data, item: UUID) -> String {
         let hash = SHA256.hash(data: png).prefix(8).map { String(format: "%02x", $0) }.joined()
         return "\(item.uuidString.lowercased())-\(hash).png"
     }
 
-    func upload(_ png: Data, name: String) async throws {
-        try await call("PUT", "photos/\(name)", body: png)
+    func upload(_ png: Data, name: String, cellular: Bool = true) async throws {
+        try await call("PUT", "photos/\(name)", body: png, cellular: cellular)
     }
+
+    func photo(at link: URL) async throws -> Data { try await send(URLRequest(url: link)) }
 
     /// Links that work for five minutes. Names the server doesn't have are left out.
     func photoLinks(_ names: [String]) async throws -> [String: URL] {
@@ -73,21 +112,35 @@ final class Neon {
     // MARK: Requests
 
     /// Tokens last 15 minutes.
-    private func bearer() async throws -> String {
+    private func bearer(_ mine: Int) async throws -> String {
         if let token, token.until > .now { return token.value }
         struct Reply: Decodable { let token: String }
         let data = try await send(URLRequest(url: auth.appending(path: "token")))
+        guard mine == session else { throw CancellationError() }
         let value = try JSONDecoder().decode(Reply.self, from: data).token
         token = (value, .now + 10 * 60)
         return value
     }
 
     @discardableResult
-    private func call(_ method: String, _ path: String, body: Data? = nil) async throws -> Data {
-        var request = URLRequest(url: api.appending(path: path))
-        request.httpMethod = method
-        request.setValue("Bearer \(try await bearer())", forHTTPHeaderField: "Authorization")
-        return try await send(request, body: body)
+    private func call(_ method: String, _ path: String, body: Data? = nil, cellular: Bool = true) async throws -> Data {
+        let mine = session
+        for lastTry in [false, true] {
+            var request = URLRequest(url: api.appending(path: path))
+            request.httpMethod = method
+            request.allowsExpensiveNetworkAccess = cellular
+            request.setValue("Bearer \(try await bearer(mine))", forHTTPHeaderField: "Authorization")
+            guard mine == session else { throw CancellationError() }
+            do {
+                let data = try await send(request, body: body)
+                guard mine == session else { throw CancellationError() }
+                return data
+            } catch let e as Failure where e.status == 401 && !lastTry {
+                guard mine == session else { throw CancellationError() }
+                token = nil
+            }
+        }
+        throw Failure(status: 401)
     }
 
     @discardableResult
@@ -110,11 +163,12 @@ final class Neon {
         request.cachePolicy = .reloadIgnoringLocalCacheData
         let (data, response) = if let body { try await URLSession.shared.upload(for: request, from: body) } else { try await URLSession.shared.data(for: request) }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard 200..<300 ~= status else { throw Failure(status: status) }
+        guard 200..<300 ~= status else { throw Failure(status: status, body: data) }
         return data
     }
 
     private func forget() {
+        session += 1
         token = nil
         HTTPCookieStorage.shared.cookies(for: auth)?.forEach(HTTPCookieStorage.shared.deleteCookie)
     }
