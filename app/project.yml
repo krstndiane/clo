@@ -44,6 +44,8 @@ targets:
         UIUserInterfaceStyle: Light
         SupabaseURL: $(SUPABASE_URL)
         SupabaseAnonKey: $(SUPABASE_ANON_KEY)
+        NeonAuthURL: $(NEON_AUTH_URL)
+        NeonAPIURL: $(NEON_API_URL)
         NSCameraUsageDescription: Take a photo of a piece to add it to your closet.
         NSLocationWhenInUseUsageDescription: Your area's weather helps CLO suggest what to wear. Only a rough location is used.
     settings:

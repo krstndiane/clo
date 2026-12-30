@@ -3,5 +3,9 @@
 SUPABASE_URL = https:/$()/YOUR-PROJECT.supabase.co
 SUPABASE_ANON_KEY = YOUR-ANON-KEY
 
+// From `neon neon-auth status` and `neon functions get api`. See server/README.md. Empty = no accounts.
+NEON_AUTH_URL =
+NEON_API_URL =
+
 // Your Apple team ID, for installing on an iPhone. It has to be here, not on the command line, or Xcode won't register the widget's app group.
 DEVELOPMENT_TEAM =

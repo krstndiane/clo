@@ -63,7 +63,7 @@ struct YouView: View {
 
     private var header: some View {
         ScreenHeader(title: "You", subtitle: cloud.isSignedIn ? cloud.username.map { "@\($0)" } ?? cloud.email
-                     : cloud.isConfigured ? "Sign in to back up and share looks" : "Your closet lives on this phone") {
+                     : cloud.hasServer ? "Sign in to back up and share looks" : "Your closet lives on this phone") {
             if cloud.isConfigured, !cloud.isSignedIn {
                 Button("Sign in") { signingIn = true }.buttonStyle(.pillDark)
             }
@@ -134,7 +134,7 @@ struct YouView: View {
             Button { if !store.isPremium { paywall = true } } label: {
                 row(store.isPremium ? "Premium" : "Free plan", store.isPremium ? "Unlimited pieces" : "\(items.count) of \(Store.freeLimit) pieces")
             }
-            if cloud.isConfigured {
+            if cloud.hasServer {
                 line
                 Button { cloud.isSignedIn ? backUp() : (signingIn = true) } label: {
                     row("Backup", backingUp ? "Backing up…" : !cloud.isSignedIn ? "Off" : cloud.restorePending ? "Restore closet" : cloud.lastBackup.map { $0.formatted(.relative(presentation: .named)) } ?? "Back up now")
@@ -198,6 +198,7 @@ struct PrivacyView: View {
     @State private var naming = false
     @State private var confirmWipe = false
     @State private var confirmDeleteAccount = false
+    @State private var deleting = false
     @State private var note: String?
 
     var body: some View {
@@ -205,16 +206,22 @@ struct PrivacyView: View {
             Group {
                 if cloud.isSignedIn {
                     Section("Account") {
-                        Button { naming = true } label: {
-                            LabeledContent("Username", value: cloud.username.map { "@\($0)" } ?? "Pick one")
+                        if cloud.hasServer {
+                            Button { naming = true } label: {
+                                LabeledContent("Username", value: cloud.username.map { "@\($0)" } ?? "Pick one")
+                            }
                         }
                         if let email = cloud.email { LabeledContent("Email", value: email) }
                         Button("Sign out") { Task { await cloud.signOut() } }
-                        Button("Delete account", role: .destructive) { confirmDeleteAccount = true }.foregroundStyle(Color.danger)
+                        Button(deleting ? "Deleting…" : "Delete account", role: .destructive) { confirmDeleteAccount = true }
+                            .foregroundStyle(Color.danger)
+                            .disabled(deleting)
                     }
                 }
                 Section {
-                    Button("Add the sample pieces") { Sample.load(into: context) }
+                    Button("Add the sample pieces") {
+                        note = Sample.load(into: context) == 0 ? "The sample pieces are already in your closet." : "Sample pieces added."
+                    }
                     Button("Delete everything on this phone", role: .destructive) { confirmWipe = true }.foregroundStyle(Color.danger)
                 } header: {
                     Text("Closet")
@@ -236,7 +243,8 @@ struct PrivacyView: View {
         .navigationBarTitleDisplayMode(.inline)
         .alert(note ?? "", isPresented: Binding { note != nil } set: { if !$0 { note = nil } }) {}
         .sheet(isPresented: $naming) { UsernameSheet() }
-        .confirmationDialog("Delete all clothes, looks and plans on this phone?", isPresented: $confirmWipe, titleVisibility: .visible) {
+        .alert("Delete all clothes, looks and plans on this phone?", isPresented: $confirmWipe) {
+            Button("Cancel", role: .cancel) {}
             Button("Delete everything", role: .destructive) {
                 try? context.delete(model: Item.self)
                 try? context.delete(model: Look.self)
@@ -251,11 +259,14 @@ struct PrivacyView: View {
         } message: {
             Text("Your account backup, if any, stays until the next backup.")
         }
-        .confirmationDialog("Delete your CLO account?", isPresented: $confirmDeleteAccount, titleVisibility: .visible) {
+        .alert("Delete your CLO account?", isPresented: $confirmDeleteAccount) {
+            Button("Cancel", role: .cancel) {}
             Button("Delete account", role: .destructive) {
+                deleting = true
                 Task {
                     do { try await cloud.deleteAccount(); note = "Account deleted. Your closet stays on this phone." }
                     catch { note = "Couldn't delete the account. Try again." }
+                    deleting = false
                 }
             }
         } message: {
@@ -279,18 +290,15 @@ struct SignInView: View {
     @State private var error: String?
     @State private var resendIn = 0
     @FocusState private var focused: Bool
+    @FocusState private var codeFocused: Bool
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
-                if sent { codeStep } else { emailStep }
-                if let error { Text(error).font(.dm(14)).foregroundStyle(Color.danger) }
-                Spacer()
+            ScrollView {
+                Group { if sent { codeStep } else { emailStep } }.padding(20)
             }
-            .padding(20)
             .background(Color.cream)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
-            .onAppear { focused = true }
         }
     }
 
@@ -309,6 +317,8 @@ struct SignInView: View {
                 .background(Color.beige.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
                 .submitLabel(.send)
                 .onSubmit(send)
+                .onAppear { focused = true }
+            errorText
             Button(action: send) {
                 if busy { ProgressView().tint(.cream) } else { Text("Send code") }
             }
@@ -321,17 +331,22 @@ struct SignInView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Check your email").font(.dm(28, .bold)).foregroundStyle(Color.walnut)
             HStack(spacing: 6) {
-                Text("Code sent to").foregroundStyle(Color.oak)
-                Text(email).fontWeight(.semibold)
-                Button("Change") { sent = false; code = ""; error = nil }.font(.dm(15, .medium))
+                Text("Code sent to \(Text(email).fontWeight(.semibold).foregroundStyle(Color.ink))").foregroundStyle(Color.oak)
+                Spacer()
+                Button("Change") { sent = false; code = ""; error = nil }
+                    .font(.dm(15, .medium))
+                    .fixedSize()
+                    .frame(minWidth: Height.tap, minHeight: Height.tap)
             }
             .font(.dm(15))
             ZStack {
                 TextField("", text: $code)
                     .textContentType(.oneTimeCode)
                     .keyboardType(.numberPad)
-                    .focused($focused)
+                    .focused($codeFocused)
+                    .onAppear { codeFocused = true }
                     .opacity(0.02)
+                    .accessibilityLabel("6-digit code")
                     .onChange(of: code) {
                         code = String(code.filter(\.isNumber).prefix(6))
                         if code.count == 6 { verify() }
@@ -343,16 +358,20 @@ struct SignInView: View {
                             .font(.dm(24, .semibold))
                             .frame(maxWidth: .infinity, minHeight: 56)
                             .background(Color.beige.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
-                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(i == chars.count && focused ? Color.oak : .clear, lineWidth: 2))
+                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(i == chars.count && codeFocused ? Color.oak : .clear, lineWidth: 2))
                     }
                 }
                 .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
-            .onTapGesture { focused = true }
-            .accessibilityElement()
-            .accessibilityLabel("6-digit code, \(code.count) entered")
+            .onTapGesture { codeFocused = true }
+            errorText
             if busy { ProgressView().frame(maxWidth: .infinity) }
-            Button { openURL(URL(string: "message://")!) } label: { Label("Open Mail", systemImage: "envelope") }
+            Button {
+                openURL(URL(string: "message://")!) { opened in
+                    if !opened { error = "Open your email app to find the code." }
+                }
+            } label: { Label("Open Mail", systemImage: "envelope") }
                 .buttonStyle(.outline)
             Button(resendIn > 0 ? "Resend in \(resendIn)s" : "Get a new code") { send() }
                 .font(.dm(15, .medium))
@@ -366,7 +385,12 @@ struct SignInView: View {
         }
     }
 
+    @ViewBuilder private var errorText: some View {
+        if let error { Text(error).font(.dm(14)).foregroundStyle(Color.danger) }
+    }
+
     private func send() {
+        guard email.contains("@"), !busy else { return }
         busy = true
         error = nil
         Task {
@@ -374,7 +398,7 @@ struct SignInView: View {
                 try await cloud.sendCode(to: email)
                 sent = true
                 resendIn = 45
-                focused = true
+                codeFocused = true
             } catch {
                 self.error = "Couldn't send the code. Check the address and try again."
             }
@@ -383,6 +407,7 @@ struct SignInView: View {
     }
 
     private func verify() {
+        guard !busy else { return }
         busy = true
         error = nil
         Task {

@@ -32,6 +32,7 @@ Filipino students deciding what to wear around heat, rain, commuting and campus 
 | `kit/` | Design system: `tokens.json` (source), `gen.py`, `index.html` (visual reference). See `kit/README.md` |
 | `app/` | SwiftUI iOS app (XcodeGen). See `app/README.md` |
 | `android/` | Compose Android app. See `android/README.md` |
+| `server/` | The Neon function between the apps and Neon. See `server/README.md` |
 | `supabase/schema.sql` | Database, storage and security rules |
 | `website/` | Static marketing site. Run `make website` to build `dist/`, `make deploy` to publish it to Cloudflare |
 | `prototypes/` | Interactive HTML prototypes, QA reports, screenshots |

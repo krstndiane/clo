@@ -14,7 +14,13 @@ xcodebuild -project CLO.xcodeproj -scheme CLO -destination 'id=<device-udid>' -d
 xcrun devicectl device install app --device <device-udid> /tmp/clo-dd-dev/Build/Products/Debug-iphoneos/CLO.app
 ```
 
-## Supabase (accounts, backup, community)
+## Neon (accounts)
+
+Fill in `NEON_AUTH_URL` and `NEON_API_URL` in `Config.xcconfig` (see `../server/README.md`). Without them there is no sign-in and the app works offline.
+
+`TEST_RUNNER_NEON_LIVE=1 make ios-test` also runs a throwaway account against the real server.
+
+## Supabase (backup, community; being replaced by Neon)
 
 1. Create a free project at supabase.com.
 2. SQL Editor: run `../supabase/schema.sql`.
@@ -41,7 +47,8 @@ Build and test from the repo root: `make ios`, `make ios-test`.
 | `CLO/Weather.swift` | Open-Meteo weather, optional location, manual override |
 | `CLO/Splitter.swift` | Finds each piece in a photo and guesses its type (Vision) |
 | `CLO/Tagger.swift` | Photo to cutout, colour and tags |
-| `CLO/Cloud.swift` | Supabase sign-in, backup/restore, community |
+| `CLO/Neon.swift` | Sign-in and calls to `../server` |
+| `CLO/Cloud.swift` | Who is signed in, backup/restore, community |
 | `CLO/Store.swift` | Premium (StoreKit 2) and the 30-piece free cap |
 | `CLO/*View.swift` | Onboarding, Today, Closet, Looks, Add, Community, You |
 

@@ -156,6 +156,7 @@ struct FilledButton: ButtonStyle {
             .foregroundStyle(light ? Color.walnut : Color.cream)
             .background(light ? Color.cream : Color.walnut, in: RoundedRectangle(cornerRadius: Radius.button))
             .opacity(configuration.isPressed ? 0.85 : 1)
+            .modifier(DimWhenDisabled())
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
     }
 }
