@@ -126,10 +126,11 @@ final class Wear {
 
     /// Counts the pieces as worn and writes the diary, once per outfit per day.
     /// - Returns: takes back exactly this, whatever was logged since. Nil when there was nothing to log.
-    static func log(_ pieces: [Item], rained: Bool, at now: Date = .now, in context: ModelContext) -> (() -> Void)? {
-        let day = Plan.key(now), ids = pieces.map(\.id)
+    /// - Parameter shown: what the outfit was, if some of it may have been deleted since.
+    static func log(_ pieces: [Item], shown: [UUID]? = nil, rained: Bool, at now: Date = .now, in context: ModelContext) -> (() -> Void)? {
+        let day = Plan.key(now), ids = shown ?? pieces.map(\.id)
         let known = (try? context.fetch(FetchDescriptor<Wear>())) ?? []
-        guard !ids.isEmpty, !known.contains(where: { $0.isFor(Set(ids), on: day) }) else { return nil }
+        guard !pieces.isEmpty, !known.contains(where: { $0.isFor(Set(ids), on: day) }) else { return nil }
         let before = pieces.map { ($0, $0.lastWorn) }
         for item in pieces {
             item.lastWorn = max(item.lastWorn ?? now, now)

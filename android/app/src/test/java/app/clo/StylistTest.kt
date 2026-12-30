@@ -432,6 +432,10 @@ class StylistTest {
         val shuffled = worn.copy(choice = none, shuffles = 2)
         assertEquals(shuffled, shuffled.wearing(p, at7 + hour))
 
+        // Logged, then a piece deleted, then tapped again: still the same outfit.
+        val without = worn.copy(items = worn.items - worn.items[0])
+        assertEquals(without, without.wearing(p, at7 + hour))
+
         // Tapped the next morning: it is still yesterday's outfit, and Today is left alone.
         val late = today.plusDays(1).millis + hour
         // The jeans were moved to another kind since. They were still worn.

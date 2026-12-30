@@ -143,7 +143,7 @@ enum Morning {
     static func wear(_ p: Promise, now: Date = .now, in context: ModelContext, defaults: UserDefaults = .standard) {
         guard let day = Plan.date(p.day), let items = try? context.fetch(FetchDescriptor<Item>()) else { return }
         let pieces = p.ids.compactMap { id in items.first { $0.id == id } }, isToday = p.day == Plan.key(now)
-        guard Wear.log(pieces, rained: p.rained, at: isToday ? now : day.addingTimeInterval(12 * 3600), in: context) != nil, isToday else { return }
+        guard Wear.log(pieces, shown: p.ids, rained: p.rained, at: isToday ? now : day.addingTimeInterval(12 * 3600), in: context) != nil, isToday else { return }
         // Today shows what was put on, with nothing added, even if it was shuffled since or hasn't been opened yet.
         let outfit = Dictionary(pieces.map { ($0.category, $0.id) }, uniquingKeysWith: { a, _ in a })
         var choice = Choice()

@@ -50,7 +50,7 @@ data class Data(
     /** "Wearing it" on a reminder. It belongs to the reminder's day, even when tapped after midnight. */
     fun wearing(promise: Promise, now: Long = System.currentTimeMillis()): Data {
         val pieces = items.pick(promise.ids); val isToday = promise.day == now.localDate
-        val worn = wearing(pieces.map { it.id }, promise.rained, if (isToday) now else promise.day.millis + 12 * 3_600_000L)
+        val worn = wearing(if (pieces.isEmpty()) emptyList() else promise.ids, promise.rained, if (isToday) now else promise.day.millis + 12 * 3_600_000L)
         if (worn == this || !isToday) return worn
         // Today shows what was put on, with nothing added, even if it was shuffled since or hasn't been opened yet.
         val outfit = pieces.associate { it.category to it.id }
@@ -113,7 +113,8 @@ class Closet(private val dir: File, private val store: (File, ByteArray) -> Unit
      */
     fun change(gone: List<String> = emptyList(), edit: Data.() -> Data): Deferred<Boolean> {
         val next = data.edit(); val saved = CompletableDeferred<Boolean>()
-        if (next == data && !unsaved) return saved.apply { complete(true) }
+        // The same thing may still be on its way to disk.
+        if (next == data && !unsaved) return saved.apply { writer.executor.execute { complete(!unsaved) } }
         data = next
         writer.executor.execute { doomed += gone; saved.complete(write(next)) }
         return saved

@@ -513,6 +513,11 @@ struct StylistTests {
         Morning.wear(p, now: today.addingTimeInterval(8 * 3600), in: c, defaults: d)
         #expect(try diary().count == 1 && top.wornCount == 1 && d.string(forKey: Choice.key) == "||")
 
+        // Logged, then a piece deleted, then tapped again: still the same outfit.
+        c.delete(top)
+        Morning.wear(p, now: today.addingTimeInterval(9 * 3600), in: c, defaults: d)
+        #expect(try diary().count == 1 && jeans.wornCount == 1)
+
         // Tapped the next morning: it is still yesterday's outfit, and Today is left alone.
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: today)!, late = tomorrow.addingTimeInterval(3600)
         d.set(Plan.key(tomorrow), forKey: "today.day")
