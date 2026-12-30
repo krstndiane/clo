@@ -86,12 +86,14 @@ data class Draft(
     /** Null until guessed or chosen; the row asks for it. */
     val category: Category? = null,
     val color: String = "",
-    val warmth: Warmth = Warmth.Medium,
+    /** Null until chosen, so it follows the category. */
+    val chosenWarmth: Warmth? = null,
     val closed: Boolean = true,
     val campusOK: Boolean = true,
     val id: String = UUID.randomUUID().toString(),
 ) {
     val picture get() = result?.let { if (useCutout) it.cutout ?: it.original else it.original }
+    val warmth get() = chosenWarmth ?: category?.usualWarmth ?: Warmth.Medium
     val ready get() = result != null && category != null
     val files get() = listOfNotNull(source, result?.original, result?.cutout, whole?.original, whole?.cutout)
 
@@ -436,7 +438,7 @@ private fun DraftSheet(d: Draft, work: Drafts, startPicking: Boolean, onClose: (
             TagFields(
                 d.name, d.category, d.color, d.warmth, d.closed, d.campusOK,
                 { work.edit(d.id) { copy(name = it) } }, { work.edit(d.id) { copy(category = it).named() } }, { work.edit(d.id) { copy(color = it) } },
-                { work.edit(d.id) { copy(warmth = it) } }, { work.edit(d.id) { copy(closed = it) } }, { work.edit(d.id) { copy(campusOK = it) } },
+                { work.edit(d.id) { copy(chosenWarmth = it) } }, { work.edit(d.id) { copy(closed = it) } }, { work.edit(d.id) { copy(campusOK = it) } },
             )
         }
     }

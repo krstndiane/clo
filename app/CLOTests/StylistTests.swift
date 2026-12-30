@@ -30,7 +30,12 @@ struct StylistTests {
         Stylist.pick(items, weather: weather, choice: choice, shuffle: shuffle, day: day, today: today, code: code, taste: taste).outfit
     }
 
-    let container = try! ModelContainer(for: Item.self, Look.self, Plan.self, Clash.self, Wear.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+    let container = {
+        let c = try! ModelContainer(for: Item.self, Look.self, Plan.self, Clash.self, Wear.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        // SwiftData traps if the app goes inactive while a container with changes is being freed. Tests free one each; the app never does.
+        c.mainContext.autosaveEnabled = false
+        return c
+    }()
     let today = Calendar.current.startOfDay(for: .now)
 
     func item(_ name: String, _ c: CLO.Category, _ w: Warmth = .medium, closed: Bool = true, color: String = "") -> Item {
@@ -349,6 +354,18 @@ struct StylistTests {
         try new.mainContext.save()
         #expect(try new.mainContext.fetchCount(FetchDescriptor<Clash>()) == 1)
         #expect(try new.mainContext.fetchCount(FetchDescriptor<Wear>()) == 0 && items.allSatisfy { !$0.sample })
+    }
+
+    @Test func warmthFollowsTheKindUntilChosen() {
+        var d = Draft(source: Data())
+        #expect(d.warmth == .medium)
+        d.category = .top
+        #expect(d.warmth == .light)
+        d.category = .jacket
+        #expect(d.warmth == .warm)
+        d.warmth = .medium
+        d.category = .dress
+        #expect(d.warmth == .medium)
     }
 
     // MARK: Wear diary

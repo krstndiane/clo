@@ -279,6 +279,14 @@ class StylistTest {
         assertEquals(Data(items = listOf(ours.copy(sample = true), mine)), Closet.read(old))
     }
 
+    @Test fun warmthFollowsTheKindUntilChosen() {
+        val d = Draft(File("photo"))
+        assertEquals(Warmth.Medium, d.warmth)
+        assertEquals(Warmth.Light, d.copy(category = Category.Top).warmth)
+        assertEquals(Warmth.Warm, d.copy(category = Category.Jacket).warmth)
+        assertEquals(Warmth.Medium, d.copy(category = Category.Jacket, chosenWarmth = Warmth.Medium).copy(category = Category.Dress).warmth)
+    }
+
     // Wear diary
 
     @Test fun wearingIsLoggedOncePerOutfitPerDay() {
