@@ -4,6 +4,7 @@ import SwiftUI
 
 struct YouView: View {
     @Environment(\.modelContext) private var context
+    @Environment(AppModel.self) private var app
     @Environment(Cloud.self) private var cloud
     @Environment(Store.self) private var store
     @Environment(WeatherStore.self) private var weather
@@ -12,6 +13,8 @@ struct YouView: View {
     @AppStorage(Morning.timeKey) private var morningTime = Morning.standardTime
     @Query private var items: [Item]
     @State private var signingIn = false
+    /// True until the sign-in sheet is all the way down.
+    @State private var sheetUp = false
     @State private var paywall = false
     @State private var backingUp = false
     @State private var open: Item?
@@ -52,7 +55,9 @@ struct YouView: View {
                 }
             }
             .alert(note ?? "", isPresented: Binding { note != nil } set: { if !$0 { note = nil } }) {}
-            .sheet(isPresented: $signingIn) { SignInView { _ in } }
+            .modifier(ClosetQuestion(waits: app.screen != .you || sheetUp || paywall || open != nil || note != nil) { note = $0 })
+            .onChange(of: signingIn) { if signingIn { sheetUp = true } }
+            .sheet(isPresented: $signingIn, onDismiss: { sheetUp = false }) { SignInView { _ in } }
             .sheet(isPresented: $paywall) { Paywall(reason: .browsing) }
             .sheet(item: $open) { ItemSheet(item: $0) }
         }
@@ -63,7 +68,7 @@ struct YouView: View {
 
     private var header: some View {
         ScreenHeader(title: "You", subtitle: cloud.isSignedIn ? cloud.username.map { "@\($0)" } ?? cloud.email
-                     : cloud.hasServer ? "Sign in to back up and share looks" : "Your closet lives on this phone") {
+                     : cloud.isConfigured ? "Sign in to back up your closet" : "Your closet lives on this phone") {
             if cloud.isConfigured, !cloud.isSignedIn {
                 Button("Sign in") { signingIn = true }.buttonStyle(.pillDark)
             }
@@ -134,10 +139,10 @@ struct YouView: View {
             Button { if !store.isPremium { paywall = true } } label: {
                 row(store.isPremium ? "Premium" : "Free plan", store.isPremium ? "Unlimited pieces" : "\(items.count) of \(Store.freeLimit) pieces")
             }
-            if cloud.hasServer {
+            if cloud.isConfigured {
                 line
                 Button { cloud.isSignedIn ? backUp() : (signingIn = true) } label: {
-                    row("Backup", backingUp ? "Backing up…" : !cloud.isSignedIn ? "Off" : cloud.restorePending ? "Restore closet" : cloud.lastBackup.map { $0.formatted(.relative(presentation: .named)) } ?? "Back up now")
+                    row("Backup", backingUp || cloud.isBackingUp ? "Backing up…" : !cloud.isSignedIn ? "Off" : cloud.question != nil ? "Choose a closet" : cloud.lastBackup.map { $0.formatted(.relative(presentation: .named)) } ?? "Back up now")
                 }
                 .disabled(backingUp)
             }
@@ -178,13 +183,67 @@ struct YouView: View {
     private func backUp() {
         backingUp = true
         Task {
-            if cloud.restorePending {
-                do { let n = try await cloud.restore(context); note = n == 0 ? "Nothing to restore yet." : "Your closet is back." }
-                catch { note = "Couldn't restore your closet. Try again on Wi-Fi." }
-            } else {
-                do { try await cloud.backup(context); note = "Backed up." } catch { note = "Backup failed. Try again on Wi-Fi." }
-            }
+            note = await BackupNote.after { try await cloud.connect(context) > 0 ? BackupNote.back : BackupNote.saved }
             backingUp = false
+            await cloud.listen()
+        }
+    }
+}
+
+enum BackupNote {
+    /// Runs a backup or restore and says how it went. Nil when the person has a question to answer first.
+    static let back = "Your closet is back.", saved = "Backed up."
+
+    static func after(_ work: () async throws -> String) async -> String? {
+        do { return try await work()
+        } catch is Cloud.Asked { return nil
+        } catch is CancellationError { return nil
+        } catch is Cloud.Edited { return "You changed your closet meanwhile, so it was left alone. Try again."
+        } catch is Neon.NewerFormat { return "This closet was saved by a newer CLO. Update the app, then try again."
+        } catch let e as Neon.Failure where e.status == 401 { return "Your sign-in has ended. Sign in again to back up."
+        } catch let e as Neon.Failure where e.status == 413 { return "Your backup is full."
+        } catch { return "That didn't work. Check your connection and try again." }
+    }
+}
+
+/// Asks which closet to keep when the account and the phone each have one.
+struct ClosetQuestion: ViewModifier {
+    /// True while a sheet is up. An alert can't open over it.
+    var waits: Bool
+    let done: (String?) -> Void
+    @Environment(\.modelContext) private var context
+    @Environment(Cloud.self) private var cloud
+    @State private var working = false
+
+    func body(content: Content) -> some View {
+        content.alert(title, isPresented: Binding { cloud.question != nil && !waits && !working } set: { _ in }) {
+            if case .twoClosets = cloud.question {
+                Button("Use my account's closet") { answer { try await cloud.useAccountCloset(context); return BackupNote.back } }
+            }
+            Button("Use this phone's closet") { answer { try await cloud.usePhoneCloset(context); return BackupNote.saved } }
+            Button("Not now", role: .cancel) { cloud.notNow() }
+        } message: {
+            Text(message)
+        }
+    }
+
+    private var title: String {
+        if case .twoClosets = cloud.question { "Which closet do you want to keep?" } else { "Back up this closet here?" }
+    }
+    private var message: String {
+        switch cloud.question {
+        case .twoClosets(_, let pieces):
+            "Your account has a different closet, with \(pieces) \(pieces == 1 ? "piece" : "pieces"). The one you pick replaces the other. This can't be undone."
+        default:
+            "The clothes on this phone were backed up to another account."
+        }
+    }
+
+    private func answer(_ work: @escaping () async throws -> String) {
+        working = true
+        Task {
+            done(await BackupNote.after(work))
+            working = false
         }
     }
 }
@@ -206,7 +265,7 @@ struct PrivacyView: View {
             Group {
                 if cloud.isSignedIn {
                     Section("Account") {
-                        if cloud.hasServer {
+                        if cloud.hasCommunity {
                             Button { naming = true } label: {
                                 LabeledContent("Username", value: cloud.username.map { "@\($0)" } ?? "Pick one")
                             }
@@ -246,6 +305,8 @@ struct PrivacyView: View {
         .alert("Delete all clothes, looks and plans on this phone?", isPresented: $confirmWipe) {
             Button("Cancel", role: .cancel) {}
             Button("Delete everything", role: .destructive) {
+                cloud.willWipePhone()
+                Task { await cloud.signOut() }
                 try? context.delete(model: Item.self)
                 try? context.delete(model: Look.self)
                 try? context.delete(model: Plan.self)
@@ -253,11 +314,10 @@ struct PrivacyView: View {
                 try? context.delete(model: Wear.self)
                 UserDefaults.standard.removeObject(forKey: Choice.key)
                 Morning.clear()
-                cloud.phoneWiped()
                 onboarded = false
             }
         } message: {
-            Text("Your account backup, if any, stays until the next backup.")
+            Text(cloud.isSignedIn ? "You'll be signed out. Your account keeps its backup, so you can sign in to bring it back." : "This can't be undone.")
         }
         .alert("Delete your CLO account?", isPresented: $confirmDeleteAccount) {
             Button("Cancel", role: .cancel) {}
@@ -412,11 +472,9 @@ struct SignInView: View {
         error = nil
         Task {
             do {
-                cloud.restorePending = items.isEmpty
                 try await cloud.verify(email: email, code: code)
-                var restored = 0
-                // If this fails, Backup in You tries again.
-                if items.isEmpty { restored = (try? await cloud.restore(context)) ?? 0 } else { try? await cloud.backup(context) }
+                // If this fails, or needs an answer, Backup in You picks it up.
+                let restored = (try? await cloud.connect(context)) ?? 0
                 done(restored)
                 dismiss()
             } catch {

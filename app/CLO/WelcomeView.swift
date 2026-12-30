@@ -13,6 +13,7 @@ struct WelcomeView: View {
     @State private var signingIn = false
     /// So Back then Next doesn't add the starter pieces twice.
     @State private var seeded: [Item] = []
+    @State private var sheetUp = false
 
     var body: some View {
         Group {
@@ -24,7 +25,10 @@ struct WelcomeView: View {
             }
         }
         .animation(.smooth, value: step)
-        .sheet(isPresented: $signingIn) {
+        // Someone who came back here from picking pieces has two closets already.
+        .modifier(ClosetQuestion(waits: sheetUp) { _ in if cloud.isLinked { finish() } })
+        .onChange(of: signingIn) { if signingIn { sheetUp = true } }
+        .sheet(isPresented: $signingIn, onDismiss: { sheetUp = false }) {
             SignInView { restored in
                 if restored > 0 { finish() }
             }
