@@ -17,6 +17,8 @@ enum class Category(val raw: String, val singular: String) {
     val addPhrase get() = if (this == Shoes) "shoes" else "a ${singular.lowercase()}"
     /** On a hanger, not on a shelf. */
     val hangs get() = this != Shoes && this != Bag
+    /** A new piece's warmth until the person says. Most tops here are for the heat. */
+    val usualWarmth get() = when (this) { Top, Dress -> Warmth.Light; Jacket -> Warmth.Warm; else -> Warmth.Medium }
     /** What can't be worn with this: a dress replaces a top and a bottom. */
     val replaces: List<Category>
         get() = when (this) { Dress -> listOf(Top, Bottom); Top, Bottom -> listOf(Dress); else -> emptyList() }

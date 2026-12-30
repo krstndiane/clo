@@ -21,6 +21,10 @@ nonisolated enum Category: String, Codable, CaseIterable, Identifiable, Sendable
     var addPhrase: String { self == .shoes ? "shoes" : "a \(singular.lowercased())" }
     /// On a hanger, not on a shelf.
     var hangs: Bool { self != .shoes && self != .bag }
+    /// A new piece's warmth until the person says. Most tops here are for the heat.
+    var usualWarmth: Warmth {
+        switch self { case .top, .dress: .light; case .jacket: .warm; default: .medium }
+    }
     /// What can't be worn with this: a dress replaces a top and a bottom.
     var replaces: [Category] {
         switch self { case .dress: [.top, .bottom]; case .top, .bottom: [.dress]; default: [] }
