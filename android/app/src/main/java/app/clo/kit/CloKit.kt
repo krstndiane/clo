@@ -2,6 +2,8 @@ package app.clo.kit
 
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -12,7 +14,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -45,7 +46,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -62,9 +62,11 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -217,15 +219,9 @@ fun Hanger(modifier: Modifier = Modifier.size(84.dp, 33.dp)) {
 // Controls
 
 @Composable
-private fun Pressable(onClick: () -> Unit, pressedAlpha: Float, enabled: Boolean = true, content: @Composable (Modifier) -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    content(
-        Modifier
-            .scale(if (pressed) 0.98f else 1f)
-            .alpha(if (!enabled) 0.5f else if (pressed) pressedAlpha else 1f)
-            .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
-    )
+private fun Pressable(onClick: () -> Unit, enabled: Boolean = true, content: @Composable (Modifier) -> Unit) {
+    val strength by animateFloatAsState(if (enabled) 1f else 0.5f)
+    content(Modifier.alpha(strength).press(enabled, onClick = onClick))
 }
 
 @Composable
@@ -238,7 +234,7 @@ private fun ButtonFace(text: String, icon: Int?, color: Color) = Row(
 
 @Composable
 fun FilledButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, light: Boolean = false, icon: Int? = null, enabled: Boolean = true) =
-    Pressable(onClick, 0.85f, enabled) { press ->
+    Pressable(onClick, enabled) { press ->
         Box(
             modifier.then(press).fillMaxWidth().defaultMinSize(minHeight = Height.Button)
                 .background(if (light) CloColor.Cream else CloColor.Walnut, RoundedCornerShape(Radius.Button)),
@@ -248,7 +244,7 @@ fun FilledButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
 
 @Composable
 fun OutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, onWood: Boolean = false, icon: Int? = null, enabled: Boolean = true) =
-    Pressable(onClick, 0.75f, enabled) { press ->
+    Pressable(onClick, enabled) { press ->
         val shape = RoundedCornerShape(Radius.Button)
         Box(
             modifier.then(press).fillMaxWidth().defaultMinSize(minHeight = Height.Button)
@@ -261,7 +257,7 @@ fun OutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 /** Small header action: Sign in, Done, Post a look. */
 @Composable
 fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, dark: Boolean = false, label: String = text) =
-    Pressable(onClick, 0.75f) { press ->
+    Pressable(onClick) { press ->
         Box(
             modifier.then(press).defaultMinSize(minHeight = Height.Tap)
                 .background(if (dark) CloColor.Walnut else CloColor.Beige, CircleShape)
@@ -282,8 +278,7 @@ fun Modifier.dashed(color: Color, radius: Dp) = drawBehind {
 /** Dashed "add" slot. Fills the space it is given. */
 @Composable
 fun AddSlot(title: String, onClick: () -> Unit, modifier: Modifier = Modifier) = Column(
-    modifier.clip(RoundedCornerShape(Radius.Button))
-        .clickable(role = Role.Button, onClick = onClick)
+    modifier.press(onClick = onClick)
         .dashed(CloColor.Walnut.copy(alpha = 0.55f), Radius.Button)
         .padding(6.dp),
     verticalArrangement = Arrangement.Center,
@@ -297,9 +292,8 @@ fun AddSlot(title: String, onClick: () -> Unit, modifier: Modifier = Modifier) =
 @Composable
 fun RoundIcon(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: @Composable () -> Unit) = Box(
     modifier.size(Height.Tap)
+        .press(sink = 0.88f, onClick = onClick)
         .background(CloColor.Beige.copy(alpha = 0.6f), CircleShape)
-        .clip(CircleShape)
-        .clickable(role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label },
     contentAlignment = Alignment.Center,
 ) { icon() }
@@ -311,14 +305,13 @@ fun RoundIcon(icon: Int, label: String, onClick: () -> Unit, modifier: Modifier 
 @Composable
 fun Chip(title: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) = Box(
     modifier.defaultMinSize(minHeight = Height.Chip)
-        .clip(CircleShape)
-        .background(if (selected) CloColor.Walnut else CloColor.Cream)
+        .press(onClick = onClick)
+        .background(animateColorAsState(if (selected) CloColor.Walnut else CloColor.Cream).value, CircleShape)
         .border(1.dp, if (selected) Color.Transparent else CloColor.Tan, CircleShape)
-        .clickable(role = Role.Button, onClick = onClick)
         .semantics { this.selected = selected }
         .padding(horizontal = 14.dp),
     contentAlignment = Alignment.Center,
-) { CloText(title, CloType.Label, if (selected) CloColor.Cream else CloColor.Ink) }
+) { CloText(title, CloType.Label, animateColorAsState(if (selected) CloColor.Cream else CloColor.Ink).value) }
 
 @Composable
 fun ScreenHeader(title: String, modifier: Modifier = Modifier, subtitle: String? = null, trailing: @Composable () -> Unit = {}) =
@@ -337,7 +330,7 @@ class TagEntry(val title: String, val icon: Int)
 /** Bottom navigation: the open tab hangs from a brass rail like a clothes tag. */
 @Composable
 fun TagBar(entries: List<TagEntry>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) = CapText(1.2f) {
-    val resolver = LocalContext.current.contentResolver
+    val resolver = LocalContext.current.contentResolver; val touch = LocalHapticFeedback.current
     var x by remember { mutableFloatStateOf(selected.toFloat()) }
     var angle by remember { mutableFloatStateOf(0f) }
     // Speeds of the hook and the swing, kept so a tap mid-swing carries on.
@@ -370,7 +363,7 @@ fun TagBar(entries: List<TagEntry>, selected: Int, onSelect: (Int) -> Unit, modi
         Row {
             entries.forEachIndexed { i, e ->
                 Box(Modifier.size(tab, 66.dp)
-                    .clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { onSelect(i) }
+                    .clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { if (i != selected) touch.performHapticFeedback(HapticFeedbackType.SegmentTick); onSelect(i) }
                     .clearAndSetSemantics { contentDescription = e.title; this.selected = i == selected }) {
                     TagFace(e, CloColor.Oak, Modifier.fillMaxSize().padding(top = 12.dp).alpha(1 - cover(i)))
                 }
@@ -421,7 +414,7 @@ fun ToastView(toast: Toast?, onDismiss: () -> Unit, modifier: Modifier = Modifie
             t.undo?.let { undo ->
                 Spacer(Modifier.size(Space.M))
                 CloText("Undo", CloType.Body.copy(fontWeight = FontWeight.Bold), CloColor.WarmLight,
-                    Modifier.clickable(role = Role.Button) { onDismiss(); undo() }.padding(vertical = 14.dp))
+                    Modifier.press { onDismiss(); undo() }.padding(vertical = 14.dp))
             }
         }
     }

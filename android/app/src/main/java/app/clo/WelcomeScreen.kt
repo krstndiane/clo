@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -47,6 +46,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -140,8 +141,8 @@ fun WelcomeScreen(app: AppModel) {
 
 @Composable
 private fun StarterPiece(piece: Sample, selected: Boolean, modifier: Modifier, onChange: (Boolean) -> Unit) = Box(
-    modifier.height(114.dp).clip(RoundedCornerShape(Radius.Button)).toggleable(selected, role = Role.Checkbox, onValueChange = onChange)
-        .semantics { contentDescription = piece.name }
+    modifier.height(114.dp).press(role = Role.Checkbox) { onChange(!selected) }.clip(RoundedCornerShape(Radius.Button))
+        .semantics { contentDescription = piece.name; toggleableState = ToggleableState(selected) }
         .background(if (selected) CloColor.Cream.copy(alpha = 0.45f) else Color.Transparent)
         .border(2.5.dp, if (selected) CloColor.Walnut else Color.Transparent, RoundedCornerShape(Radius.Button)),
 ) {
