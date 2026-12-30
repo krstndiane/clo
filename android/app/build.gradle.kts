@@ -22,6 +22,8 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    // Signed with the debug key until there is a store key, so testers' phones can update from either build.
+    buildTypes { release { signingConfig = signingConfigs.getByName("debug") } }
 }
 
 dependencies {

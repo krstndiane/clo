@@ -14,7 +14,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -369,7 +368,7 @@ private fun SplitNote(pieces: Int, canMerge: Boolean, onMerge: () -> Unit) = Row
 private fun DraftRow(d: Draft, work: Drafts, onOpen: () -> Unit, onPick: () -> Unit, onAdd: () -> Unit) = Row(
     Modifier.fillMaxWidth().background(CloColor.Beige.copy(alpha = 0.35f), RoundedCornerShape(Radius.Button)).padding(10.dp), Arrangement.spacedBy(Space.M),
 ) {
-    Cabinet(Modifier.size(96.dp, 118.dp).clickable(enabled = d.result != null, role = Role.Button, onClick = onOpen).semantics { contentDescription = "Edit details" }, radius = Radius.Small) {
+    Cabinet(Modifier.size(96.dp, 118.dp).press(d.result != null, onClick = onOpen).semantics { contentDescription = "Edit details" }, radius = Radius.Small) {
         val picture = d.picture
         when {
             picture != null -> Garment(picture, Modifier.fillMaxSize().padding(start = 10.dp, end = 10.dp, top = 16.dp, bottom = 10.dp), small = true)
@@ -380,13 +379,13 @@ private fun DraftRow(d: Draft, work: Drafts, onOpen: () -> Unit, onPick: () -> U
     Column(Modifier.weight(1f), Arrangement.spacedBy(Space.Xs)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Field(d.name, { work.edit(d.id) { copy(name = it) } }, "Name", CloType.Button, Modifier.weight(1f).heightIn(min = 40.dp))
-            Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { work.remove(d) }.semantics { contentDescription = "Remove" }, Alignment.Center) {
+            Box(Modifier.size(44.dp).press(sink = 0.88f) { work.remove(d) }.semantics { contentDescription = "Remove" }, Alignment.Center) {
                 CloIcon(R.drawable.ic_trash, CloColor.Oak)
             }
         }
         Menu(Category.entries.map { c -> MenuItem(c.singular, selected = c == d.category) { work.edit(d.id) { copy(category = c).named() } } }) { open ->
             Row(
-                Modifier.clip(CircleShape).background(CloColor.Beige.copy(alpha = 0.7f)).clickable(role = Role.Button, onClick = open).heightIn(min = 36.dp).padding(horizontal = Space.M),
+                Modifier.press(onClick = open).background(CloColor.Beige.copy(alpha = 0.7f), CircleShape).heightIn(min = 36.dp).padding(horizontal = Space.M),
                 Arrangement.spacedBy(Space.Xs), Alignment.CenterVertically,
             ) {
                 val color = if (d.category == null) CloColor.Danger else CloColor.Walnut
@@ -408,8 +407,8 @@ private fun DraftRow(d: Draft, work: Drafts, onOpen: () -> Unit, onPick: () -> U
 private fun SmallButton(title: String, icon: Int?, onClick: () -> Unit, dark: Boolean, enabled: Boolean) {
     val color = if (dark) CloColor.Cream else CloColor.Walnut
     Row(
-        Modifier.clip(CircleShape).background(if (!dark) CloColor.Cream else if (enabled) CloColor.Walnut else CloColor.Tan).border(1.dp, if (dark) CloColor.Cream.copy(alpha = 0f) else CloColor.Tan, CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).heightIn(min = 40.dp).padding(horizontal = 14.dp),
+        Modifier.press(enabled, onClick = onClick).clip(CircleShape).background(if (!dark) CloColor.Cream else if (enabled) CloColor.Walnut else CloColor.Tan).border(1.dp, if (dark) CloColor.Cream.copy(alpha = 0f) else CloColor.Tan, CircleShape)
+            .heightIn(min = 40.dp).padding(horizontal = 14.dp),
         Arrangement.spacedBy(5.dp), Alignment.CenterVertically,
     ) {
         if (icon != null) CloIcon(icon, color, 17.dp)

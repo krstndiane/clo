@@ -4,11 +4,13 @@ import android.app.DatePickerDialog
 import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -107,37 +109,44 @@ fun ClosetScreen(app: AppModel) {
     Column(Modifier.fillMaxSize().padding(horizontal = Space.Screen).padding(top = Space.S, bottom = Space.M), Arrangement.spacedBy(14.dp)) {
         ScreenHeader("My closet", subtitle = "${count(items.size, "piece")} · ${count(looks.size, "look")}")
         Segments(listOf("Pieces", "Looks"), if (showLooks) 1 else 0, { showLooks = it == 1 })
-        if (showLooks) return@Column LooksGrid(app)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.S)) {
-            item { Chip("All", filter == null, { filter = null }) }
-            items(shelves) { c -> Chip("${c.raw} ${items.count { it.category == c }}", filter == c, { filter = c }) }
-        }
-        val only = filter
-        if (only == null && items.size in 1 until 9) Progress(items) { app.add(it) }
-        when {
-            items.isEmpty() -> Cabinet(Modifier.weight(1f).fillMaxWidth()) { EmptyCloset { app.add() } }
-            only != null -> PieceGrid(items.filter { it.category == only }, only, { open = it }, { app.add(only) }, Modifier.weight(1f))
-            else -> Cabinet(Modifier.weight(1f).fillMaxWidth(), lit = false) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 6.dp)) {
-                    for (c in shelves) ShelfRow(items.filter { it.category == c }, c, { open = it }, { app.add(c) })
-                    // "a dress, jacket or bag", for the kinds not owned yet.
-                    val missing = Category.entries - shelves.toSet()
-                    if (missing.isNotEmpty()) {
-                        val words = missing.map { it.singular.lowercase() }
-                        val list = if (words.size == 1) words[0] else words.dropLast(1).joinToString(", ") + " or " + words.last()
-                        AddSlot("Add a $list", { app.add(missing.singleOrNull()) }, Modifier.padding(14.dp).fillMaxWidth().heightIn(min = 66.dp))
-                    }
+        AnimatedContent(showLooks, Modifier.weight(1f), { push(targetState) }) { looksOpen -> Settled {
+            Column(Modifier.fillMaxSize(), Arrangement.spacedBy(14.dp)) {
+                if (looksOpen) return@Column LooksGrid(app)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.S)) {
+                    item { Chip("All", filter == null, { filter = null }) }
+                    items(shelves) { c -> Chip("${c.raw} ${items.count { it.category == c }}", filter == c, { filter = c }) }
                 }
+                AnimatedContent(filter, Modifier.weight(1f), { swap() }) { only -> Settled {
+                    Column(Modifier.fillMaxSize(), Arrangement.spacedBy(14.dp)) {
+                        if (only == null && items.size in 1 until 9) Progress(items) { app.add(it) }
+                        when {
+                            items.isEmpty() -> Cabinet(Modifier.weight(1f).fillMaxWidth()) { EmptyCloset { app.add() } }
+                            only != null -> PieceGrid(items.filter { it.category == only }, only, { open = it }, { app.add(only) }, Modifier.weight(1f))
+                            else -> Cabinet(Modifier.weight(1f).fillMaxWidth(), lit = false) {
+                                Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 6.dp)) {
+                                    for (c in shelves) ShelfRow(items.filter { it.category == c }, c, { open = it }, { app.add(c) })
+                                    // "a dress, jacket or bag", for the kinds not owned yet.
+                                    val missing = Category.entries - shelves.toSet()
+                                    if (missing.isNotEmpty()) {
+                                        val words = missing.map { it.singular.lowercase() }
+                                        val list = if (words.size == 1) words[0] else words.dropLast(1).joinToString(", ") + " or " + words.last()
+                                        AddSlot("Add a $list", { app.add(missing.singleOrNull()) }, Modifier.padding(14.dp).fillMaxWidth().heightIn(min = 66.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } }
             }
-        }
+        } }
     }
     open?.let { item -> ItemSheet(app, item.id) { open = null } }
 }
 
 @Composable
 private fun Progress(items: List<Item>, onAdd: (Category) -> Unit) = Row(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.Card)).background(CloColor.Beige.copy(alpha = 0.7f))
-        .clickable(role = Role.Button) { onAdd(Category.core.minBy { c -> items.count { it.category == c } }) }.padding(Space.M),
+    Modifier.fillMaxWidth().press(sink = ROW) { onAdd(Category.core.minBy { c -> items.count { it.category == c } }) }
+        .background(CloColor.Beige.copy(alpha = 0.7f), RoundedCornerShape(Radius.Card)).padding(Space.M),
     Arrangement.spacedBy(Space.M), Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
@@ -149,7 +158,7 @@ private fun Progress(items: List<Item>, onAdd: (Category) -> Unit) = Row(
 
 @Composable
 fun Bar(share: Float, color: Color = CloColor.Oak) = Box(Modifier.fillMaxWidth().height(4.dp).background(CloColor.Tan.copy(alpha = 0.5f), CircleShape)) {
-    Box(Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).height(4.dp).background(color, CircleShape))
+    Box(Modifier.fillMaxWidth(animateFloatAsState(share.coerceIn(0f, 1f), tween(500)).value).height(4.dp).background(color, CircleShape))
 }
 
 @Composable
@@ -175,7 +184,7 @@ private fun PieceGrid(items: List<Item>, category: Category, onTap: (Item) -> Un
                     for (i in r * 2..r * 2 + 1) Box(Modifier.weight(1f).height(row)) {
                         val item = items.getOrNull(i)
                         if (item != null) Column(
-                            Modifier.fillMaxSize().clickable(null, null, role = Role.Button) { onTap(item) }.padding(start = 12.dp, end = 12.dp, top = 20.dp, bottom = 16.dp),
+                            Modifier.fillMaxSize().press { onTap(item) }.padding(start = 12.dp, end = 12.dp, top = 20.dp, bottom = 16.dp),
                             Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally,
                         ) {
                             Garment(item, Modifier.weight(1f).fillMaxWidth(), biasY = 1f)
@@ -199,7 +208,7 @@ private fun ShelfRow(items: List<Item>, category: Category, onTap: (Item) -> Uni
         if (items.isEmpty()) AddSlot("Add ${category.addPhrase}", onAdd, Modifier.padding(start = 12.dp, top = if (hangs) 50.dp else 26.dp).widthIn(min = 150.dp).height(70.dp))
         else LazyRow(Modifier.padding(top = if (hangs) 20.dp else 26.dp), contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(items, key = { it.id }) { item ->
-                Box(Modifier.size(94.dp, if (hangs) 128.dp else 74.dp).clickable(null, null, role = Role.Button) { onTap(item) }.semantics { contentDescription = item.name }) {
+                Box(Modifier.size(94.dp, if (hangs) 128.dp else 74.dp).press(sink = 0.92f) { onTap(item) }.semantics { contentDescription = item.name }) {
                     if (hangs) Hanger(Modifier.align(Alignment.TopCenter).size(58.dp, 25.dp))
                     Garment(item, Modifier.fillMaxSize().padding(top = if (hangs) 16.dp else 0.dp), biasY = if (hangs) -1f else 1f, small = true)
                 }
@@ -245,7 +254,7 @@ private fun TagCard(label: String, modifier: Modifier = Modifier, control: @Comp
 
 @Composable
 private fun TagMenu(label: String, value: String, items: List<MenuItem>, modifier: Modifier, dot: Color? = null) = Menu(items, modifier) { open ->
-    TagCard(label, Modifier.clip(RoundedCornerShape(Radius.Card)).clickable(role = Role.Button, onClickLabel = "Change", onClick = open).semantics(mergeDescendants = true) {}) {
+    TagCard(label, Modifier.press(label = "Change", onClick = open).semantics(mergeDescendants = true) {}) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             if (dot != null) Box(Modifier.size(14.dp).background(dot, CircleShape).border(1.dp, CloColor.Tan, CircleShape))
             CloText(value, CloType.Body.semibold, modifier = Modifier.weight(1f), lines = 1)
@@ -277,7 +286,7 @@ fun ItemSheet(app: AppModel, id: String, onClose: () -> Unit) {
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = Space.S), Arrangement.spacedBy(10.dp)) {
                     for (l in mine) {
                         val pieces = l.pieces(data.items)
-                        Cabinet(Modifier.size(104.dp, 136.dp).clickable(role = Role.Button) { look = l }.semantics { contentDescription = names(pieces) }, radius = Radius.Card) { MiniLook(pieces, Modifier.fillMaxSize()) }
+                        Cabinet(Modifier.size(104.dp, 136.dp).press { look = l }.semantics { contentDescription = names(pieces) }, radius = Radius.Card) { MiniLook(pieces, Modifier.fillMaxSize()) }
                     }
                 }
             }

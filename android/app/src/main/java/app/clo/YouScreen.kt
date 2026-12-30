@@ -11,8 +11,8 @@ import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,8 +72,9 @@ fun rememberLocate(app: AppModel, then: () -> Unit = {}): () -> Unit {
 @Composable
 fun YouScreen(app: AppModel) {
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
-    BackHandler(page != null) { page = null }
-    when (page) {
+    // Not while leaving for another tab, or Back would close a page nobody sees.
+    BackHandler(page != null && app.screen == Screen.You) { page = null }
+    AnimatedContent(page, transitionSpec = { push(targetState != null) }) { shown -> Settled { when (shown) {
         null -> You(app) { page = it }
         Page.Campus -> SubPage("Campus week", { page = null }) { DressCodeEditor(app.closet) }
         Page.Morning -> SubPage("Morning outfit", { page = null }) {
@@ -85,7 +86,7 @@ fun YouScreen(app: AppModel) {
             else CloText("Touch and hold an empty spot, tap Widgets, and look for CLO.", CloType.Body)
         }
         Page.Privacy -> SubPage("Privacy and data", { page = null }) { Privacy(app) }
-    }
+    } } }
 }
 
 @Composable
@@ -112,14 +113,14 @@ private fun You(app: AppModel, onOpen: (Page) -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (i in 0 until 3) Box(Modifier.weight(1f).height(112.dp)) {
                     waiting.getOrNull(i)?.let { p ->
-                        Cabinet(Modifier.fillMaxSize().clickable(role = Role.Button) { open = p }.semantics { contentDescription = p.name }, radius = Radius.Card) {
+                        Cabinet(Modifier.fillMaxSize().press { open = p }.semantics { contentDescription = p.name }, radius = Radius.Card) {
                             Garment(p, Modifier.fillMaxSize().padding(start = 10.dp, end = 10.dp, top = 17.dp, bottom = 10.dp), small = true)
                         }
                     }
                 }
             }
         }
-        Card("Campus week", "Edit", Modifier.clickable(role = Role.Button) { onOpen(Page.Campus) }) {
+        Card("Campus week", "Edit", Modifier.press(sink = ROW) { onOpen(Page.Campus) }) {
             CapText(1.2f) {
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.Xs)) {
                     for ((i, name) in week) {
@@ -156,7 +157,7 @@ private fun You(app: AppModel, onOpen: (Page) -> Unit) {
 
 @Composable
 private fun Card(title: String, detail: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) = Column(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.Cabinet)).background(CloColor.Beige.copy(alpha = 0.6f)).then(modifier).padding(14.dp), Arrangement.spacedBy(10.dp),
+    modifier.fillMaxWidth().background(CloColor.Beige.copy(alpha = 0.6f), RoundedCornerShape(Radius.Cabinet)).padding(14.dp), Arrangement.spacedBy(10.dp),
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         CloText(title, CloType.Button, modifier = Modifier.weight(1f))
@@ -167,7 +168,7 @@ private fun Card(title: String, detail: String, modifier: Modifier = Modifier, c
 
 @Composable
 private fun SettingRow(title: String, value: String, onClick: (() -> Unit)?) = Row(
-    (if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).fillMaxWidth().heightIn(min = 50.dp).padding(vertical = Space.Xs).semantics(mergeDescendants = true) {},
+    (if (onClick != null) Modifier.press(sink = ROW, onClick = onClick) else Modifier).fillMaxWidth().heightIn(min = 50.dp).padding(vertical = Space.Xs).semantics(mergeDescendants = true) {},
     Arrangement.spacedBy(Space.S), Alignment.CenterVertically,
 ) {
     CloText(title, CloType.Body.medium)
@@ -193,7 +194,7 @@ fun DressCodeEditor(closet: Closet) = Column {
         val code = DressCode.at(i, codes)
         Menu(DressCode.entries.map { c -> MenuItem(c.title, selected = c == code) { set { DressCode.set(c, i, this) } } }, Modifier.fillMaxWidth()) { open ->
             Row(
-                Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Change", onClick = open).heightIn(min = 50.dp),
+                Modifier.fillMaxWidth().press(label = "Change", sink = ROW, onClick = open).heightIn(min = 50.dp),
                 Arrangement.spacedBy(Space.Xs), Alignment.CenterVertically,
             ) {
                 CloText(name, CloType.Button.normal, modifier = Modifier.weight(1f))
@@ -259,7 +260,7 @@ fun MorningSettings(app: AppModel) = Column(verticalArrangement = Arrangement.sp
         if (on) {
             Line()
             Row(
-                Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Change") {
+                Modifier.fillMaxWidth().press(label = "Change", sink = ROW) {
                     TimePickerDialog(context, { _, h, m -> closet.change { copy(morning = morning.copy(minutes = h * 60 + m)) } }, prefs.minutes / 60, prefs.minutes % 60, DateFormat.is24HourFormat(context)).show()
                 }.heightIn(min = 54.dp),
                 verticalAlignment = Alignment.CenterVertically,
