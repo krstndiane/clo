@@ -308,11 +308,14 @@ final class ReminderTap: NSObject, UNUserNotificationCenterDelegate {
         center.delegate = self
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    /// Not the async version: that one finishes off the main thread, and UIKit stops the app for it.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
         let promise = response.actionIdentifier == Self.wearing ? Morning.Promise(response.notification.request.content.userInfo) : nil
-        await MainActor.run {
-            if let promise, let context { Morning.wear(promise, in: context) }
+        nonisolated(unsafe) let done = done
+        DispatchQueue.main.async {
+            if let promise, let context = self.context { Morning.wear(promise, in: context) }
             else { NotificationCenter.default.post(name: Self.opened, object: nil) }
+            done()
         }
     }
 }
