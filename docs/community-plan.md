@@ -6,7 +6,7 @@ The Community screens are already built on iPhone (`app/CLO/CommunityView.swift`
 
 - People post an outfit from their saved looks: a picture of the clothes and a short caption. No photos of people.
 - Others can like, share, report or block. Like counts stay hidden, so a post is never a score (2026-12-17).
-- Free accounts can like and share. Posting is Premium.
+- Any account can post, like and share.
 - Accounts are optional. CLO keeps working without one.
 
 ## Order
@@ -28,7 +28,7 @@ Two sessions run at once, each in its own worktree and branch. Never both in one
 
 | | Session A: recap | Session B: Neon and Community |
 |---|---|---|
-| Branch | `recap-*` | `neon` |
+| Branch | `recap-*` | `neon-server`, from `neon` |
 | Owns | `TodayView`, `Morning`, `SavedView`, the widget, new recap files | `Cloud.swift`, `CommunityView`, `server/`, `supabase/` |
 | Shared, keep edits small | `YouView`, `Models.swift`, `CLOApp.swift`, `project.yml`, tests, `docs/decisions.md`, `docs/product.md` | same |
 
@@ -37,9 +37,10 @@ Two sessions run at once, each in its own worktree and branch. Never both in one
 - One simulator each. Session A uses "iPhone 17 Pro". Session B uses "CLO Logo Lab". Builds use separate `-derivedDataPath` folders.
 - Only session A installs on the phones, or their closets could get mixed builds.
 
-## Decisions for Gerald
+## Decided (2026-12-31)
 
-1. Which Neon organization to create the project in. `gerald-proj` was suggested.
-2. Who reads reports, and how often. Without someone, Community can't launch.
-3. Whether posting is Premium from day one. An empty feed is likely if only paying people can post.
-4. The contact address shown to users.
+1. The Neon project goes in the `gerald-proj` organization, region Singapore. Other projects there are not touched.
+2. Everyone with an account can post at first, so the feed isn't empty. Premium keeps unlimited pieces. This replaces "posting is Premium" (2026-12-17). The website must stop saying posting is Premium before Community goes live.
+3. A post hides itself after 3 reports, until someone checks it. Gerald reviews reports from the review page. A new report sends an email.
+4. Community stays switched off for the public until step 5 is done and Gerald says go. Sign-in and backup can ship without it.
+5. The contact address is a new one made for CLO, never a personal address. Gerald makes it before step 5.
