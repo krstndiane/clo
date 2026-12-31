@@ -8,6 +8,7 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import android.text.format.DateFormat
+import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -55,7 +56,7 @@ import kotlinx.coroutines.launch
 /** Monday first. The number is the place in the stored code, which starts on Sunday. */
 private val week = listOf(1 to "Monday", 2 to "Tuesday", 3 to "Wednesday", 4 to "Thursday", 5 to "Friday", 6 to "Saturday", 0 to "Sunday")
 
-private enum class Page { Campus, Morning, Privacy }
+private enum class Page { Campus, Morning, Privacy, Blocked }
 
 /** Asks for a rough location if needed, then reads the weather there. `then` runs as soon as they have answered. */
 @Composable
@@ -73,7 +74,7 @@ fun rememberLocate(app: AppModel, then: () -> Unit = {}): () -> Unit {
 fun YouScreen(app: AppModel) {
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
     // Not while leaving for another tab, or Back would close a page nobody sees.
-    BackHandler(page != null && app.screen == Screen.You) { page = null }
+    BackHandler(page != null && app.screen == Screen.You) { page = if (page == Page.Blocked) Page.Privacy else null }
     AnimatedContent(page, transitionSpec = { push(targetState != null) }) { shown -> Settled { when (shown) {
         null -> You(app) { page = it }
         Page.Campus -> SubPage("Campus week", { page = null }) { DressCodeEditor(app.closet) }
@@ -85,7 +86,12 @@ fun YouScreen(app: AppModel) {
             if (widgets.isRequestPinAppWidgetSupported) OutlineButton("Add the widget", { widgets.requestPinAppWidget(ComponentName(app.context, OutfitWidget::class.java), null, null) })
             else CloText("Touch and hold an empty spot, tap Widgets, and look for CLO.", CloType.Body)
         }
-        Page.Privacy -> SubPage("Privacy and data", { page = null }) { Privacy(app) }
+        Page.Privacy -> SubPage(if (app.cloud.isSignedIn) "Account and privacy" else "Privacy and data", { page = null }) {
+            Account(app)
+            if (app.feed?.isIn == true) OutlineButton("Blocked people", { page = Page.Blocked })
+            Privacy(app)
+        }
+        Page.Blocked -> SubPage("Blocked people", { page = Page.Privacy }) { app.feed?.let { BlockedPeople(it) } }
     } } }
 }
 
@@ -102,13 +108,17 @@ private fun SubPage(title: String, onBack: () -> Unit, content: @Composable () -
 private fun You(app: AppModel, onOpen: (Page) -> Unit) {
     val data = app.closet.data; val items = data.items
     var open by remember { mutableStateOf<Item?>(null) }
+    val cloud = app.cloud; val hasAccounts = cloud.neon != null
+    var signingIn by rememberSaveable { mutableStateOf(false) }
     // Longest since worn first. Only pieces rested for two weeks, or never worn.
     val waiting = items.filter { (it.lastWorn ?: 0) < System.currentTimeMillis() - 14 * 86_400_000L }.sortedBy { it.lastWorn ?: 0 }.take(3)
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = Space.Screen, end = Space.Screen, top = Space.S, bottom = Space.Screen),
         Arrangement.spacedBy(Space.M),
     ) {
-        ScreenHeader("You", subtitle = "Your closet lives on this phone")
+        ScreenHeader("You", subtitle = app.cloud.user?.email ?: if (hasAccounts) "Sign in to back up your closet" else "Your closet lives on this phone") {
+            if (hasAccounts && !app.cloud.isSignedIn) PillButton("Sign in", { signingIn = true }, dark = true)
+        }
         if (waiting.isNotEmpty()) Card("Waiting for a turn", if (waiting.all { it.lastWorn == null }) "Not worn yet" else "Not worn lately") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (i in 0 until 3) Box(Modifier.weight(1f).height(112.dp)) {
@@ -149,10 +159,24 @@ private fun You(app: AppModel, onOpen: (Page) -> Unit) {
             Line()
             SettingRow("Pieces", "${items.size} of ${Data.FREE_LIMIT}", null)
             Line()
-            SettingRow("Privacy and data", "") { onOpen(Page.Privacy) }
+            if (hasAccounts) {
+                SettingRow("Backup", when {
+                    cloud.isBackingUp -> "Backing up…"
+                    !cloud.isSignedIn -> "Off"
+                    cloud.question != null -> "Choose a closet"
+                    else -> cloud.lastBackup?.let { if (System.currentTimeMillis() - it < 60_000) "Just now" else DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString() } ?: "Back up now"
+                }) {
+                    if (!cloud.isSignedIn) signingIn = true
+                    else app.scope.launch { app.tell { if (cloud.connect() > 0) BACK else SAVED }; cloud.listen() }
+                }
+                Line()
+            }
+            SettingRow(if (cloud.isSignedIn) "Account and privacy" else "Privacy and data", "") { onOpen(Page.Privacy) }
         }
     }
     open?.let { ItemSheet(app, it.id) { open = null } }
+    if (signingIn) SignInSheet(app) { signingIn = false }
+    else if (open == null && app.screen == Screen.You) ClosetQuestion(app)
 }
 
 @Composable
@@ -220,8 +244,8 @@ private fun Privacy(app: AppModel) {
         Line()
         TextButton("Delete everything on this phone", { wiping = true }, Modifier.heightIn(min = 54.dp), CloColor.Danger)
     }
-    CloText("Photos stay on this phone. You can delete them anytime.\n\nLive weather comes from Open-Meteo. CLO sends only a rough location, or Manila if location is off.", CloType.Caption, CloColor.Oak)
-    if (wiping) Confirm("Delete all clothes, looks and plans on this phone?", "This can't be undone.", "Delete everything", { app.wipe() }) { wiping = false }
+    CloText("Photos stay on this phone unless you sign in to back them up. You can delete them anytime.\n\nLive weather comes from Open-Meteo. CLO sends only a rough location, or Manila if location is off.", CloType.Caption, CloColor.Oak)
+    if (wiping) Confirm("Delete all clothes, looks and plans on this phone?", if (app.cloud.isSafe) "You'll be signed out. Your account keeps its backup, so you can sign in to bring it back." else if (app.cloud.isSignedIn) "Not everything here is backed up. What isn't will be gone for good." else "This can't be undone.", "Delete everything", { app.wipe() }) { wiping = false }
 }
 
 // Morning outfit

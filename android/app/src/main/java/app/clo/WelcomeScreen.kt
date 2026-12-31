@@ -64,6 +64,7 @@ fun WelcomeScreen(app: AppModel) {
     var step by rememberSaveable { mutableIntStateOf(0) }
     var picked by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var busy by remember { mutableStateOf(false) }
+    var signingIn by rememberSaveable { mutableStateOf(false) }
     fun finish() {
         if (app.screen != Screen.Add) app.screen = Screen.Today
         app.closet.change { copy(onboarded = true) }
@@ -82,12 +83,15 @@ fun WelcomeScreen(app: AppModel) {
         }
     }
     BackHandler(step > 0) { step-- }
+    if (signingIn) SignInSheet(app) { signingIn = false }
+    // Someone who came back here from picking pieces has two closets already.
+    else ClosetQuestion(app) { finish() }
     AnimatedContent(step, transitionSpec = {
         val way = if (targetState > initialState) 1 else -1
         (slideInHorizontally { it / 4 * way } + fadeIn()) togetherWith (slideOutHorizontally { -it / 4 * way } + fadeOut())
     }) { at ->
         when (at) {
-            0 -> Welcome { step = 1 }
+            0 -> Welcome(if (app.cloud.neon != null) ({ signingIn = true }) else null) { step = 1 }
             1 -> {
                 val missing = Category.core.filter { c -> Sample.starter.none { it.category == c && it.name in picked } }
                 StepFrame(1, "Pick pieces like yours", "Pick a top, a bottom, and shoes for your first outfit. Add your own photos anytime.", { step = 0 }, {
@@ -151,7 +155,7 @@ private fun StarterPiece(piece: Sample, selected: Boolean, modifier: Modifier, o
 }
 
 @Composable
-private fun Welcome(onStart: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize(), Alignment.TopCenter) {
+private fun Welcome(onSignIn: (() -> Unit)?, onStart: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize(), Alignment.TopCenter) {
     val screen = maxHeight; val width = min(maxWidth - 36.dp, 420.dp)
     Column(Modifier.widthIn(max = width).fillMaxSize().padding(bottom = 10.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -163,6 +167,7 @@ private fun Welcome(onStart: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSi
             ScreenlessTitle("Open your closet.\nKnow what to wear.", "Outfit ideas from clothes you own.", Modifier.padding(horizontal = 6.dp, vertical = 18.dp), CloType.Display)
         }
         FilledButton("Get started", onStart)
+        if (onSignIn != null) TextButton("I have an account", onSignIn, Modifier.fillMaxWidth())
     }
 }
 

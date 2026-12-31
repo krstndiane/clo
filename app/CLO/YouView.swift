@@ -314,7 +314,6 @@ struct PrivacyView: View {
             Button("Cancel", role: .cancel) {}
             Button("Delete everything", role: .destructive) {
                 cloud.willWipePhone()
-                Task { await cloud.signOut() }
                 try? context.delete(model: Item.self)
                 try? context.delete(model: Look.self)
                 try? context.delete(model: Plan.self)
@@ -322,10 +321,13 @@ struct PrivacyView: View {
                 try? context.delete(model: Wear.self)
                 UserDefaults.standard.removeObject(forKey: Choice.key)
                 Morning.clear()
+                cloud.didWipePhone()
+                Task { await cloud.signOut() }
                 onboarded = false
             }
         } message: {
-            Text(cloud.isSignedIn ? "You'll be signed out. Your account keeps its backup, so you can sign in to bring it back." : "This can't be undone.")
+            Text(cloud.isSafe(context) ? "You'll be signed out. Your account keeps its backup, so you can sign in to bring it back."
+                 : cloud.isSignedIn ? "Not everything here is backed up. What isn't will be gone for good." : "This can't be undone.")
         }
         .alert("Delete your CLO account?", isPresented: $confirmDeleteAccount) {
             Button("Cancel", role: .cancel) {}
