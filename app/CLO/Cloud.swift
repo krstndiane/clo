@@ -280,10 +280,10 @@ final class Cloud {
     private func upload(_ id: UUID, from context: ModelContext, to neon: Neon, cellular: Bool, _ check: () throws -> Void) async throws {
         func item() throws -> Item? { try context.fetch(FetchDescriptor<Item>(predicate: #Predicate { $0.id == id })).first }
         guard let data = try item()?.imageData else { return }
-        guard let png = await BackupPhoto.make(from: data) else { throw SavedCloset.Unreadable() }
+        guard let jpeg = await BackupPhoto.pack(data) else { throw SavedCloset.Unreadable() }
         try check()
-        let name = Neon.photoName(png, item: id)
-        try await neon.upload(png, name: name, cellular: cellular)
+        let name = Neon.photoName(jpeg, item: id)
+        try await neon.upload(jpeg, name: name, cellular: cellular)
         try check()
         // It may have been deleted meanwhile.
         try item()?.photoName = name
@@ -300,7 +300,12 @@ final class Cloud {
             let some = Array(names[start..<min(start + 20, names.count)])
             let links = try await neon.photoLinks(some)
             try await withThrowingTaskGroup(of: (String, Data).self) { group in
-                for (name, link) in links { group.addTask { (name, try await neon.photo(at: link)) } }
+                for (name, link) in links {
+                    group.addTask {
+                        guard let photo = await BackupPhoto.unpack(try await neon.photo(at: link)) else { throw SavedCloset.Unreadable() }
+                        return (name, photo)
+                    }
+                }
                 for try await (name, data) in group { photos[name] = data }
             }
         }

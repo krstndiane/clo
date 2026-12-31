@@ -110,13 +110,13 @@ final class Neon {
     }
 
     /// A changed picture gets a new name, so a saved closet never points at the wrong one.
-    static func photoName(_ png: Data, item: UUID) -> String {
-        let hash = SHA256.hash(data: png).prefix(8).map { String(format: "%02x", $0) }.joined()
-        return "\(item.uuidString.lowercased())-\(hash).png"
+    static func photoName(_ jpeg: Data, item: UUID) -> String {
+        let hash = SHA256.hash(data: jpeg).prefix(8).map { String(format: "%02x", $0) }.joined()
+        return "\(item.uuidString.lowercased())-\(hash).jpg"
     }
 
-    func upload(_ png: Data, name: String, cellular: Bool = true) async throws {
-        try await call("PUT", "photos/\(name)", body: png, cellular: cellular)
+    func upload(_ jpeg: Data, name: String, cellular: Bool = true) async throws {
+        try await call("PUT", "photos/\(name)", body: jpeg, cellular: cellular)
     }
 
     func photo(at link: URL) async throws -> Data { try await send(URLRequest(url: link)) }

@@ -132,23 +132,62 @@ extension SavedCloset {
     }
 }
 
-/// The smaller copy that goes to the account.
+/// The smaller copy that goes to the account: a JPEG twice as tall as the picture. The top half is the picture,
+/// the bottom half its outline, white where there is something. About a tenth of a see-through PNG, and any phone can read it.
 nonisolated enum BackupPhoto {
-    static let limit = 1_000_000
+    static let side = 800, limit = 400 * 1024
 
-    /// PNG, because cutouts are see-through. One that is small enough stays as it is, so a restored photo keeps its name.
-    @concurrent static func make(from data: Data, side: Int = 800) async -> Data? {
+    private static func context(_ width: Int, _ height: Int) -> CGContext? {
+        CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    }
+
+    @concurrent static func pack(_ data: Data) async -> Data? {
+        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                       kCGImageSourceThumbnailMaxPixelSize: side] as [CFString: Any]
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let size = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = size[kCGImagePropertyPixelWidth] as? Int, let height = size[kCGImagePropertyPixelHeight] as? Int else { return nil }
-        if max(width, height) <= side, data.count <= limit, CGImageSourceGetType(source) as String? == "public.png" { return data }
-        for side in [side, 640, 480, 320] {
-            let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                           kCGImageSourceThumbnailMaxPixelSize: side] as [CFString: Any]
-            guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
-                  let png = UIImage(cgImage: image).pngData() else { return nil }
-            if png.count <= limit { return png }
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let width = image.width, height = image.height, count = width * height
+        guard let from = context(width, height), let to = context(width, height * 2) else { return nil }
+        from.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let old = from.data?.assumingMemoryBound(to: UInt8.self), let new = to.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+
+        // Empty parts get the picture's own average colour, so its edges don't pick up a dark or white rim.
+        var sum = (0, 0, 0), seen = 1
+        for i in 0..<count where old[i * 4 + 3] == 255 {
+            sum = (sum.0 + Int(old[i * 4]), sum.1 + Int(old[i * 4 + 1]), sum.2 + Int(old[i * 4 + 2]))
+            seen += 1
+        }
+        let empty = [UInt8(sum.0 / seen), UInt8(sum.1 / seen), UInt8(sum.2 / seen)]
+        for i in 0..<count {
+            let alpha = Int(old[i * 4 + 3]), below = (count + i) * 4
+            for c in 0..<3 {
+                new[i * 4 + c] = alpha < 16 ? empty[c] : UInt8(min(255, Int(old[i * 4 + c]) * 255 / alpha))
+                new[below + c] = UInt8(alpha)
+            }
+            new[i * 4 + 3] = 255
+            new[below + 3] = 255
+        }
+        guard let both = to.makeImage() else { return nil }
+        for quality in [0.8, 0.6, 0.4] {
+            if let jpeg = UIImage(cgImage: both).jpegData(compressionQuality: quality), jpeg.count <= limit { return jpeg }
         }
         return nil
+    }
+
+    /// Back to a see-through PNG.
+    @concurrent static func unpack(_ jpeg: Data) async -> Data? {
+        guard let both = UIImage(data: jpeg)?.cgImage, both.height % 2 == 0 else { return nil }
+        let width = both.width, height = both.height / 2, count = width * height
+        guard let from = context(width, height * 2), let to = context(width, height) else { return nil }
+        from.draw(both, in: CGRect(x: 0, y: 0, width: width, height: height * 2))
+        guard let old = from.data?.assumingMemoryBound(to: UInt8.self), let new = to.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        for i in 0..<count {
+            // JPEG leaves a little noise in what was plain black or white.
+            let mask = Int(old[(count + i) * 4]), alpha = mask < 12 ? 0 : mask > 243 ? 255 : mask
+            for c in 0..<3 { new[i * 4 + c] = UInt8(Int(old[i * 4 + c]) * alpha / 255) }
+            new[i * 4 + 3] = UInt8(alpha)
+        }
+        return to.makeImage().flatMap { UIImage(cgImage: $0).pngData() }
     }
 }

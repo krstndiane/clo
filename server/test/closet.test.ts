@@ -3,16 +3,11 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { after, before, test } from 'node:test'
 import { authPost, callAs, newAddress, type Person, signIn, tokenFor } from './people.ts'
 
-/** The first 33 bytes of a PNG. */
-function pngStart(width = 40, height = 40) {
-  const b = Buffer.from('89504e470d0a1a0a0000000d49484452000000000000000008060000000000000000', 'hex').subarray(0, 33)
-  b.writeUInt32BE(width, 16)
-  b.writeUInt32BE(height, 20)
-  return b
-}
-function photo(item: string = randomUUID(), size = 2000, width = 40) {
-  const bytes = new Uint8Array(Buffer.concat([pngStart(width), randomBytes(size)]))
-  return { item, bytes, name: `${item}-${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}.png` }
+/** Starts like a JPEG of this size. The rest is noise. */
+function photo(item: string = randomUUID(), size = 2000, width = 600, height = 1600) {
+  const start = [0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 255, width >> 8, width & 255]
+  const bytes = new Uint8Array(Buffer.concat([Buffer.from(start), randomBytes(size)]))
+  return { item, bytes, name: `${item}-${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}.jpg` }
 }
 const closet = (items: object[] = []) => ({ items, looks: [], plans: [], clashes: [], wears: [] })
 const save = (data: object, baseRevision = 0, format = 1, writeId: string = randomUUID()) => ({ baseRevision, format, writeId, data })
@@ -98,7 +93,7 @@ test('two phones can’t overwrite each other, and a lost reply isn’t another 
 test('refuses closets and photos that aren’t right', { timeout: 40_000 }, async () => {
   const id = randomUUID()
   for (const data of [{}, { ...closet(), extra: [] }, { ...closet(), items: {} }, closet([{ id: 'x', sample: 'y' }]), closet([{ id }]),
-    closet([{ id, photo: '../x.png' }]), closet([{ id, photo: photo().name }]), closet(Array(2001).fill({ id, sample: 'y' }))]) {
+    closet([{ id, photo: '../x.jpg' }]), closet([{ id, photo: photo().name }]), closet(Array(2001).fill({ id, sample: 'y' }))]) {
     assert.equal((await a.call('PUT', '/closet', save(data, 1))).status, 400)
   }
   for (const body of [null, [], 'x', { ...save(closet()), baseRevision: -1 }, { ...save(closet()), writeId: 1 }, save(closet(), 0, 2 ** 40), save(closet([{ id, sample: '\u0000' }]))]) {
@@ -109,11 +104,12 @@ test('refuses closets and photos that aren’t right', { timeout: 40_000 }, asyn
   const p = photo(), other = photo()
   assert.equal((await a.call('PUT', `/photos/${p.name}`, other.bytes)).status, 400)
   const html = new Uint8Array(Buffer.from('<script>'))
-  const named = `${id}-${createHash('sha256').update(html).digest('hex').slice(0, 16)}.png`
+  const named = `${id}-${createHash('sha256').update(html).digest('hex').slice(0, 16)}.jpg`
   assert.equal((await a.call('PUT', `/photos/${named}`, html)).status, 400)
-  const wide = photo(undefined, 2000, 50_000)
-  assert.equal((await a.call('PUT', `/photos/${wide.name}`, wide.bytes)).status, 400)
-  const big = photo(undefined, 1024 * 1024)
+  for (const odd of [photo(undefined, 2000, 5000), photo(undefined, 2000, 600, 1601)]) {
+    assert.equal((await a.call('PUT', `/photos/${odd.name}`, odd.bytes)).status, 400)
+  }
+  const big = photo(undefined, 420 * 1024)
   assert.equal((await a.call('PUT', `/photos/${big.name}`, big.bytes)).status, 413)
 })
 
@@ -127,14 +123,14 @@ test('one busy person doesn’t hold up another', { timeout: 40_000 }, async () 
 })
 
 test('a big upload with a bad token gets an answer', { timeout: 20_000 }, async () => {
-  const p = photo(undefined, 900_000)
+  const p = photo(undefined, 390_000)
   const tries = Array.from({ length: 5 }, () => callAs('wrong')('PUT', `/photos/${p.name}`, p.bytes))
   assert.deepEqual((await Promise.all(tries)).map((r) => r.status), Array(5).fill(401))
 })
 
 test('deleting an account takes its photos, even one still uploading', async () => {
   const d = await person('d')
-  const kept = photo(), late = photo(undefined, 900_000)
+  const kept = photo(), late = photo(undefined, 390_000)
   await d.call('PUT', `/photos/${kept.name}`, kept.bytes)
   const link = (await read(await d.call('POST', '/photos/links', { names: [kept.name] }))).body.links[kept.name]
   const [upload, deleted] = await Promise.all([d.call('PUT', `/photos/${late.name}`, late.bytes), d.call('DELETE', '/me')])

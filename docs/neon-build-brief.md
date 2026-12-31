@@ -39,7 +39,7 @@ The instructions for building steps 2 to 8. It refines `docs/neon-plan.md` and `
 - Every photo it names must already be there. If not, it answers 422 with the missing names.
 - Bodies over 2 MB are refused before they are parsed. At most 2,000 items.
 
-**Photos go through the server [C, G].** Signed upload links can't be trusted for size or type here, and keep working after an account is deleted. `PUT /photos/:name` takes the PNG itself, at most 1 MB. The server checks that it is a PNG and that its SHA-256 matches the name, so a photo never changes under its name. 300 MB a person.
+**Photos go through the server [C, G].** Signed upload links can't be trusted for size or type here, and keep working after an account is deleted. `PUT /photos/:name` takes the photo itself, at most 400 KB. The server checks that it is a JPEG of the right shape and that its SHA-256 matches the name, so a photo never changes under its name. 300 MB a person.
 
 - `POST /photos/links` returns 5-minute reading links for up to 100 of the caller's own photos.
 - Saving, uploading and deleting for one person take turns (a database lock), so none of them can undo another.
@@ -53,7 +53,7 @@ The instructions for building steps 2 to 8. It refines `docs/neon-plan.md` and `
 ## Step 3. iPhone backup
 
 - Rewrite the backup half of `Cloud.swift` on these routes. Remove the Supabase package, its config keys and `supabase/`.
-- Photos: a copy scaled to 800 px on the long side, PNG because cutouts need transparency. Measure real sizes before settling on 800. CLO's own pieces are saved by their asset name, not their display name, which people can change.
+- Photos: a copy scaled to 800 px on the long side. Real cutouts measured 600 to 770 KB as PNG, so a photo is one JPEG with the picture on top and its outline below: about 70 KB, and readable by both kinds of phone. CLO's own pieces are saved by their asset name, not their display name, which people can change.
 - **Whose closet is this [C, G].** The phone remembers the account and revision its closet came from. It backs up by itself only to that account. Signing in with another account, or getting a 409, asks: bring the account's closet here, or replace it with this phone's. Nothing is sent before an answer.
 - Every backup or restore belongs to one sign-in. If the person signs out or switches meanwhile, it stops before it writes anything.
 - One at a time. Order: upload missing photos, then `PUT /closet`. The phone notes the `writeId` first, so an app killed before the reply recognises its own save later.

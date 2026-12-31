@@ -3,13 +3,13 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import type { Env } from './auth.ts'
 import { inTurn, pool } from './db.ts'
+import { jpegSize } from './jpeg.ts'
 import * as storage from './storage.ts'
 
 const MB = 1024 * 1024
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 /** Item id, then the start of the picture's SHA-256: a changed photo is a new file. */
-const photoName = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}-[0-9a-f]{16}\.png$/
-const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+const photoName = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}-[0-9a-f]{16}\.jpg$/
 const photoQuota = { bytes: 300 * MB, count: 2500 }
 const maxInt = 2 ** 31 - 1
 
@@ -96,20 +96,19 @@ async function tidy(userId: string) {
   })
 }
 
-/** Enough to know a phone can open it: the signature, then a sane width and height. */
+/** The picture on top, its outline below. See BackupPhoto in the iPhone app. */
 function isPhoto(bytes: Buffer) {
-  if (bytes.length < 33 || !bytes.subarray(0, 8).equals(png) || bytes.toString('latin1', 12, 16) !== 'IHDR') return false
-  const width = bytes.readUInt32BE(16), height = bytes.readUInt32BE(20)
-  return width > 0 && height > 0 && width <= 2000 && height <= 2000
+  const size = jpegSize(bytes)
+  return !!size && size.width > 0 && size.width <= 800 && size.height > 0 && size.height <= 1600 && size.height % 2 === 0
 }
 
-closet.put('/photos/:name', bodyLimit({ maxSize: MB, onError: (c) => c.json({ error: 'too big' }, 413) }), async (c) => {
+closet.put('/photos/:name', bodyLimit({ maxSize: 400 * 1024, onError: (c) => c.json({ error: 'too big' }, 413) }), async (c) => {
   const userId = c.var.userId
   const name = c.req.param('name')
   if (!photoName.test(name)) return c.json({ error: 'bad name' }, 400)
   const bytes = Buffer.from(await c.req.arrayBuffer())
   const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 16)
-  if (!isPhoto(bytes) || !name.endsWith(`-${hash}.png`)) return c.json({ error: 'bad photo' }, 400)
+  if (!isPhoto(bytes) || !name.endsWith(`-${hash}.jpg`)) return c.json({ error: 'bad photo' }, 400)
 
   return inTurn(userId, async (db) => {
     const { rows } = await db.query(
@@ -118,7 +117,7 @@ closet.put('/photos/:name', bodyLimit({ maxSize: MB, onError: (c) => c.json({ er
     await db.query(
       `insert into photos (user_id, name, bytes) values ($1, $2, $3)
        on conflict (user_id, name) do update set used_at = now()`, [userId, name, bytes.length])
-    await storage.put(`${userId}/${name}`, bytes, 'image/png')
+    await storage.put(`${userId}/${name}`, bytes, 'image/jpeg')
     return c.body(null, 204)
   })
 })
