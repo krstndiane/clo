@@ -4,6 +4,7 @@ One Neon Function between the phone and Neon. The phone signs in with Neon Auth,
 
 | Route | Does |
 |---|---|
+| `GET /signed-in` | Where Google's page ends. Sends the phone back to the app |
 | `GET /me`, `DELETE /me` | The signed-in person. Deleting takes their photos, closet and account |
 | `GET /closet`, `PUT /closet` | The whole closet as one record. A save names the revision it started from, and gets 409 if another phone saved since |
 | `PUT /photos/:name` | One PNG, at most 1 MB. The name holds the item id and the start of the picture's SHA-256 |
@@ -31,6 +32,16 @@ Test first, then `main`. Migrate before deploying.
 DATABASE_URL="$(neon connection-string <branch> --project-id <id>)" npm run migrate
 neon deploy --project-id <id> --branch <branch> --no-env-pull
 neon functions deploy mailbox --src test/mailbox.ts --project-id <id> --branch test   # test only
+```
+
+## Google
+
+Once per branch: trust the server's address, then add the web client from CLO's Google Cloud project. Its return address is `<NEON_AUTH_URL>/callback/google`.
+
+```sh
+neon neon-auth domain add <NEON_API_URL> --project-id <id> --branch <branch>
+read -rs "SECRET?Google client secret: "
+neon neon-auth oauth-provider update --provider-id google --oauth-client-id <client id> --oauth-client-secret "$SECRET" --project-id <id> --branch <branch>
 ```
 
 Keep email and password on in Neon Auth: turning it off also turns off emailed codes. The app never uses passwords, and `auth.ts` ignores accounts whose address isn't confirmed.
