@@ -57,6 +57,8 @@ data class Item(
     val campusOK: Boolean = true,
     /** CLO's own piece, not the person's. Never counts in a recap. */
     val sample: Boolean = false,
+    /** What the account calls this picture: a photo's name, or one of CLO's pieces. Null until the first backup. */
+    val photoName: String? = null,
 ) {
     val tones get() = Tone.parse(color)
     val piece get() = Piece(id, category, warmth, closed, tones, lastWorn)
@@ -223,22 +225,24 @@ fun shortName(pieces: List<Item>) =
     pieces.filter { it.category.hangs }.take(2).mapIndexed { i, p -> if (i == 0) p.name else p.name.lowerFirst }.joinToString(" and ")
 
 /** AI-generated. The first nine are the website's pieces, and the starter set in onboarding. */
-class Sample(val art: Int, val name: String, val category: Category, val color: String, val warmth: Warmth) {
+/** @param asset what a backup calls it, the same on every phone. */
+class Sample(val art: Int, val asset: String, val name: String, val category: Category, val color: String, val warmth: Warmth) {
     companion object {
         val pieces = listOf(
-            Sample(R.drawable.sample_oxford, "Blue oxford", Category.Top, "Blue", Warmth.Light),
-            Sample(R.drawable.sample_knit, "Striped knit", Category.Top, "Cream, black", Warmth.Medium),
-            Sample(R.drawable.sample_red, "Red cardigan", Category.Top, "Red", Warmth.Warm),
-            Sample(R.drawable.sample_jeans, "Wide denim", Category.Bottom, "Indigo", Warmth.Medium),
-            Sample(R.drawable.sample_trousers, "Cream trousers", Category.Bottom, "Cream", Warmth.Light),
-            Sample(R.drawable.sample_skirt, "Black skirt", Category.Bottom, "Black", Warmth.Light),
-            Sample(R.drawable.sample_loafers, "Brown loafers", Category.Shoes, "Brown", Warmth.Medium),
-            Sample(R.drawable.sample_sneakers, "Cream sneakers", Category.Shoes, "Cream", Warmth.Light),
-            Sample(R.drawable.sample_maryjanes, "Black Mary Janes", Category.Shoes, "Black", Warmth.Light),
-            Sample(R.drawable.sample_dress, "Sage dress", Category.Dress, "Sage", Warmth.Light),
-            Sample(R.drawable.sample_hoodie, "Grey hoodie", Category.Jacket, "Grey", Warmth.Warm),
-            Sample(R.drawable.sample_tote, "Canvas tote", Category.Bag, "Cream", Warmth.Light),
+            Sample(R.drawable.sample_oxford, "sample-oxford", "Blue oxford", Category.Top, "Blue", Warmth.Light),
+            Sample(R.drawable.sample_knit, "sample-knit", "Striped knit", Category.Top, "Cream, black", Warmth.Medium),
+            Sample(R.drawable.sample_red, "sample-red", "Red cardigan", Category.Top, "Red", Warmth.Warm),
+            Sample(R.drawable.sample_jeans, "sample-jeans", "Wide denim", Category.Bottom, "Indigo", Warmth.Medium),
+            Sample(R.drawable.sample_trousers, "sample-trousers", "Cream trousers", Category.Bottom, "Cream", Warmth.Light),
+            Sample(R.drawable.sample_skirt, "sample-skirt", "Black skirt", Category.Bottom, "Black", Warmth.Light),
+            Sample(R.drawable.sample_loafers, "sample-loafers", "Brown loafers", Category.Shoes, "Brown", Warmth.Medium),
+            Sample(R.drawable.sample_sneakers, "sample-sneakers", "Cream sneakers", Category.Shoes, "Cream", Warmth.Light),
+            Sample(R.drawable.sample_maryjanes, "sample-maryjanes", "Black Mary Janes", Category.Shoes, "Black", Warmth.Light),
+            Sample(R.drawable.sample_dress, "sample-dress", "Sage dress", Category.Dress, "Sage", Warmth.Light),
+            Sample(R.drawable.sample_hoodie, "sample-hoodie", "Grey hoodie", Category.Jacket, "Grey", Warmth.Warm),
+            Sample(R.drawable.sample_tote, "sample-tote", "Canvas tote", Category.Bag, "Cream", Warmth.Light),
         )
         val starter get() = pieces.take(9)
+        val assets = pieces.map { it.asset }.toSet()
     }
 }

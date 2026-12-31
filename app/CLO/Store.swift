@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import StoreKit
 
-/// Premium: unlimited pieces and posting to the community. Test-only until App Store Connect products exist.
+/// Premium: unlimited pieces. Test-only until App Store Connect products exist.
 @Observable
 final class Store {
     static let productIDs = ["app.clo.premium.monthly", "app.clo.premium.yearly"]

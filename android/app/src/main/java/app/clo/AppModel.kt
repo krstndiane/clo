@@ -1,6 +1,7 @@
 package app.clo
 
 import android.content.Context
+import android.net.ConnectivityManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -14,11 +15,23 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { Today, Closet, Add, You }
+enum class Screen { Today, Closet, Add, Community, You }
 
 /** What the app is showing. Outlives the activity, so unsaved drafts survive a text size change. */
 class AppModel private constructor(val context: Context) {
     val closet = Closet.of(context)
+    val cloud = run {
+        val prefs = context.getSharedPreferences("account", Context.MODE_PRIVATE)
+        val notes = object : Notes {
+            override fun get(key: String) = prefs.getString(key, null)
+            override fun set(key: String, value: String?) = prefs.edit().putString(key, value).apply()
+        }
+        val neon = if (BuildConfig.NEON_AUTH_URL.isEmpty() || BuildConfig.NEON_API_URL.isEmpty()) null else Neon(BuildConfig.NEON_AUTH_URL, BuildConfig.NEON_API_URL, notes)
+        Cloud(neon, closet, notes, BackupPhoto) { asset -> context.resources.openRawResource(Sample.pieces.first { it.asset == asset }.art).use { it.readBytes() } }
+    }
+    val feed = cloud.neon?.let { Feed(this, it) }
+    /** Until CLO's own Google key is in, only while testing. */
+    val hasGoogle get() = cloud.neon != null && BuildConfig.DEBUG
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     var screen by mutableStateOf(Screen.Today)
     /** Set when another screen sends the person to Add for a missing piece. */
@@ -67,8 +80,32 @@ class AppModel private constructor(val context: Context) {
         closet.change { copy(day = today.toString(), shuffles = 0, choice = choice) }
     }
 
+    /** Photos go up by themselves only where they are free. */
+    fun keepUp() {
+        if (!closet.data.onboarded || !cloud.isSignedIn) return
+        val free = context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == false
+        scope.launch { cloud.keepUp(free) }
+    }
+
+    /** Right after signing in. If this fails, or needs an answer, Backup in You picks it up. */
+    suspend fun arrived() {
+        try {
+            if (cloud.connect() > 0) {
+                rollDay()
+                toast = Toast(BACK)
+            }
+        } catch (_: Exception) {}
+    }
+
+    fun finishGoogle(code: String?) = scope.launch {
+        try { if (cloud.finishGoogle(code)) arrived() } catch (_: Exception) { toast = Toast("Google sign-in didn't work. Try again, or use a code.") }
+    }
+
     fun wipe() = scope.launch {
+        cloud.willWipe()
         if (!closet.wipe()) { toast = Toast("Couldn't delete everything. Try again."); return@launch }
+        cloud.didWipe()
+        launch { cloud.signOut() }
         week = emptyList()
         history.clear()
         addCategory = null
@@ -82,7 +119,7 @@ class AppModel private constructor(val context: Context) {
     /** @return how many were added, or null when the phone is full. */
     suspend fun addSamples(samples: List<Sample>): Int? {
         val since = closet.wipes
-        val art = withContext(Dispatchers.IO) { samples.map { s -> Item(s.name, s.category, s.color, s.warmth, sample = true) to context.resources.openRawResource(s.art).use { it.readBytes() } } }
+        val art = withContext(Dispatchers.IO) { samples.map { s -> Item(s.name, s.category, s.color, s.warmth, sample = true, photoName = s.asset) to context.resources.openRawResource(s.art).use { it.readBytes() } } }
         return closet.add(art, "webp", since)
     }
 

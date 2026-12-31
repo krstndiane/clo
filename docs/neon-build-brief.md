@@ -1,5 +1,7 @@
 # Build brief: server, backup, sign-in buttons, Community (2026-12-31)
 
+**Status, 2026-12-31:** steps 2, 3, 5, 6 and 7 are built. Step 4 has Google, in test builds only. Community is switched off on the server for everyone but reviewers. What is left is under "Before launch" and "Needs Gerald".
+
 The instructions for building steps 2 to 8. It refines `docs/neon-plan.md` and `docs/community-plan.md`; where they differ, this wins. Codex Sol 6.2 and Gemini Neon reviewed it before anything was built; what they changed is marked [C] and [G].
 
 ## What is already true
@@ -39,7 +41,7 @@ The instructions for building steps 2 to 8. It refines `docs/neon-plan.md` and `
 - Every photo it names must already be there. If not, it answers 422 with the missing names.
 - Bodies over 2 MB are refused before they are parsed. At most 2,000 items.
 
-**Photos go through the server [C, G].** Signed upload links can't be trusted for size or type here, and keep working after an account is deleted. `PUT /photos/:name` takes the PNG itself, at most 1 MB. The server checks that it is a PNG and that its SHA-256 matches the name, so a photo never changes under its name. 300 MB a person.
+**Photos go through the server [C, G].** Signed upload links can't be trusted for size or type here, and keep working after an account is deleted. `PUT /photos/:name` takes the photo itself, at most 400 KB. The server checks that it is a JPEG of the right shape and that its SHA-256 matches the name, so a photo never changes under its name. 300 MB a person.
 
 - `POST /photos/links` returns 5-minute reading links for up to 100 of the caller's own photos.
 - Saving, uploading and deleting for one person take turns (a database lock), so none of them can undo another.
@@ -53,7 +55,7 @@ The instructions for building steps 2 to 8. It refines `docs/neon-plan.md` and `
 ## Step 3. iPhone backup
 
 - Rewrite the backup half of `Cloud.swift` on these routes. Remove the Supabase package, its config keys and `supabase/`.
-- Photos: a copy scaled to 800 px on the long side, PNG because cutouts need transparency. Measure real sizes before settling on 800. CLO's own pieces are saved by their asset name, not their display name, which people can change.
+- Photos: a copy scaled to 800 px on the long side. Real cutouts measured 600 to 770 KB as PNG, so a photo is one JPEG with the picture on top and its outline below: about 70 KB, and readable by both kinds of phone. CLO's own pieces are saved by their asset name, not their display name, which people can change.
 - **Whose closet is this [C, G].** The phone remembers the account and revision its closet came from. It backs up by itself only to that account. Signing in with another account, or getting a 409, asks: bring the account's closet here, or replace it with this phone's. Nothing is sent before an answer.
 - Every backup or restore belongs to one sign-in. If the person signs out or switches meanwhile, it stops before it writes anything.
 - One at a time. Order: upload missing photos, then `PUT /closet`. The phone notes the `writeId` first, so an app killed before the reply recognises its own save later.
@@ -64,9 +66,9 @@ The instructions for building steps 2 to 8. It refines `docs/neon-plan.md` and `
 
 ## Step 4. Google, then Apple
 
-- A Google Cloud project just for CLO, with a web client (Neon is told its id) and an iOS client. The app never needs the web client's secret.
-- In the app: `ASWebAuthenticationSession` with PKCE. Then `POST sign-in/social` with `{ provider: "google", idToken: { token, nonce } }`.
-- **Unsure [C, G].** The ID token must be meant for the web client, and Google only documents that for its own SDK. Prove it with one real sign-in. If plain PKCE can't, use Google's iOS SDK.
+- Neon runs Google's page in the system sheet. It ends at `GET /signed-in` on our server, which sends the phone back to the app with a one-time code. The code only works with the cookie the app got when it started, so another app can't use it. No Google SDK.
+- The first plan, sending Google's ID token to Neon, doesn't work: Neon ignores the token and always starts its own web login. Tried on a real iPhone.
+- CLO has its own Google Cloud project with one web client. Its secret lives only in Neon. Our server's address has to be a trusted domain in Neon Auth, on each branch.
 - Same confirmed email means the same account, by code or by Google. Test both orders.
 - Apple needs the paid developer account. The Google button stays hidden in release builds until Apple is there too (App Store rule 4.8). Deleting an account must then also revoke Apple's token.
 
@@ -80,8 +82,9 @@ The instructions for building steps 2 to 8. It refines `docs/neon-plan.md` and `
     bans(email_hash primary key, created_at)      -- outlives the account
 
 - **One rule for who sees a post [C, G]**, one SQL function, used by the feed, pictures, likes and reports: approved, not hidden, not deleted, no block either way. Your own posts and reviewers are the exceptions.
-- **Pictures are private too [C]**, served by short links behind that rule. JPEG, at most 720 px and 150 KB, checked by the server. The app caches them by post, so a picture is downloaded once. Sharing sends the picture, never a link.
+- **Pictures are private too [C]**, served by five-minute links behind that rule. JPEG, at most 720 px and 150 KB, checked by the server. The app caches them by post, so a picture is downloaded once. Sharing sends the picture, never a link.
 - The feed says only whether you liked a post. Never counts, never who. Pages of 20.
+- Files to delete go on a list in the same step that stops using them, so none are left behind if storage fails.
 - 10 posts a day, deleted ones included. Usernames change once a week.
 - Any signed-in person can post. Remove the Premium gate and its website line in the same PR.
 - An "Unblock" list under You > Account.
@@ -103,8 +106,18 @@ Same server and rules. Plain `HttpURLConnection`, no new library unless Google s
 
 ## Step 8. Before launch
 
-Own email sender and domain, contact address, privacy policy page, usage alerts, moving post pictures to Cloudflare R2 if they threaten the 5 GB [G], a shown contact address, localhost off in Neon Auth, a second person reviewing the server, and a full delete and restore on real phones. Community stays "Coming soon" until Gerald says go.
+- [ ] Our own email sender and domain. Neon's shared one is for testing and slows down when many people sign in from one place, like a campus.
+- [ ] Emails to the reviewer for new reports. Until then the count is under You > Review.
+- [ ] CLO's own Google key in Neon. Then the button can show on Android.
+- [ ] Sign in with Apple. Then both buttons can show on the iPhone.
+- [ ] A contact address, in the app, on the website and on Google's sign-in page.
+- [ ] The privacy policy, from `docs/privacy-draft.md`, on the website.
+- [ ] Publish the website: it still says posting is Premium.
+- [ ] A full delete and restore on a real iPhone and a real Android phone, and on mobile data.
+- [ ] Signing in with a code and with Google for the same address gives the same account.
+- [ ] Move post pictures to Cloudflare R2 if they threaten the 5 GB [G]. `npm run usage` in `server/` shows how much is gone.
+- [x] Localhost is off in the real sign-in.
 
 ## Needs Gerald
 
-The paid Apple account, a domain and email sender, a contact address for CLO (also on Google's sign-in page), and the word to turn Community on.
+The paid Apple account, a domain and email sender, a contact address for CLO, the Google secret, and the word to turn Community on.

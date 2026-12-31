@@ -37,6 +37,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -263,9 +264,12 @@ fun Segments(titles: List<String>, selected: Int, onSelect: (Int) -> Unit, modif
 }
 
 @Composable
-fun Field(value: String, onChange: (String) -> Unit, label: String, style: TextStyle, modifier: Modifier = Modifier) = BasicTextField(
+fun Field(
+    value: String, onChange: (String) -> Unit, label: String, style: TextStyle, modifier: Modifier = Modifier,
+    keyboard: KeyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), actions: KeyboardActions = KeyboardActions.Default,
+) = BasicTextField(
     value, onChange, modifier.semantics { contentDescription = label }, textStyle = style.copy(color = CloColor.Ink), singleLine = true,
-    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), cursorBrush = SolidColor(CloColor.Walnut),
+    keyboardOptions = keyboard, keyboardActions = actions, cursorBrush = SolidColor(CloColor.Walnut),
     decorationBox = { field -> Box(contentAlignment = Alignment.CenterStart) { if (value.isEmpty()) CloText(label, style, CloColor.Oak); field() } },
 )
 

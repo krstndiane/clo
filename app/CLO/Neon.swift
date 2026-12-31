@@ -31,8 +31,30 @@ final class Neon {
     }
 
     func verify(email: String, code: String) async throws -> User {
+        try signedIn(try await post("sign-in/email-otp", ["email": email, "otp": code]))
+    }
+
+    /// Neon runs Google's page. It ends at our server, which sends the phone back here with a one-time code.
+    /// The code is useless without the cookie from the first call, so another app that catches it gets nothing.
+    static let returnScheme = "app.clo.signin"
+
+    func googlePage() async throws -> URL {
+        struct Body: Encodable { let provider = "google"; let callbackURL, errorCallbackURL: URL; let disableRedirect = true }
+        struct Reply: Decodable { let url: URL }
+        let back = api.appending(path: "signed-in")
+        let data = try await post("sign-in/social", Body(callbackURL: back, errorCallbackURL: back), from: api)
+        return try JSONDecoder().decode(Reply.self, from: data).url
+    }
+
+    func verify(returned: URL) async throws -> User {
+        let items = URLComponents(url: returned, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        guard let code = items.first(where: { $0.name == "code" })?.value else { throw Failure(status: 401) }
+        let page = auth.appending(path: "get-session").appending(queryItems: [.init(name: "neon_auth_session_verifier", value: code)])
+        return try signedIn(try await send(URLRequest(url: page)))
+    }
+
+    private func signedIn(_ data: Data) throws -> User {
         struct Reply: Decodable { let user: User }
-        let data = try await post("sign-in/email-otp", ["email": email, "otp": code])
         session += 1
         token = nil
         return try JSONDecoder().decode(Reply.self, from: data).user
@@ -49,7 +71,7 @@ final class Neon {
     func signOut() async {
         let cookies = HTTPCookieStorage.shared.cookies(for: auth) ?? []
         forget()
-        _ = try? await post("sign-out", [:], cookies: cookies)
+        _ = try? await post("sign-out", [String: String](), cookies: cookies)
     }
 
     // MARK: Server
@@ -88,13 +110,13 @@ final class Neon {
     }
 
     /// A changed picture gets a new name, so a saved closet never points at the wrong one.
-    static func photoName(_ png: Data, item: UUID) -> String {
-        let hash = SHA256.hash(data: png).prefix(8).map { String(format: "%02x", $0) }.joined()
-        return "\(item.uuidString.lowercased())-\(hash).png"
+    static func photoName(_ jpeg: Data, item: UUID) -> String {
+        let hash = SHA256.hash(data: jpeg).prefix(8).map { String(format: "%02x", $0) }.joined()
+        return "\(item.uuidString.lowercased())-\(hash).jpg"
     }
 
-    func upload(_ png: Data, name: String, cellular: Bool = true) async throws {
-        try await call("PUT", "photos/\(name)", body: png, cellular: cellular)
+    func upload(_ jpeg: Data, name: String, cellular: Bool = true) async throws {
+        try await call("PUT", "photos/\(name)", body: jpeg, cellular: cellular)
     }
 
     func photo(at link: URL) async throws -> Data { try await send(URLRequest(url: link)) }
@@ -134,10 +156,10 @@ final class Neon {
     }
 
     @discardableResult
-    private func call(_ method: String, _ path: String, body: Data? = nil, cellular: Bool = true) async throws -> Data {
+    func call(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil, cellular: Bool = true) async throws -> Data {
         let mine = session
         for lastTry in [false, true] {
-            var request = URLRequest(url: api.appending(path: path))
+            var request = URLRequest(url: query.isEmpty ? api.appending(path: path) : api.appending(path: path).appending(queryItems: query))
             request.httpMethod = method
             request.allowsExpensiveNetworkAccess = cellular
             request.setValue("Bearer \(try await bearer(mine))", forHTTPHeaderField: "Authorization")
@@ -155,12 +177,13 @@ final class Neon {
     }
 
     @discardableResult
-    private func post(_ path: String, _ body: [String: String], cookies: [HTTPCookie]? = nil) async throws -> Data {
+    private func post(_ path: String, _ body: some Encodable, cookies: [HTTPCookie]? = nil, from origin: URL? = nil) async throws -> Data {
         var request = URLRequest(url: auth.appending(path: path))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        // Neon refuses a cookie without a trusted Origin. Its own address is always trusted.
-        request.setValue("\(auth.scheme ?? "https")://\(auth.host() ?? "")", forHTTPHeaderField: "Origin")
+        // Neon refuses a cookie without a trusted Origin. Its own address will do, except for Google.
+        let origin = origin ?? auth
+        request.setValue("\(origin.scheme ?? "https")://\(origin.host() ?? "")", forHTTPHeaderField: "Origin")
         if let cookies {
             request.httpShouldHandleCookies = false
             request.setValue(HTTPCookie.requestHeaderFields(with: cookies)["Cookie"], forHTTPHeaderField: "Cookie")
@@ -169,7 +192,7 @@ final class Neon {
     }
 
     @discardableResult
-    private func send(_ request: URLRequest, body: Data? = nil) async throws -> Data {
+    func send(_ request: URLRequest, body: Data? = nil) async throws -> Data {
         var request = request
         request.cachePolicy = .reloadIgnoringLocalCacheData
         let (data, response) = if let body { try await URLSession.shared.upload(for: request, from: body) } else { try await URLSession.shared.data(for: request) }

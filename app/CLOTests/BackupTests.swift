@@ -6,13 +6,14 @@ import UIKit
 
 /// A phone with its own closet and memory. Two of them can share an account.
 private struct Phone {
+    let store = URL.temporaryDirectory.appending(path: "\(UUID()).store")
     let container: ModelContainer
     let cloud: Cloud
     let defaults: UserDefaults
     var context: ModelContext { container.mainContext }
 
     init(_ neon: Neon?, defaults: UserDefaults = UserDefaults(suiteName: UUID().uuidString)!) throws {
-        container = try CLOApp.closet(at: URL.temporaryDirectory.appending(path: "\(UUID()).store"))
+        container = try CLOApp.closet(at: store)
         self.defaults = defaults
         cloud = Cloud(neon: neon, defaults: defaults)
     }
@@ -31,6 +32,18 @@ private struct Phone {
     }
     func closet() throws -> SavedCloset { try SavedCloset(from: context) }
     var names: [String] { get throws { try context.fetch(FetchDescriptor<Item>()).map(\.name).sorted() } }
+}
+
+/// Average difference per channel, 0 to 255, over what can be seen.
+private func difference(_ a: Data, _ b: Data) throws -> Double {
+    func pixels(_ d: Data) throws -> [UInt8] {
+        let image = try #require(UIImage(data: d)?.cgImage), side = 200
+        let c = try #require(CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        c.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        return Array(UnsafeRawBufferPointer(start: c.data, count: side * side * 4))
+    }
+    let (x, y) = (try pixels(a), try pixels(b))
+    return zip(x, y).reduce(0) { $0 + abs(Double($1.0) - Double($1.1)) } / Double(x.count)
 }
 
 struct SavedClosetTests {
@@ -61,21 +74,42 @@ struct SavedClosetTests {
         #expect(try phone.names == ["Mine"])
     }
 
-    @Test func copiesAreSmallAndKeepTheirSeeThroughParts() async throws {
-        let phone = try Phone(nil), photo = try phone.add("Tee").imageData
-        let copy = try #require(await BackupPhoto.make(from: photo)), image = try #require(UIImage(data: copy)?.cgImage)
-        #expect(max(image.width, image.height) == 800 && copy.count <= BackupPhoto.limit)
-        #expect([.none, .noneSkipLast, .noneSkipFirst].contains(image.alphaInfo) == false)
-        // A restored photo is backed up under the same name.
-        #expect(await BackupPhoto.make(from: copy) == copy)
+    @Test func aPhotoComesBackLookingTheSame() async throws {
+        let phone = try Phone(nil), photos = [try phone.add("Tee").imageData, try #require(UIImage(named: "sample-red")?.pngData())]
+        for photo in photos {
+            let packed = try #require(await BackupPhoto.pack(photo)), back = try #require(await BackupPhoto.unpack(packed))
+            #expect(packed.count < 150_000)
+            #expect(try difference(photo, back) < 3)
+            // See-through where it was, and only there.
+            let image = try #require(UIImage(data: back)?.cgImage)
+            #expect(max(image.width, image.height) <= BackupPhoto.side)
+            #expect(![.none, .noneSkipLast, .noneSkipFirst].contains(image.alphaInfo))
+        }
+        // Heights that aren't whole JPEG blocks, in the colours that leak most.
+        for (color, height) in [(UIColor.red, 1), (.red, 50), (.red, 532), (.red, 533), (.blue, 533), (.blue, 800)] {
+            let size = CGSize(width: 800, height: height), format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let png = try #require(UIGraphicsImageRenderer(size: size, format: format).image { color.setFill(); $0.fill(CGRect(x: 200, y: 0, width: 400, height: height)) }.pngData())
+            let packed = try #require(await BackupPhoto.pack(png)), back = try #require(await BackupPhoto.unpack(packed)), image = try #require(UIImage(data: back)?.cgImage)
+            #expect(try difference(png, back) < 3, "\(height) high")
+            let c = try #require(CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            c.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            let px = try #require(c.data).assumingMemoryBound(to: UInt8.self)
+            for row in [0, image.height - 1] {
+                #expect(px[(row * image.width + 60) * 4 + 3] == 0 && px[(row * image.width + 400) * 4 + 3] == 255, "\(height) high, row \(row)")
+            }
+        }
+        #expect(await BackupPhoto.pack(Data("not a photo".utf8)) == nil)
+        #expect(await BackupPhoto.unpack(Data("not a photo".utf8)) == nil)
     }
 }
 
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["MAILBOX_URL"] != nil), .serialized)
 struct BackupLiveTests {
     private func signIn(_ phone: Phone, as email: String) async throws {
-        try await phone.cloud.sendCode(to: email)
-        try await phone.cloud.verify(email: email, code: try await NeonLiveTests.code(for: email))
+        try await NeonLiveTests.patiently { try await phone.cloud.sendCode(to: email) }
+        let code = try await NeonLiveTests.code(for: email)
+        try await NeonLiveTests.patiently { try await phone.cloud.verify(email: email, code: code) }
     }
     private func address() -> String { "\(UUID().uuidString.lowercased())@example.com" }
 
@@ -96,8 +130,16 @@ struct BackupLiveTests {
         try await signIn(new, as: email)
         #expect(try await new.cloud.connect(new.context) == 14)
         #expect(try new.closet() == old.closet())
-        let photo = try #require(try new.context.fetch(FetchDescriptor<Item>()).first { $0.name == "Tee" })
-        #expect(photo.imageData == (await BackupPhoto.make(from: tee.imageData)))
+        // And on disk, every picture of it, not just in memory. Core Data sometimes logs "Failed to clone external data
+        // reference" while the first phone backs up. Its pictures have to be there anyway.
+        let pictures = Dictionary(uniqueKeysWithValues: try old.context.fetch(FetchDescriptor<Item>()).map { ($0.id, $0.imageData) })
+        let first = try CLOApp.closet(at: old.store), firstItems = try first.mainContext.fetch(FetchDescriptor<Item>())
+        #expect(firstItems.count == 14 && firstItems.allSatisfy { $0.imageData == pictures[$0.id] && $0.photoName != nil })
+        let reopened = try CLOApp.closet(at: new.store)
+        for item in try reopened.mainContext.fetch(FetchDescriptor<Item>()) {
+            let before = try #require(pictures[item.id])
+            if item.sample { #expect(item.imageData == before) } else { #expect(try difference(before, item.imageData) < 3, "\(item.name)") }
+        }
         try await new.cloud.deleteAccount()
     }
 
@@ -269,8 +311,12 @@ struct BackupLiveTests {
         try await signIn(phone, as: email)
         try await phone.cloud.connect(phone.context)
 
+        #expect(phone.cloud.isSafe(phone.context))
         phone.cloud.willWipePhone()
+        #expect(!Cloud(neon: neon, defaults: phone.defaults).isLinked, "Closed right here, it would trust the old link")
         try phone.context.delete(model: Item.self)
+        phone.cloud.didWipePhone()
+        #expect(!phone.cloud.isSafe(phone.context))
         await #expect(throws: Cloud.NotConnected.self) { try await phone.cloud.backup(phone.context) }
         #expect(try await phone.cloud.connect(phone.context) == 1)
         #expect(try phone.names == ["Tee"])

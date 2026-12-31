@@ -11,8 +11,17 @@ nonisolated private let env = ProcessInfo.processInfo.environment
 @Suite(.enabled(if: env["MAILBOX_URL"] != nil), .serialized)
 struct NeonLiveTests {
     static func signIn(_ neon: Neon, as email: String = "\(UUID().uuidString.lowercased())@example.com") async throws -> Neon.User {
-        try await neon.sendCode(to: email)
-        return try await neon.verify(email: email, code: try await code(for: email))
+        try await patiently { try await neon.sendCode(to: email) }
+        let code = try await code(for: email)
+        return try await patiently { try await neon.verify(email: email, code: code) }
+    }
+
+    /// Neon slows down one address that signs in many people. Tests do.
+    static func patiently<T>(_ work: () async throws -> T) async throws -> T {
+        for _ in 0..<25 {
+            do { return try await work() } catch let e as Neon.Failure where e.status == 429 { try await Task.sleep(for: .seconds(3)) }
+        }
+        return try await work()
     }
 
     static func code(for email: String) async throws -> String {
@@ -31,13 +40,24 @@ struct NeonLiveTests {
         return neon
     }
 
+    /// As far as a test can go: the rest needs a person and a Google password.
+    @Test func googlePageOpensAndAStrayAnswerIsRefused() async throws {
+        let neon = try Self.neon()
+        let page = try await neon.googlePage()
+        #expect(page.host() == neon.auth.host())
+        #expect((HTTPCookieStorage.shared.cookies(for: neon.auth) ?? []).contains { $0.name.hasSuffix("session_challenge") })
+        for answer in ["code=made-up", "error=access_denied", ""] {
+            await #expect(throws: Neon.Failure.self) { _ = try await neon.verify(returned: URL(string: "app.clo.signin://done?\(answer)")!) }
+        }
+    }
+
     @Test func accountFromStartToEnd() async throws {
         let neon = try Self.neon()
         let user = try await Self.signIn(neon)
         neon.userID = user.id
         #expect(try await neon.currentUser() == user)
 
-        let photo = try #require(UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { $0.fill(CGRect(x: 0, y: 0, width: 20, height: 20)) }.pngData())
+        let photo = try #require(UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { $0.fill(CGRect(x: 0, y: 0, width: 20, height: 20)) }.jpegData(compressionQuality: 0.8))
         let name = Neon.photoName(photo, item: UUID())
         try await neon.upload(photo, name: name)
         let link = try #require(try await neon.photoLinks([name])[name])
@@ -78,8 +98,11 @@ struct CloudTests {
 
 struct SampleTests {
     @Test func samplePiecesAreAddedOnce() throws {
-        let context = ModelContext(try CLOApp.closet(at: URL.temporaryDirectory.appending(path: "\(UUID()).store")))
+        let container = try CLOApp.closet(at: URL.temporaryDirectory.appending(path: "\(UUID()).store"))
+        defer { withExtendedLifetime(container) {} }
+        let context = container.mainContext
         #expect(Sample.load(into: context) == Sample.pieces.count)
         #expect(Sample.load(into: context) == 0)
     }
 }
+

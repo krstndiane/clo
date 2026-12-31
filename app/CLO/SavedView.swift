@@ -171,14 +171,14 @@ struct MiniLook: View {
 
 /// 4:5 image of a look on wood, for sharing and posting.
 @MainActor
-func renderLook(_ pieces: [Item]) -> UIImage? {
+func renderLook(_ pieces: [Item], scale: CGFloat = 2.7) -> UIImage? {
     let card = Cabinet(radius: 0) { MiniLook(pieces: pieces).padding(.horizontal, 20) }
         .overlay(alignment: .bottomLeading) {
             Text("CLO").font(.dm(14, .light)).tracking(6).foregroundStyle(Color.walnut).padding(14)
         }
         .frame(width: 400, height: 500)
     let r = ImageRenderer(content: card)
-    r.scale = 2.7
+    r.scale = scale
     return r.uiImage
 }
 

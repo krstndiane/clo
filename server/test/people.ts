@@ -9,11 +9,17 @@ export type Person = Awaited<ReturnType<typeof signIn>>
 export const newAddress = (name = 'someone') => `${name}-${randomUUID()}@example.com`
 
 export async function authPost(path: string, body: object, cookie?: string) {
-  const res = await fetch(auth + path, {
+  const send = () => fetch(auth + path, {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: new URL(auth!).origin, ...(cookie && { cookie }) },
     body: JSON.stringify(body),
   })
+  let res = await send()
+  // Neon slows down one address that signs in many people. Tests do.
+  for (let i = 0; res.status === 429 && i < 25; i++) {
+    await new Promise((r) => setTimeout(r, 3000))
+    res = await send()
+  }
   return { status: res.status, cookie: res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ') }
 }
 

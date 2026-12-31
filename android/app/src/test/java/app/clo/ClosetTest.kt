@@ -148,4 +148,44 @@ class ClosetTest {
         } finally { folder.setWritable(true) }
         assertTrue(picture.exists() && files().any { it.startsWith("closet-unreadable") })
     }
+
+    private fun swapFor(name: String): kotlin.Pair<SavedCloset, Map<String, kotlin.Pair<ByteArray, String>>> {
+        val item = Item(name, Category.Top, photoName = "x.jpg")
+        return SavedCloset(listOf(SavedCloset.Piece(item, "x.jpg", null)), emptyList(), emptyList(), emptyList(), emptyList()) to mapOf(item.id to (byteArrayOf(9) to "png"))
+    }
+
+    @Test fun aSwapIsAllOrNothing() = runBlocking {
+        val closet = open(); val (new, drawn) = swapFor("New")
+        closet.add(listOf(tee("Old")), "png", closet.wipes)
+        val before = files(); val old = SavedCloset.of(closet.data)
+        for (kind in listOf("json", "png")) {
+            full = kind
+            assertNull(closet.replace(new, drawn, old))
+            assertEquals(listOf("Old"), closet.data.items.map { it.name })
+        }
+        full = ""
+        assertTrue(closet.saved())
+        assertEquals(before, files())
+        // Not over a closet that changed, and not after signing out.
+        assertEquals(false, closet.replace(new, drawn, SavedCloset(emptyList(), emptyList(), emptyList(), emptyList(), emptyList())))
+        assertEquals(false, closet.replace(new, drawn, old) { false })
+        assertTrue(closet.saved())
+        assertEquals(before, files())
+
+        // The weather comes in at the same moment. The new closet wins, and keeps the weather.
+        val swap = closet.replace(new, drawn, old)
+        closet.change { copy(shuffles = 5) }
+        assertEquals(true, swap)
+        assertTrue(closet.saved())
+        val again = open()
+        assertEquals(listOf("New") to 5, again.data.items.map { it.name } to again.data.shuffles)
+        assertTrue(again.data.onboarded && File(again.pictures, again.data.items[0].image).readBytes().contentEquals(byteArrayOf(9)))
+        assertEquals(2, files().size)
+    }
+
+    @Test fun aBigClosetFromAnotherPhoneCanStillBeAddedTo() = runBlocking {
+        val closet = open()
+        closet.change { copy(items = List(31) { tee("$it").first }) }
+        assertEquals(0, closet.add(listOf(tee("One more")), "png", closet.wipes))
+    }
 }

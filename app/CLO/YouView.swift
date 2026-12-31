@@ -1,3 +1,4 @@
+import AuthenticationServices
 import StoreKit
 import SwiftData
 import SwiftUI
@@ -21,7 +22,7 @@ struct YouView: View {
     @State private var note: String?
     @State private var recap: String?
 
-    private enum Page: Hashable { case campus, morning, privacy }
+    private enum Page: Hashable { case campus, morning, privacy, review }
 
     /// Longest since worn first. Only pieces rested for two weeks, or never worn.
     private var waiting: [Item] {
@@ -54,10 +55,12 @@ struct YouView: View {
                         .navigationTitle("Campus week")
                 case .morning: MorningPage()
                 case .privacy: PrivacyView()
+                case .review: ReviewView()
                 }
             }
             .alert(note ?? "", isPresented: Binding { note != nil } set: { if !$0 { note = nil } }) {}
-            .modifier(ClosetQuestion(waits: app.screen != .you || sheetUp || paywall || open != nil || note != nil) { note = $0 })
+            .task(id: cloud.userID) { await cloud.refreshStanding() }
+            .modifier(ClosetQuestion(waits: app.screen != .you || sheetUp || paywall || open != nil || recap != nil || note != nil) { note = $0 })
             .onChange(of: signingIn) { if signingIn { sheetUp = true } }
             .sheet(isPresented: $signingIn, onDismiss: { sheetUp = false }) { SignInView { _ in } }
             .sheet(isPresented: $paywall) { Paywall(reason: .browsing) }
@@ -148,6 +151,10 @@ struct YouView: View {
                     row("Backup", backingUp || cloud.isBackingUp ? "Backing up…" : !cloud.isSignedIn ? "Off" : cloud.question != nil ? "Choose a closet" : cloud.lastBackup.map { $0.formatted(.relative(presentation: .named)) } ?? "Back up now")
                 }
                 .disabled(backingUp)
+            }
+            if let standing = cloud.standing, standing.reviewer {
+                line
+                NavigationLink(value: Page.review) { row("Review", standing.waiting == 0 ? "All done" : "\(standing.waiting) waiting") }
             }
             line
             NavigationLink(value: Page.privacy) { row(cloud.isSignedIn ? "Account and privacy" : "Privacy and data", "") }
@@ -268,12 +275,13 @@ struct PrivacyView: View {
             Group {
                 if cloud.isSignedIn {
                     Section("Account") {
-                        if cloud.hasCommunity {
+                        if cloud.hasCommunity == true, cloud.standing?.agreed == true {
                             Button { naming = true } label: {
                                 LabeledContent("Username", value: cloud.username.map { "@\($0)" } ?? "Pick one")
                             }
                         }
                         if let email = cloud.email { LabeledContent("Email", value: email) }
+                        if cloud.hasCommunity == true { NavigationLink("Blocked people") { BlockedPeople() } }
                         Button("Sign out") { Task { await cloud.signOut() } }
                         Button(deleting ? "Deleting…" : "Delete account", role: .destructive) { confirmDeleteAccount = true }
                             .foregroundStyle(Color.danger)
@@ -309,7 +317,6 @@ struct PrivacyView: View {
             Button("Cancel", role: .cancel) {}
             Button("Delete everything", role: .destructive) {
                 cloud.willWipePhone()
-                Task { await cloud.signOut() }
                 try? context.delete(model: Item.self)
                 try? context.delete(model: Look.self)
                 try? context.delete(model: Plan.self)
@@ -318,10 +325,13 @@ struct PrivacyView: View {
                 UserDefaults.standard.removeObject(forKey: Choice.key)
                 for key in [Recap.seenKey, Recap.dayKey] { UserDefaults.standard.removeObject(forKey: key) }
                 Morning.clear()
+                cloud.didWipePhone()
+                Task { await cloud.signOut() }
                 onboarded = false
             }
         } message: {
-            Text(cloud.isSignedIn ? "You'll be signed out. Your account keeps its backup, so you can sign in to bring it back." : "This can't be undone.")
+            Text(cloud.isSafe(context) ? "You'll be signed out. Your account keeps its backup, so you can sign in to bring it back."
+                 : cloud.isSignedIn ? "Not everything here is backed up. What isn't will be gone for good." : "This can't be undone.")
         }
         .alert("Delete your CLO account?", isPresented: $confirmDeleteAccount) {
             Button("Cancel", role: .cancel) {}
@@ -345,6 +355,7 @@ struct SignInView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Environment(\.openURL) private var openURL
+    @Environment(\.webAuthenticationSession) private var webSession
     @Environment(Cloud.self) private var cloud
     @Query private var items: [Item]
     @State private var email = ""
@@ -368,7 +379,22 @@ struct SignInView: View {
 
     private var emailStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Sign in with email").font(.dm(28, .bold)).foregroundStyle(Color.walnut)
+            Text(cloud.hasGoogle ? "Sign in" : "Sign in with email").font(.dm(28, .bold)).foregroundStyle(Color.walnut)
+            if cloud.hasGoogle {
+                Button {
+                    enter("Google sign-in didn't work. Try again, or use a code.") { try await cloud.signInWithGoogle(using: webSession) }
+                } label: {
+                    Label { Text("Continue with Google") } icon: { Image("google-g").resizable().frame(width: 20, height: 20) }
+                }
+                .buttonStyle(.outline)
+                .disabled(busy)
+                HStack(spacing: 12) {
+                    Rectangle().fill(Color.tan.opacity(0.5)).frame(height: 1)
+                    Text("or").font(.dm(14)).foregroundStyle(Color.oak)
+                    Rectangle().fill(Color.tan.opacity(0.5)).frame(height: 1)
+                }
+                .accessibilityHidden(true)
+            }
             Text("We'll send a 6-digit code. No password.").font(.dm(15)).foregroundStyle(Color.oak)
             TextField("you@school.edu.ph", text: $email)
                 .font(.dm(17))
@@ -381,7 +407,7 @@ struct SignInView: View {
                 .background(Color.beige.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
                 .submitLabel(.send)
                 .onSubmit(send)
-                .onAppear { focused = true }
+                .onAppear { focused = !cloud.hasGoogle }
             errorText
             Button(action: send) {
                 if busy { ProgressView().tint(.cream) } else { Text("Send code") }
@@ -471,21 +497,28 @@ struct SignInView: View {
     }
 
     private func verify() {
+        enter("That code didn't work. Check it or get a new one.") {
+            try await cloud.verify(email: email, code: code)
+            return true
+        }
+    }
+
+    private func enter(_ problem: String, _ signIn: @escaping () async throws -> Bool) {
         guard !busy else { return }
         busy = true
         error = nil
         Task {
+            defer { busy = false }
             do {
-                try await cloud.verify(email: email, code: code)
+                guard try await signIn() else { return }
                 // If this fails, or needs an answer, Backup in You picks it up.
                 let restored = (try? await cloud.connect(context)) ?? 0
                 done(restored)
                 dismiss()
             } catch {
-                self.error = "That code didn't work. Check it or get a new one."
+                self.error = problem
                 code = ""
             }
-            busy = false
         }
     }
 }
@@ -512,7 +545,14 @@ struct UsernameSheet: View {
             if let error { Text(error).font(.dm(14)).foregroundStyle(Color.danger) }
             Button("Save") {
                 Task {
-                    do { try await cloud.setUsername(name); dismiss() } catch { self.error = "That name is taken. Try another." }
+                    do { try await cloud.setUsername(name); dismiss() } catch let e as Neon.Failure {
+                        self.error = switch e.status {
+                        case 409: "That name is taken. Try another."
+                        case 422: "That name isn't allowed. Try another."
+                        case 429: "You can change your username once a week."
+                        default: "That didn't work. Try again."
+                        }
+                    } catch { self.error = "Check your connection and try again." }
                 }
             }
             .buttonStyle(.filled)
@@ -527,7 +567,7 @@ struct UsernameSheet: View {
 }
 
 struct Paywall: View {
-    enum Reason { case limit, posting, browsing }
+    enum Reason { case limit, browsing }
     let reason: Reason
     @Environment(\.dismiss) private var dismiss
     @Environment(Store.self) private var store
@@ -544,7 +584,6 @@ struct Paywall: View {
             }
             VStack(alignment: .leading, spacing: 10) {
                 check("Unlimited pieces in your closet")
-                check("Post looks to the community")
                 check("Helps keep CLO running")
             }
             if products.isEmpty {
@@ -596,7 +635,6 @@ struct Paywall: View {
     private var title: String {
         switch reason {
         case .limit: "You've added \(Store.freeLimit) of \(Store.freeLimit) free pieces"
-        case .posting: "Posting is part of Premium"
         case .browsing: "CLO Premium"
         }
     }

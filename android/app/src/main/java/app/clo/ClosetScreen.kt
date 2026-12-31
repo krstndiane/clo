@@ -357,6 +357,8 @@ private fun LookSheet(app: AppModel, look: Look, onWear: () -> Unit, onClose: ()
     val context = LocalContext.current; val closet = app.closet
     val pieces = look.pieces(closet.data.items)
     val scope = rememberCoroutineScope()
+    var posting by rememberSaveable { mutableStateOf(false) }
+    if (posting) Composer(app, app.feed!!, look) { posting = false }
     Sheet(names(pieces), onClose) { close ->
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.Screen).padding(bottom = Space.L), Arrangement.spacedBy(14.dp)) {
             Cabinet(Modifier.fillMaxWidth().height(420.dp)) { MiniLook(pieces, Modifier.fillMaxSize().padding(horizontal = 30.dp)) }
@@ -397,6 +399,7 @@ private fun LookSheet(app: AppModel, look: Look, onWear: () -> Unit, onClose: ()
                     }
                 }, Modifier.weight(1f), icon = R.drawable.ic_share, enabled = pieces.isNotEmpty())
             }
+            if (app.feed?.isIn == true) OutlineButton("Post to community", { posting = true }, icon = R.drawable.ic_community, enabled = pieces.isNotEmpty())
             TextButton("Remove from looks", { close(); removeLook(app, look) }, Modifier.fillMaxWidth(), CloColor.Danger)
         }
     }
