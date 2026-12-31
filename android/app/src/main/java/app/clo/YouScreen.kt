@@ -5,6 +5,7 @@ import android.app.TimePickerDialog
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.provider.Settings
 import android.text.format.DateFormat
@@ -13,6 +14,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -27,37 +29,52 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.clo.kit.*
+import java.io.IOException
 import java.time.LocalTime
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Monday first. The number is the place in the stored code, which starts on Sunday. */
 private val week = listOf(1 to "Monday", 2 to "Tuesday", 3 to "Wednesday", 4 to "Thursday", 5 to "Friday", 6 to "Saturday", 0 to "Sunday")
 
-private enum class Page { Campus, Morning, Privacy, Blocked }
+private enum class Page {
+    Settings, Campus, Morning, Privacy, Blocked;
+    /** Where Back goes. Null is You. */
+    val up: Page? get() = when (this) { Settings -> null; Blocked -> Privacy; else -> Settings }
+    val depth: Int get() = 1 + (up?.depth ?: 0)
+}
 
 /** Asks for a rough location if needed, then reads the weather there. `then` runs as soon as they have answered. */
 @Composable
@@ -74,12 +91,15 @@ fun rememberLocate(app: AppModel, then: () -> Unit = {}): () -> Unit {
 @Composable
 fun YouScreen(app: AppModel) {
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
+    // The username, and whether Community is open.
+    LaunchedEffect(app.cloud.user?.id) { app.feed?.refresh() }
     // Not while leaving for another tab, or Back would close a page nobody sees.
-    BackHandler(page != null && app.screen == Screen.You) { page = if (page == Page.Blocked) Page.Privacy else null }
-    AnimatedContent(page, transitionSpec = { push(targetState != null) }) { shown -> Settled { when (shown) {
+    BackHandler(page != null && app.screen == Screen.You) { page = page?.up }
+    AnimatedContent(page, transitionSpec = { push((targetState?.depth ?: 0) > (initialState?.depth ?: 0)) }) { shown -> Settled { when (shown) {
         null -> You(app) { page = it }
-        Page.Campus -> SubPage("Campus week", { page = null }) { DressCodeEditor(app.closet) }
-        Page.Morning -> SubPage("Morning outfit", { page = null }) {
+        Page.Settings -> SubPage("Settings", { page = null }) { SettingsPage(app) { page = it } }
+        Page.Campus -> SubPage("Campus week", { page = Page.Settings }) { DressCodeEditor(app.closet) }
+        Page.Morning -> SubPage("Morning outfit", { page = Page.Settings }) {
             MorningSettings(app)
             Spacer(Modifier.height(Space.S))
             CloText("On your home screen", CloType.Subheading, CloColor.Walnut)
@@ -87,7 +107,7 @@ fun YouScreen(app: AppModel) {
             if (widgets.isRequestPinAppWidgetSupported) OutlineButton("Add the widget", { widgets.requestPinAppWidget(ComponentName(app.context, OutfitWidget::class.java), null, null) })
             else CloText("Touch and hold an empty spot, tap Widgets, and look for CLO.", CloType.Body)
         }
-        Page.Privacy -> SubPage(if (app.cloud.isSignedIn) "Account and privacy" else "Privacy and data", { page = null }) {
+        Page.Privacy -> SubPage(if (app.cloud.isSignedIn) "Account and privacy" else "Privacy and data", { page = Page.Settings }) {
             Account(app)
             if (app.feed?.isIn == true) OutlineButton("Blocked people", { page = Page.Blocked })
             Privacy(app)
@@ -107,91 +127,131 @@ private fun SubPage(title: String, onBack: () -> Unit, content: @Composable () -
 
 @Composable
 private fun You(app: AppModel, onOpen: (Page) -> Unit) {
-    val data = app.closet.data; val items = data.items
-    var open by remember { mutableStateOf<Item?>(null) }
+    val data = app.closet.data; val items = data.items; val cloud = app.cloud
     var recap by rememberSaveable { mutableStateOf<YearMonth?>(null) }
-    val cloud = app.cloud; val hasAccounts = cloud.neon != null
     var signingIn by rememberSaveable { mutableStateOf(false) }
-    // Longest since worn first. Only pieces rested for two weeks, or never worn.
-    val waiting = items.filter { (it.lastWorn ?: 0) < System.currentTimeMillis() - 14 * 86_400_000L }.sortedBy { it.lastWorn ?: 0 }.take(3)
+    val asksToSignIn = cloud.neon != null && !cloud.isSignedIn
+    // After "Your December" is opened it moves down to the other months.
+    val news = if (asksToSignIn || items.size < 9) null else Recap.fresh(data, app.today)
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = Space.Screen, end = Space.Screen, top = Space.S, bottom = Space.Screen),
-        Arrangement.spacedBy(Space.M),
+        Arrangement.spacedBy(20.dp),
     ) {
-        ScreenHeader("You", subtitle = app.cloud.user?.email ?: if (hasAccounts) "Sign in to back up your closet" else "Your closet lives on this phone") {
-            if (hasAccounts && !app.cloud.isSignedIn) PillButton("Sign in", { signingIn = true }, dark = true)
-        }
-        RecapRows(app) { recap = it }
-        if (waiting.isNotEmpty()) Card("Waiting for a turn", if (waiting.all { it.lastWorn == null }) "Not worn yet" else "Not worn lately") {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (i in 0 until 3) Box(Modifier.weight(1f).height(112.dp)) {
-                    waiting.getOrNull(i)?.let { p ->
-                        Cabinet(Modifier.fillMaxSize().press { open = p }.semantics { contentDescription = p.name }, radius = Radius.Card) {
-                            Garment(p, Modifier.fillMaxSize().padding(start = 10.dp, end = 10.dp, top = 17.dp, bottom = 10.dp), small = true)
-                        }
-                    }
-                }
+        ScreenHeader("You") { RoundIcon(R.drawable.ic_settings, "Settings", { onOpen(Page.Settings) }) }
+        Profile(app)
+        // One thing at a time, the most useful first. Nothing when there is nothing to do.
+        if (asksToSignIn) NextStep("Sign in", if (app.feed?.standing?.open == true) "Back up your closet and post looks. You can skip this." else "Back up your closet. You can skip this.") { signingIn = true }
+        else if (items.size < 9) NextStep("Add clothes", "${9 - items.size} more for better ideas.") { app.add() }
+        else if (news != null) Row(
+            Modifier.fillMaxWidth().press(sink = ROW) { recap = news.month }.background(CloColor.Walnut, RoundedCornerShape(Radius.Cabinet)).padding(Space.L),
+            Arrangement.spacedBy(Space.M), Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                CloText("Your ${news.name}", CloType.Button, CloColor.Cream)
+                CloText("${news.outfits.size} outfits to look back on", CloType.Label.normal, CloColor.WarmLight)
             }
+            CloText("See it", CloType.Label.semibold, CloColor.Walnut, Modifier.background(CloColor.Cream, CircleShape).padding(horizontal = Space.L, vertical = Space.S))
         }
-        Card("Campus week", "Edit", Modifier.press(sink = ROW) { onOpen(Page.Campus) }) {
-            CapText(1.2f) {
-                Row(horizontalArrangement = Arrangement.spacedBy(Space.Xs)) {
-                    for ((i, name) in week) {
-                        val code = DressCode.at(i, data.codes); val color = if (code == DressCode.Uniform) CloColor.Cream else CloColor.Ink
-                        Column(
-                            Modifier.weight(1f).heightIn(min = 46.dp).background(
-                                when (code) { DressCode.Uniform -> CloColor.Walnut; DressCode.Campus -> CloColor.Tan.copy(alpha = 0.45f); DressCode.Free -> CloColor.Cream }, RoundedCornerShape(Radius.Small),
-                            ).clearAndSetSemantics { contentDescription = "$name, ${code.title}" },
-                            Arrangement.Center, Alignment.CenterHorizontally,
-                        ) {
-                            CloText(name.take(3), CloType.Small.semibold, color, lines = 1)
-                            CloText(code.short, CloType.Small, color, Modifier.padding(horizontal = 1.dp), lines = 1, shrink = 0.6f)
-                        }
-                    }
-                }
-            }
-        }
-        Column(Modifier.clip(RoundedCornerShape(Radius.Cabinet)).background(CloColor.Beige.copy(alpha = 0.6f)).padding(horizontal = Space.L)) {
-            SettingRow("Morning outfit", if (data.morning.on) clock(data.morning.minutes) else "Off") { onOpen(Page.Morning) }
-            Line()
-            val locate = rememberLocate(app)
-            Menu(weatherModes(app) + MenuItem("Use my location", R.drawable.ic_location, onClick = locate), Modifier.fillMaxWidth()) { tap ->
-                val place = data.sky.live?.place.takeIf { data.sky.mode == WeatherMode.Auto }
-                SettingRow("Weather", listOfNotNull(data.sky.mode.title, place).joinToString(", "), tap)
-            }
-            Line()
-            SettingRow("Pieces", "${items.size} of ${Data.FREE_LIMIT}", null)
-            Line()
-            if (hasAccounts) {
-                SettingRow("Backup", when {
-                    cloud.isBackingUp -> "Backing up…"
-                    !cloud.isSignedIn -> "Off"
-                    cloud.question != null -> "Choose a closet"
-                    else -> cloud.lastBackup?.let { if (System.currentTimeMillis() - it < 60_000) "Just now" else DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString() } ?: "Back up now"
-                }) {
-                    if (!cloud.isSignedIn) signingIn = true
-                    else app.scope.launch { app.tell { if (cloud.connect() > 0) BACK else SAVED }; cloud.listen() }
-                }
-                Line()
-            }
-            SettingRow(if (cloud.isSignedIn) "Account and privacy" else "Privacy and data", "") { onOpen(Page.Privacy) }
-        }
+        Worn(app)
+        RecapRows(app, hiding = news?.month) { recap = it }
     }
-    open?.let { ItemSheet(app, it.id) { open = null } }
     recap?.let { RecapSheet(app, it) { recap = null } }
     if (signingIn) SignInSheet(app) { signingIn = false }
-    else if (open == null && recap == null && app.screen == Screen.You) ClosetQuestion(app)
+    else if (recap == null && !app.adding.isOpen && app.screen == Screen.You) ClosetQuestion(app)
 }
 
 @Composable
-private fun Card(title: String, detail: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) = Column(
-    modifier.fillMaxWidth().background(CloColor.Beige.copy(alpha = 0.6f), RoundedCornerShape(Radius.Cabinet)).padding(14.dp), Arrangement.spacedBy(10.dp),
-) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        CloText(title, CloType.Button, modifier = Modifier.weight(1f))
-        CloText(detail, CloType.Caption.medium, CloColor.Oak)
+private fun Profile(app: AppModel) {
+    val cloud = app.cloud; val user = cloud.user; val handle = app.feed?.standing?.username?.takeIf { user != null }?.let { "@$it" }
+    val name = if (user == null) "Your closet" else user.name ?: handle ?: user.email
+    val detail = if (user == null) "Only on this phone" else (if (user.name == null) user.email else handle ?: user.email).takeIf { it != name }
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(Space.L), Alignment.CenterVertically) {
+        Box(Modifier.size(72.dp).clip(CircleShape).background(if (user == null) CloColor.Beige else CloColor.Walnut).clearAndSetSemantics {}, Alignment.Center) {
+            if (user == null) CloIcon(R.drawable.ic_profile, CloColor.Oak, 32.dp)
+            else {
+                CloText(name.firstOrNull { it.isLetterOrDigit() }?.uppercase().orEmpty(), CloType.Title, CloColor.Cream)
+                val picture by produceState<ImageBitmap?>(null, user.image) {
+                    val bytes = try { user.image?.let { cloud.neon?.download(it) } } catch (_: IOException) { null }
+                    value = bytes?.let { withContext(Dispatchers.IO) { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+                }
+                picture?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+            }
+        }
+        Column(Modifier.weight(1f), Arrangement.spacedBy(Space.Xxs)) {
+            CloText(name, CloType.Subheading, CloColor.Walnut, lines = 1)
+            if (detail != null) CloText(detail, CloType.Label.normal, CloColor.Oak, lines = 1)
+            CloText("${count(app.closet.data.items.size, "piece")} · ${count(app.closet.data.looks.size, "look")}", CloType.Label)
+        }
     }
-    content()
+}
+
+@Composable
+private fun NextStep(action: String, why: String, onClick: () -> Unit) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.S), Alignment.CenterHorizontally) {
+    FilledButton(action, onClick)
+    CloText(why, CloType.Caption.copy(textAlign = TextAlign.Center), CloColor.Oak)
+}
+
+@Composable
+private fun Worn(app: AppModel) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+    val data = app.closet.data
+    // Two outfits on one day: the later one first.
+    val last = remember(data.wears, data.items) { data.wears.asReversed().sortedByDescending { it.day }.asSequence().map { it.day to data.items.pick(it.itemIDs) }.filter { it.second.isNotEmpty() }.take(3).toList() }
+    CloText("What you wore", CloType.Button, modifier = Modifier.semantics { heading() })
+    if (last.isEmpty()) Box(Modifier.fillMaxWidth().heightIn(min = 72.dp).background(CloColor.Beige.copy(alpha = 0.6f), RoundedCornerShape(Radius.Cabinet)).padding(Space.M), Alignment.Center) {
+        CloText("Outfits you wear will show here.", CloType.Body, CloColor.Oak)
+    }
+    else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (i in 0 until 3) Box(Modifier.weight(1f)) {
+            val (day, pieces) = last.getOrNull(i) ?: return@Box
+            val label = when (val ago = app.today.toEpochDay() - day.toEpochDay()) { 0L -> "Today"; 1L -> "Yesterday"; else -> day.format(if (ago in 2..6) "EEEE" else "MMM d") }
+            Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "$label, ${names(pieces)}" }, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+                Cabinet(Modifier.fillMaxWidth().height(150.dp), radius = Radius.Card) { MiniLook(pieces, Modifier.fillMaxSize()) }
+                CloText(label, CloType.Caption.medium, CloColor.Oak, lines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsPage(app: AppModel, onOpen: (Page) -> Unit) {
+    val data = app.closet.data; val cloud = app.cloud; val hasAccounts = cloud.neon != null
+    var signingIn by rememberSaveable { mutableStateOf(false) }
+    Group("Getting dressed") {
+        SettingRow("Morning outfit", if (data.morning.on) clock(data.morning.minutes) else "Off") { onOpen(Page.Morning) }
+        Line()
+        val ruled = week.count { (i, _) -> DressCode.at(i, data.codes) != DressCode.Free }
+        SettingRow("Campus week", if (ruled == 0) "Free dress" else count(ruled, "day")) { onOpen(Page.Campus) }
+        Line()
+        val locate = rememberLocate(app)
+        Menu(weatherModes(app) + MenuItem("Use my location", R.drawable.ic_location, onClick = locate), Modifier.fillMaxWidth()) { tap ->
+            val place = data.sky.live?.place.takeIf { data.sky.mode == WeatherMode.Auto }
+            SettingRow("Weather", listOfNotNull(data.sky.mode.title, place).joinToString(", "), tap)
+        }
+    }
+    Group(if (hasAccounts) "Your account" else "Your closet") {
+        if (hasAccounts) {
+            SettingRow("Backup", when {
+                cloud.isBackingUp -> "Backing up…"
+                !cloud.isSignedIn -> "Off"
+                cloud.question != null -> "Choose a closet"
+                else -> cloud.lastBackup?.let { if (System.currentTimeMillis() - it < 60_000) "Just now" else DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString() } ?: "Back up now"
+            }) {
+                if (!cloud.isSignedIn) signingIn = true
+                else app.scope.launch { app.tell { if (cloud.connect() > 0) BACK else SAVED }; cloud.listen() }
+            }
+            Line()
+        }
+        SettingRow(if (cloud.isSignedIn) "Account and privacy" else "Privacy and data", "") { onOpen(Page.Privacy) }
+    }
+    Group("Plan") { SettingRow("Free plan", "${data.items.size} of ${Data.FREE_LIMIT} pieces", null) }
+    if (signingIn) SignInSheet(app) { signingIn = false }
+    else if (!app.adding.isOpen && app.screen == Screen.You) ClosetQuestion(app)
+}
+
+@Composable
+private fun Group(title: String, rows: @Composable () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(Space.S)) {
+    CloText(title, CloType.Label, CloColor.Oak, Modifier.padding(start = Space.Xs).semantics { heading() })
+    Column(Modifier.clip(RoundedCornerShape(Radius.Cabinet)).background(CloColor.Beige.copy(alpha = 0.6f)).padding(horizontal = Space.L)) { rows() }
 }
 
 @Composable

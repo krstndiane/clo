@@ -15,7 +15,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +35,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -55,6 +55,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -102,7 +103,7 @@ data class Draft(
     fun named() = if (name.isNotEmpty() || category == null) this else copy(name = "${color.ifEmpty { "New" }} ${category.singular.lowercase()}")
 }
 
-/** The review list's work. It belongs to the app, so it carries on while another tab is open. */
+/** The review list's work. It belongs to the app, so closing the Add sheet loses nothing. */
 class Drafts(private val app: AppModel) {
     private val context get() = app.context
     private val folder = Tagger.folder(context)
@@ -116,7 +117,46 @@ class Drafts(private val app: AppModel) {
     /** Camera photos that have come back, or never will. */
     private val settled = mutableSetOf<File>()
 
+    var isOpen by mutableStateOf(false)
+    /** Nothing is left to check, so the sheet can go. */
+    var isDone by mutableStateOf(false)
+        private set
+    /** Picked photos that haven't been opened yet. */
+    var coming by mutableIntStateOf(0)
+        private set
+    /** Put in the closet since the sheet opened. */
+    private var added = emptySet<String>()
+    val isEmpty get() = app.drafts.isEmpty() && coming == 0
+
     init { tidy() }
+
+    /** Leaves without going to Closet. */
+    fun close() {
+        added = emptySet()
+        isOpen = false; isDone = false
+    }
+
+    /** The sheet is down. Closet shows what is new, if anything is. */
+    fun land() {
+        val new = added
+        close()
+        if (new.isEmpty()) return
+        app.screen = Screen.Closet
+        show(new)
+    }
+
+    private fun show(new: Set<String>) {
+        app.arrived = new
+        app.toast = Toast("${count(new.size, "piece")} added.")
+    }
+
+    private fun finish() {
+        // Saved after the sheet was closed. They may be anywhere by now, so they stay there.
+        if (!isOpen && added.isNotEmpty()) { show(added); added = emptySet() }
+        if (!isEmpty) return
+        app.addCategory = null
+        if (added.isNotEmpty()) isDone = true
+    }
 
     fun edit(id: String, change: Draft.() -> Draft) {
         val i = app.drafts.indexOfFirst { it.id == id }
@@ -133,8 +173,10 @@ class Drafts(private val app: AppModel) {
     /** Photos are read one at a time. */
     fun read(uris: List<Uri>) = app.scope.launch {
         val mine = batch
+        coming += uris.size
         for (uri in uris) reading.withLock {
             if (mine != batch) return@launch
+            coming--
             analyze(Draft(File(folder, "${UUID.randomUUID()}.photo"), from = uri, category = app.addCategory))
         }
     }
@@ -183,6 +225,7 @@ class Drafts(private val app: AppModel) {
 
     fun remove(d: Draft) {
         app.drafts.removeAll { it.id == d.id }
+        finish()
         tidy()
     }
 
@@ -209,35 +252,39 @@ class Drafts(private val app: AppModel) {
     fun add(ids: List<String>) = app.scope.launch {
         saving.withLock {
             val mine = batch; val since = app.closet.wipes
-            var added = 0; var stop: String? = null
+            var stop: String? = null
             for (id in ids) {
                 val d = app.drafts.find { it.id == id } ?: continue
                 val picture = d.picture ?: continue; val category = d.category ?: continue
                 val bytes = try { withContext(Dispatchers.IO) { picture.readBytes() } } catch (_: IOException) { edit(id) { copy(problem = UNREADABLE, result = null) }; continue }
-                val n = app.closet.add(listOf(Item(d.name.ifBlank { category.singular }, category, d.color, d.warmth, d.closed, campusOK = d.campusOK) to bytes), picture.extension, since)
+                val item = Item(d.name.ifBlank { category.singular }, category, d.color, d.warmth, d.closed, campusOK = d.campusOK)
+                val n = app.closet.add(listOf(item to bytes), picture.extension, since)
                 if (mine != batch) return@launch
                 if (n != 1) { stop = if (n == null) AppModel.NO_SPACE else FULL; break }
                 used += d.source
                 app.drafts.removeAll { it.id == id }
-                added++
+                added += item.id
             }
-            if (app.drafts.isEmpty()) app.addCategory = null
             if (stop != null) app.toast = Toast(stop)
-            else if (added > 0 && ids.size > 1) app.toast = Toast("${count(added, "piece")} added.")
-            else if (added > 0 && app.drafts.isEmpty()) app.toast = Toast("Added to your closet.")
+            finish()
             tidy()
         }
     }
 
     fun discard() {
+        isDone = isOpen
         batch++
+        coming = 0
         app.drafts.clear()
         tidy()
     }
 
     /** Every photo and cutout, now and again once a photo being read has finished. */
     suspend fun wipe() {
+        close()
+        app.arrived = emptySet()
         batch++
+        coming = 0
         app.drafts.clear()
         withContext(Dispatchers.IO) { folder.deleteRecursively() }
         reading.withLock { withContext(Dispatchers.IO) { folder.deleteRecursively() } }
@@ -266,17 +313,63 @@ class Drafts(private val app: AppModel) {
     }
 }
 
+/** The sheet behind every + in the app. It asks for photos, then grows to check them. Always there, so the camera has something to come back to. */
 @Composable
-fun AddScreen(app: AppModel) {
+fun AddFlow(app: AppModel) {
+    val work = app.adding
+    var shot by rememberSaveable { mutableStateOf<String?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        shot?.let { work.shotDone(File(it), ok) }
+        shot = null
+        if (ok) work.isOpen = true
+    }
+    val choose = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { if (it.isNotEmpty()) { work.read(it); work.isOpen = true } }
+    val onChoose = { choose.launch(PickVisualMediaRequest(ImageOnly)) }
+    val onShoot = {
+        val file = work.shot()
+        shot = file.path
+        try { camera.launch(FileProvider.getUriForFile(app.context, "${app.context.packageName}.share", file)) }
+        catch (_: android.content.ActivityNotFoundException) { work.shotDone(file, false); app.toast = Toast("No camera app on this phone.") }
+    }
+    if (work.isOpen) Sheet("Add pieces", work::land, full = !work.isEmpty || work.isDone) { close ->
+        LaunchedEffect(work.isDone) { if (work.isDone) close() }
+        Box {
+            // Stays while the sheet slides away after the last piece.
+            if (work.isEmpty && !work.isDone) Ask(app, onShoot, onChoose) else Review(app, onChoose)
+            ToastView(app.toast, { app.toast = null }, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+}
+
+@Composable
+private fun Ask(app: AppModel, onShoot: () -> Unit, onChoose: () -> Unit) {
+    val items = app.closet.data.items; val left = Data.FREE_LIMIT - items.size
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.Screen).padding(bottom = Space.L), Arrangement.spacedBy(14.dp)) {
+        // Until they have added a piece of their own.
+        if (items.none { !it.sample }) Demo()
+        Column(verticalArrangement = Arrangement.spacedBy(Space.Xs)) {
+            CloText(app.addCategory?.let { "Add ${it.addPhrase}" } ?: "Add pieces", CloType.Heading, CloColor.Walnut, Modifier.semantics { heading() })
+            CloText("Lay them flat with space between them. A few at once is fine.", CloType.Body, CloColor.Oak)
+        }
+        Column(Modifier.fillMaxWidth().padding(top = Space.Xs), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
+            if (left <= 5) CloText(if (left > 0) "${count(left, "spot")} left in your closet." else "${Drafts.FULL} Delete one to add another.", CloType.Label)
+            if (left > 0) {
+                FilledButton("Take a photo", onShoot, icon = R.drawable.ic_camera)
+                OutlineButton("Choose from photos", onChoose, icon = R.drawable.ic_photos)
+            }
+            CloText(if (app.cloud.isLinked) "Photos back up to your account." else "Photos stay on this phone.", CloType.Caption, CloColor.Oak)
+        }
+    }
+}
+
+@Composable
+private fun Review(app: AppModel, onChoose: () -> Unit) {
     val drafts = app.drafts; val work = app.adding
     var editing by remember { mutableStateOf<kotlin.Pair<String, Boolean>?>(null) }
-    val choose = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { if (it.isNotEmpty()) work.read(it) }
-    val onChoose = { choose.launch(PickVisualMediaRequest(ImageOnly)) }
-    Column(Modifier.fillMaxSize().padding(horizontal = Space.Screen).padding(top = Space.S, bottom = Space.M), Arrangement.spacedBy(14.dp)) {
-        ScreenHeader("Add pieces", subtitle = if (drafts.isEmpty()) "${app.closet.data.items.size} in your closet" else "Check each one, then add") {
+    Column(Modifier.fillMaxSize().padding(horizontal = Space.Screen).padding(bottom = Space.M), Arrangement.spacedBy(14.dp)) {
+        ScreenHeader("Add pieces", subtitle = "Check each one, then add") {
             if (drafts.any { it.ready }) PillButton("Add all", { work.addAll() }, dark = true)
         }
-        if (drafts.isEmpty()) return@Column Landing(app, onChoose)
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.M)) {
             itemsIndexed(drafts, key = { _, d -> d.id }) { i, d ->
                 Column(verticalArrangement = Arrangement.spacedBy(Space.S)) {
@@ -284,6 +377,7 @@ fun AddScreen(app: AppModel) {
                     DraftRow(d, work, { editing = d.id to false }, { editing = d.id to true }) { work.add(listOf(d.id)) }
                 }
             }
+            if (work.coming > 0) item { CloText("${count(work.coming, "more photo")} to open…", CloType.Label, CloColor.Oak) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlineButton("More photos", onChoose, Modifier.weight(1f), icon = R.drawable.ic_plus)
@@ -291,38 +385,6 @@ fun AddScreen(app: AppModel) {
         }
     }
     editing?.let { (id, picking) -> drafts.find { it.id == id }?.let { DraftSheet(it, work, picking) { editing = null } } }
-}
-
-@Composable
-private fun Landing(app: AppModel, onChoose: () -> Unit) {
-    var shot by rememberSaveable { mutableStateOf<String?>(null) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> shot?.let { app.adding.shotDone(File(it), ok) }; shot = null }
-    val left = Data.FREE_LIMIT - app.closet.data.items.size
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 6.dp), Arrangement.spacedBy(14.dp)) {
-        Demo()
-        Column(verticalArrangement = Arrangement.spacedBy(Space.Xs)) {
-            CloText("Snap it. CLO cuts it out.", CloType.Heading, CloColor.Walnut)
-            CloText("One piece or a few at once. Lay them flat with space between them.", CloType.Body, CloColor.Oak)
-        }
-        CloText("What are you adding?", CloType.Body.semibold)
-        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(Space.S)) {
-            Chip("Not sure", app.addCategory == null, { app.addCategory = null })
-            for (c in Category.entries) Chip(c.singular, app.addCategory == c, { app.addCategory = c })
-        }
-        Column(Modifier.fillMaxWidth().padding(top = Space.Xs), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-            if (left <= 5) CloText(if (left > 0) "${count(left, "spot")} left in your closet." else "${Drafts.FULL} Delete one to add another.", CloType.Label)
-            if (left > 0) {
-                FilledButton("Take a photo", {
-                    val file = app.adding.shot()
-                    shot = file.path
-                    try { camera.launch(FileProvider.getUriForFile(app.context, "${app.context.packageName}.share", file)) }
-                    catch (_: android.content.ActivityNotFoundException) { app.adding.shotDone(file, false); app.toast = Toast("No camera app on this phone.") }
-                }, icon = R.drawable.ic_camera)
-                OutlineButton("Choose from photos", onChoose, icon = R.drawable.ic_photos)
-            }
-            CloText(if (app.cloud.isLinked) "Photos back up to your account." else "Photos stay on this phone.", CloType.Caption, CloColor.Oak)
-        }
-    }
 }
 
 /** Three pieces laid out in one photo on the left, hung up on the right. */

@@ -574,6 +574,7 @@ fun weatherIcon(symbol: String?) = when (symbol) {
 /** The next seven days. Tap one to plan it on the rack. */
 @Composable
 private fun WeekPlanner(app: AppModel, today: Worn, onClose: () -> Unit) = Sheet("Your week", onClose) { close ->
+    var editing by rememberSaveable { mutableStateOf(false) }
     val data = app.closet.data
     ScreenHeader("Your week", Modifier.padding(horizontal = Space.Screen), "Tap a day to plan or log it") { PillButton("Done", close) }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.Screen, vertical = Space.S)) {
@@ -627,6 +628,13 @@ private fun WeekPlanner(app: AppModel, today: Worn, onClose: () -> Unit) = Sheet
                 }
             }
             Line()
+        }
+        OutlineButton("Edit campus week", { editing = true }, Modifier.padding(vertical = Space.L))
+    }
+    if (editing) Sheet("Campus week", { editing = false }) { done ->
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.Screen).padding(bottom = Space.Screen), Arrangement.spacedBy(14.dp)) {
+            ScreenHeader("Campus week") { PillButton("Done", done) }
+            DressCodeEditor(app.closet)
         }
     }
 }

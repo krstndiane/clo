@@ -59,7 +59,7 @@ fun KitGallery() {
             }
             AddSlot("Add shoes", onClick = {}, Modifier.fillMaxWidth().height(90.dp))
             var tab by remember { mutableStateOf(0) }
-            TagBar(listOf(TagEntry("Today", R.drawable.ic_today), TagEntry("Closet", R.drawable.ic_closet), TagEntry("Add", R.drawable.ic_add), TagEntry("You", R.drawable.ic_profile)), tab, onSelect = { tab = it })
+            TagBar(listOf(TagEntry("Today", R.drawable.ic_today), TagEntry("Closet", R.drawable.ic_closet), TagEntry("You", R.drawable.ic_profile)), tab, onSelect = { tab = it }, onAdd = {})
             CloType.run { listOf(Display, Title, Heading, Subheading, Button, Body, Label, Caption, Small) }.forEach {
                 CloText("Open your closet.", it, CloColor.Walnut)
             }

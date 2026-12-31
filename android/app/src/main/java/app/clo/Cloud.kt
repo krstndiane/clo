@@ -26,7 +26,7 @@ import org.json.JSONObject
  * @param art the picture of one of CLO's own pieces, by asset name.
  */
 class Cloud(val neon: Neon?, private val closet: Closet, private val notes: Notes, private val codec: PhotoCodec, private val art: (String) -> ByteArray) {
-    var user by mutableStateOf(if (neon == null) null else notes[USER]?.let { JSONObject(it) }?.let { Neon.User(it.getString("id"), it.getString("email")) })
+    var user by mutableStateOf(if (neon == null) null else notes[USER]?.let { Neon.User.of(JSONObject(it)) })
         private set
     private var link by mutableStateOf(notes[LINK]?.let(Link::read))
     /** Moves on with every sign-in, sign-out and wipe. Work that began before one stops. */
@@ -87,7 +87,7 @@ class Cloud(val neon: Neon?, private val closet: Closet, private val notes: Note
         return true
     }
 
-    private fun keep(new: Neon.User) { user = new; neon?.userID = new.id; notes[USER] = JSONObject().put("id", new.id).put("email", new.email).toString() }
+    private fun keep(new: Neon.User) { user = new; neon?.userID = new.id; notes[USER] = new.json().toString() }
     private fun signIn(new: Neon.User) { forget(); keep(new) }
 
     suspend fun signOut() { forget(); neon?.signOut() }

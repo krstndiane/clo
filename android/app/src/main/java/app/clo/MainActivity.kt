@@ -46,14 +46,15 @@ class MainActivity : ComponentActivity() {
         // Clears out photos left from last time.
         app.adding
         if (savedInstanceState == null) opened(intent)
-        // Back from the camera after the system closed CLO: Add has to be open to receive the photo.
-        else savedInstanceState.getString("screen")?.let { app.screen = Screen.valueOf(it) }
+        // Back after the system closed CLO.
+        else savedInstanceState.getString("screen")?.let { name -> Screen.entries.find { it.name == name }?.let { app.screen = it } }
+        if (savedInstanceState?.getBoolean("adding") == true) app.adding.isOpen = true
         setContent { Root(app) }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putString("screen", AppModel.of(this).screen.name)
+        AppModel.of(this).run { outState.putString("screen", screen.name); outState.putBoolean("adding", adding.isOpen) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -107,7 +108,6 @@ private fun Tabs(app: AppModel) {
                 when (screen) {
                     Screen.Today -> TodayScreen(app)
                     Screen.Closet -> ClosetScreen(app)
-                    Screen.Add -> AddScreen(app)
                     Screen.Community -> CommunityScreen(app)
                     Screen.You -> YouScreen(app)
                 }
@@ -117,9 +117,10 @@ private fun Tabs(app: AppModel) {
         // The keyboard covers the bar.
         if (!WindowInsets.isImeVisible) Box(Modifier.background(TagBarColor).navigationBarsPadding()) {
             TagBar(
-                listOf(TagEntry("Today", R.drawable.ic_today), TagEntry("Closet", R.drawable.ic_closet), TagEntry("Add", R.drawable.ic_add), TagEntry("Community", R.drawable.ic_community), TagEntry("You", R.drawable.ic_profile)),
-                app.screen.ordinal, { app.screen = Screen.entries[it] },
+                listOf(TagEntry("Today", R.drawable.ic_today), TagEntry("Closet", R.drawable.ic_closet), TagEntry("Community", R.drawable.ic_community), TagEntry("You", R.drawable.ic_profile)),
+                app.screen.ordinal, { app.screen = Screen.entries[it] }, { app.add() },
             )
         }
     }
+    AddFlow(app)
 }

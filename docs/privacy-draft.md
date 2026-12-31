@@ -28,7 +28,7 @@ Neon stores accounts, closets and photos in Singapore. Google is involved only i
 
 ## Deleting it
 
-You > Account and privacy > Delete account removes your account, backup, posts and likes right away. Neon can restore the database to a few hours ago, so copies there disappear after that.
+You > Settings > Account and privacy > Delete account removes your account, backup, posts and likes right away. Neon can restore the database to a few hours ago, so copies there disappear after that.
 
 If someone is removed from Community for breaking the rules, we keep a scrambled form of their email address so they can't come back with it.
 

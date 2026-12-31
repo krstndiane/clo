@@ -138,6 +138,7 @@ section { padding-block: 88px; border-top: 1px solid color-mix(in srgb, var(--ta
 .tagbar { position: relative; display: flex; height: 92px; padding: 0 8px 26px; margin-top: var(--space-m); background: color-mix(in srgb, var(--beige) 55%, var(--cream)); }
 .tagbar::before { content: ""; position: absolute; inset: 0 0 auto; height: 7px; background: linear-gradient(var(--wood-rail)); box-shadow: 0 2px 2px rgb(74 47 31 / .25); }
 .tagbar button { flex: 1; min-width: 0; padding: 12px 0 0; border: 0; background: none; font: 600 11px "DM Sans"; color: var(--oak); cursor: pointer; }
+.tagbar .add::before { content: "+"; display: grid; place-items: center; width: 48px; height: 46px; margin: 0 auto; border-radius: var(--radius-button); background: color-mix(in srgb, var(--tan) 50%, transparent); color: var(--walnut); font: 500 30px "DM Sans"; }
 .tagbar .tag { position: absolute; left: 8px; top: -3px; width: calc((100% - 16px) / 5); height: 67px; display: grid; justify-items: center; transform-origin: 50% 8px; pointer-events: none; }
 .tagbar .tag::before { content: ""; position: absolute; top: 0; width: 11px; height: 24px; border: 2.5px solid #A87A45; border-bottom: 0; border-radius: 7px 7px 0 0; }
 .tagbar .tag b { position: relative; margin-top: 17px; width: min(74px, 100%); display: grid; place-items: center; border-radius: 12px; background: var(--walnut); color: var(--cream); font: 600 11px "DM Sans"; box-shadow: 0 4px 5px rgb(74 47 31 / .35); }
@@ -316,7 +317,7 @@ footer { padding-block: 40px 56px; border-top: 1px solid color-mix(in srgb, var(
             <div class="why" aria-live="polite"><b id="why-title"></b><span id="why-line"></span></div>
             <div class="btns"><button class="btn outline" id="shuffle">Shuffle</button><button class="btn filled" id="wear">Wear this</button></div>
           </div>
-          <div class="tagbar" id="tagbar"><button aria-current="page">Today</button><button>Closet</button><button>Add</button><button>Community</button><button>You</button><span class="tag" aria-hidden="true"><b>Today</b></span></div>
+          <div class="tagbar" id="tagbar"><button aria-current="page">Today</button><button>Closet</button><button class="add" aria-label="Add pieces"></button><button>Community</button><button>You</button><span class="tag" aria-hidden="true"><b>Today</b></span></div>
           <div class="toast" id="toast" role="status" hidden><span id="toast-text"></span><button id="undo">Undo</button></div>
         </div>
         <dl class="parts">
@@ -327,7 +328,7 @@ footer { padding-block: 40px 56px; border-top: 1px solid color-mix(in srgb, var(
           <div><dt>Round icon</dt><dd>44 px tap target, beige fill. Always has a spoken label.<small><code>RoundIcon</code> · <code>RoundIcon</code> · <code>.round</code></small></dd></div>
           <div><dt>Pill button</dt><dd>A small header action. <button class="pill">Done</button> <button class="pill dark">Sign in</button><small><code>.buttonStyle(.pill)</code> · <code>PillButton</code> · <code>.pill</code></small></dd></div>
           <div><dt>Add slot</dt><dd><button class="add-slot">+ Add shoes</button><small><code>AddSlot</code> · <code>AddSlot</code> · <code>.add-slot</code></small></dd></div>
-          <div><dt>Tag bar</dt><dd>Bottom navigation. The open tab hangs from the rail and swings when it moves. Still with Reduce Motion.<small><code>TagBar</code> · <code>TagBar</code> · <code>.tagbar</code></small></dd></div>
+          <div><dt>Tag bar</dt><dd>Bottom navigation. The open tab hangs from the rail and swings when it moves. The + is a button, flat in the bar, so the tag passes it. Still with Reduce Motion.<small><code>TagBar</code> · <code>TagBar</code> · <code>.tagbar</code></small></dd></div>
           <div><dt>Toast</dt><dd>Confirms an action for 4 seconds. Offers Undo when something changed.<small><code>ToastView</code> · <code>Toast</code> · <code>.toast</code></small></dd></div>
         </dl>
       </div>
@@ -435,7 +436,7 @@ const swap = next => {
   const draw = () => {
     tag.style.transform = `translateX(${x / 77 * 100}%) rotate(${angle}rad)`;
     tag.firstChild.textContent = tabs[Math.round(x / 77)].textContent;
-    tabs.forEach((b, i) => { b.style.opacity = Math.min(1, Math.abs(x - i * 77) / 38); });
+    tabs.forEach((b, i) => { if (!b.classList.contains("add")) b.style.opacity = Math.min(1, Math.abs(x - i * 77) / 38); });
   };
   const frame = now => {
     const h = Math.min(1 / 30, (now - last) / 1000) / 8;
@@ -450,7 +451,7 @@ const swap = next => {
     draw();
     if (moving) requestAnimationFrame(frame);
   };
-  tabs.forEach((b, i) => b.addEventListener("click", () => {
+  tabs.forEach((b, i) => b.classList.contains("add") || b.addEventListener("click", () => {
     tabs.forEach(t => t === b ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current"));
     goal = i * 77;
     if (still.matches) { x = goal; draw(); } else if (!moving) { moving = true; last = performance.now(); requestAnimationFrame(frame); }

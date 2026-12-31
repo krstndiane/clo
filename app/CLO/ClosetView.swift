@@ -8,6 +8,10 @@ struct ClosetView: View {
     @AppStorage("closet.showLooks") private var showLooks = false
     @State private var filter: Category?
     @State private var open: Item?
+    /// The pieces not worn lately, instead of a kind.
+    @State private var resting = false
+    @State private var glowing: Set<UUID> = []
+    @State private var toast: Toast?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -28,38 +32,71 @@ struct ClosetView: View {
         .padding(.top, 8)
         .padding(.bottom, 12)
         .background(Color.cream)
+        .overlay(alignment: .bottom) { ToastView(toast: $toast) }
+        .animation(.smooth, value: toast?.id)
         .animation(.smooth, value: filter)
+        .animation(.smooth, value: resting)
+        .animation(.smooth, value: glowing)
+        .onChange(of: app.adding.arrived, initial: true) { welcome() }
         .animation(.smooth, value: showLooks)
         .sheet(item: $open) { ItemSheet(item: $0) }
     }
 
+    /// Shows what was just added, then lets it be.
+    private func welcome() {
+        let new = app.adding.arrived
+        guard !new.isEmpty else { return }
+        app.adding.arrived = []
+        (showLooks, filter, resting, glowing) = (false, nil, false, new)
+        toast = Toast(text: "\(new.count) \(new.count == 1 ? "piece" : "pieces") added.")
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            if glowing == new { glowing = [] }
+        }
+    }
+
+    /// Longest since worn first. Hidden while it would be the whole closet.
+    private var waiting: [Item] {
+        let rested = items.filter { ($0.lastWorn ?? .distantPast) < Date.now.addingTimeInterval(-14 * 86_400) }
+        return rested.count == items.count ? [] : rested.sorted { ($0.lastWorn ?? .distantPast) < ($1.lastWorn ?? .distantPast) }
+    }
+
     @ViewBuilder
     private var pieces: some View {
+        let waiting = waiting
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                Chip(title: "All", selected: filter == nil) { filter = nil }
+                Chip(title: "All", selected: filter == nil && !resting) { (filter, resting) = (nil, false) }
                 ForEach(shelves) { c in
-                    Chip(title: "\(c.rawValue) \(items.count { $0.category == c })", selected: filter == c) { filter = c }
+                    Chip(title: "\(c.rawValue) \(items.count { $0.category == c })", selected: filter == c) { (filter, resting) = (c, false) }
                 }
+                if !waiting.isEmpty { Chip(title: "Not worn lately \(waiting.count)", selected: resting) { (filter, resting) = (nil, true) } }
             }
         }
+        if !app.adding.isEmpty { unfinished }
         if items.isEmpty {
             Cabinet { empty }
+        } else if resting, !waiting.isEmpty {
+            PieceGrid(items: waiting, onTap: { open = $0 })
         } else if let filter {
             PieceGrid(items: items.filter { $0.category == filter }, category: filter, onTap: { open = $0 }, onAdd: { app.add(filter) })
         } else {
-            if items.count < 9 { progress }
+            if items.count < 9, app.adding.isEmpty { progress }
             Cabinet(lit: false) {
-                ScrollView {
+                ScrollViewReader { reader in ScrollView {
                     VStack(spacing: 0) {
                         ForEach(shelves) { c in
-                            ShelfRow(items: items.filter { $0.category == c }, category: c, onTap: { open = $0 }, onAdd: { app.add(c) })
+                            ShelfRow(items: items.filter { $0.category == c }, category: c, glowing: glowing, onTap: { open = $0 }, onAdd: { app.add(c) }).id(c)
                         }
                         if let missing { AddSlot(title: "Add \(missing.phrase)") { app.add(missing.first) }.frame(height: 62).padding(14) }
                     }
                     .padding(.top, 6)
                 }
                 .scrollIndicators(.hidden)
+                .onChange(of: glowing, initial: true) {
+                    let shelf = shelves.first { c in items.contains { $0.category == c && glowing.contains($0.id) } }
+                    if let shelf { withAnimation(.smooth) { reader.scrollTo(shelf, anchor: .center) } }
+                } }
             }
         }
     }
@@ -80,14 +117,26 @@ struct ClosetView: View {
 
     private var progress: some View {
         let left = 9 - items.count
-        let thin = Category.core.min { a, b in items.count { $0.category == a } < items.count { $0.category == b } }
-        return Button { app.add(thin) } label: {
+        return banner("plus.circle.fill") { app.add() } label: {
+            Text("Add \(left) more \(left == 1 ? "piece" : "pieces") for better ideas").font(.dm(14, .semibold))
+            ProgressView(value: Double(items.count), total: 9).tint(.oak)
+        }
+    }
+
+    /// Photos left in the Add sheet.
+    private var unfinished: some View {
+        let n = app.adding.list.count
+        return banner("chevron.right.circle.fill") { app.add() } label: {
+            Text("Continue adding").font(.dm(14, .semibold))
+            if n > 0 { Text("\(n) \(n == 1 ? "piece" : "pieces") to check").font(.dm(13)).foregroundStyle(Color.oak) }
+        }
+    }
+
+    private func banner<L: View>(_ symbol: String, action: @escaping () -> Void, @ViewBuilder label: () -> L) -> some View {
+        Button(action: action) {
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Add \(left) more \(left == 1 ? "piece" : "pieces") for better ideas").font(.dm(14, .semibold))
-                    ProgressView(value: Double(items.count), total: 9).tint(.oak)
-                }
-                Image(systemName: "plus.circle.fill").font(.system(size: 22)).foregroundStyle(Color.walnut)
+                VStack(alignment: .leading, spacing: 6, content: label).frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: symbol).font(.system(size: 22)).foregroundStyle(Color.walnut)
             }
             .padding(12)
             .background(Color.beige.opacity(0.7), in: RoundedRectangle(cornerRadius: Radius.card))
@@ -111,13 +160,14 @@ struct ClosetView: View {
 /// One category, two across, with names. The cabinet is only as tall as its shelves.
 struct PieceGrid: View {
     let items: [Item]
-    let category: Category
+    /// Nil for a mix of kinds, which has no slot to add one.
+    var category: Category?
     let onTap: (Item) -> Void
-    let onAdd: () -> Void
+    var onAdd: () -> Void = {}
     private let row: CGFloat = 200
 
     var body: some View {
-        let rows = items.count / 2 + 1
+        let rows = (items.count + (category == nil ? 1 : 2)) / 2
         GeometryReader { g in
             Cabinet {
                 ScrollView {
@@ -155,7 +205,7 @@ struct PieceGrid: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(items[i].name)
-        } else if i == items.count {
+        } else if i == items.count, let category {
             AddSlot(title: "Add \(category.addPhrase)", action: onAdd).padding(18)
         } else {
             Color.clear
@@ -167,6 +217,8 @@ struct PieceGrid: View {
 struct ShelfRow: View {
     let items: [Item]
     let category: Category
+    /// Just added, so they light up.
+    var glowing: Set<UUID> = []
     let onTap: (Item) -> Void
     let onAdd: () -> Void
 
@@ -176,8 +228,13 @@ struct ShelfRow: View {
         ZStack(alignment: .top) {
             LightStrip(inset: 14)
             if hangs { Rail().padding(.horizontal, 10).padding(.top, 24) }
-            ScrollView(.horizontal, showsIndicators: false) { row.padding(.horizontal, 12) }
-                .padding(.top, hangs ? 20 : 26)
+            ScrollViewReader { reader in
+                ScrollView(.horizontal, showsIndicators: false) { row.padding(.horizontal, 12) }
+                    .onChange(of: glowing, initial: true) {
+                        if let new = items.last(where: { glowing.contains($0.id) }) { withAnimation(.smooth) { reader.scrollTo(new.id, anchor: .center) } }
+                    }
+            }
+            .padding(.top, hangs ? 20 : 26)
         }
         .frame(height: hangs ? 160 : 112, alignment: .top)
         .overlay(alignment: .bottom) { Shelf() }
@@ -191,6 +248,13 @@ struct ShelfRow: View {
                         if hangs { Hanger().frame(width: 58, height: 25) }
                         Garment(item: item, alignment: hangs ? .top : .bottom)
                             .frame(width: 94, height: hangs ? 112 : 74)
+                    }
+                    .background {
+                        if glowing.contains(item.id) {
+                            RoundedRectangle(cornerRadius: Radius.card).fill(Color.warmLight.opacity(0.35))
+                                .stroke(Color.warmLight, lineWidth: 2)
+                                .shadow(color: .warmLight, radius: 8)
+                        }
                     }
                 }
                 .buttonStyle(.plain)

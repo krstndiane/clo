@@ -87,7 +87,7 @@ The instructions for building steps 2 to 8. It refines `docs/neon-plan.md` and `
 - Files to delete go on a list in the same step that stops using them, so none are left behind if storage fails.
 - 10 posts a day, deleted ones included. Usernames change once a week.
 - Any signed-in person can post. Remove the Premium gate and its website line in the same PR.
-- An "Unblock" list under You > Account.
+- An "Unblock" list under You > Settings > Account and privacy.
 - The whole of Community also has a switch on the server, off until launch, so hiding the tab isn't the only lock [C].
 
 ## Step 6. Safety
@@ -107,7 +107,7 @@ Same server and rules. Plain `HttpURLConnection`, no new library unless Google s
 ## Step 8. Before launch
 
 - [ ] Our own email sender and domain. Neon's shared one is for testing and slows down when many people sign in from one place, like a campus.
-- [ ] Emails to the reviewer for new reports. Until then the count is under You > Review.
+- [ ] Emails to the reviewer for new reports. Until then the count is under You > Settings > Review posts.
 - [ ] CLO's own Google key in Neon. Then the button can show on Android.
 - [ ] Sign in with Apple. Then both buttons can show on the iPhone.
 - [ ] A contact address, in the app, on the website and on Google's sign-in page.

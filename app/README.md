@@ -22,7 +22,7 @@ The live test signs in on the server's test copy. It needs the addresses in `../
 
 ## Premium
 
-`CLO/Products.storekit` has test products. They load only when run from Xcode. On a phone installed another way, use You > Privacy and data > Premium (testing). It is in debug builds only.
+`CLO/Products.storekit` has test products. They load only when run from Xcode. On a phone installed another way, use You > Settings > Privacy and data > Premium (testing). It is in debug builds only.
 
 Build and test from the repo root: `make ios`, `make ios-test`.
 

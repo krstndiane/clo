@@ -15,7 +15,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { Today, Closet, Add, Community, You }
+enum class Screen { Today, Closet, Community, You }
 
 /** What the app is showing. Outlives the activity, so unsaved drafts survive a text size change. */
 class AppModel private constructor(val context: Context) {
@@ -34,7 +34,7 @@ class AppModel private constructor(val context: Context) {
     val hasGoogle get() = cloud.neon != null && BuildConfig.DEBUG
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     var screen by mutableStateOf(Screen.Today)
-    /** Set when another screen sends the person to Add for a missing piece. */
+    /** Set when a shelf asks for the piece it's missing. */
     var addCategory by mutableStateOf<Category?>(null)
     /** Checked again whenever CLO comes back, so midnight moves everything on. */
     var today: LocalDate by mutableStateOf(LocalDate.now())
@@ -45,6 +45,8 @@ class AppModel private constructor(val context: Context) {
     var week by mutableStateOf(emptyList<MorningDay>())
     val drafts = mutableStateListOf<Draft>()
     val adding by lazy { Drafts(this) }
+    /** Pieces that just came in, for Closet to show. */
+    var arrived by mutableStateOf(emptySet<String>())
     var toast by mutableStateOf<Toast?>(null)
     val history = mutableStateListOf<kotlin.Pair<Outfit, Set<Category>>>()
 
@@ -53,11 +55,13 @@ class AppModel private constructor(val context: Context) {
     fun showToday() {
         rackDay = today
         screen = Screen.Today
+        adding.close()
     }
 
     fun add(category: Category? = null) {
-        addCategory = category
-        screen = Screen.Add
+        // Photos still being read keep the kind they were picked for.
+        if (adding.isEmpty) addCategory = category
+        adding.isOpen = true
     }
 
     /** Starts a new day from its plan, or from what the reminder or the widget already said. */

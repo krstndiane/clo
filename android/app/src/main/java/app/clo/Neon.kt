@@ -22,7 +22,16 @@ interface Notes {
  * The session is a cookie, kept in [notes] and renewed by the replies.
  */
 class Neon(private val auth: String, private val api: String, private val notes: Notes) {
-    data class User(val id: String, val email: String)
+    /** The name and picture come only from Google. */
+    data class User(val id: String, val email: String, val name: String? = null, val image: String? = null) {
+        fun json() = JSONObject().put("id", id).put("email", email).put("name", name).put("image", image)
+        companion object {
+            fun of(j: JSONObject): User {
+                fun text(key: String) = if (j.isNull(key)) null else j.getString(key).ifBlank { null }
+                return User(j.getString("id"), j.getString("email"), text("name"), text("image"))
+            }
+        }
+    }
     class Failure(val status: Int, val body: String = "") : IOException("Server said $status")
     class NewerFormat : Exception()
 
@@ -64,7 +73,7 @@ class Neon(private val auth: String, private val api: String, private val notes:
         token = null
         return user(reply)
     }
-    private fun user(reply: String) = JSONObject(reply).getJSONObject("user").let { User(it.getString("id"), it.getString("email")) }
+    private fun user(reply: String) = JSONObject(reply).getJSONObject("user").let(User::of)
 
     // Server
 

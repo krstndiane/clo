@@ -39,6 +39,8 @@ final class Cloud {
 
     var userID: UUID? { user?.id }
     var email: String? { user?.email }
+    var name: String? { user?.name.flatMap { $0.isEmpty ? nil : $0 } }
+    var picture: URL? { user?.image }
     var lastBackup: Date? { isLinked ? link?.savedAt : nil }
     var isConfigured: Bool { neon != nil }
     var isSignedIn: Bool { userID != nil }

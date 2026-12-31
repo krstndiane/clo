@@ -250,14 +250,16 @@ struct RoundIcon: View {
     }
 
     var body: some View {
-        Button(action: action) {
-            image
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(Color.walnut)
-                .frame(width: Height.tap, height: Height.tap)
-                .background(Color.beige.opacity(0.6), in: Circle())
-        }
-        .accessibilityLabel(label)
+        Button(action: action) { Self.face(image) }.accessibilityLabel(label)
+    }
+
+    /// Alone, for a link that looks the same.
+    static func face(_ image: Image) -> some View {
+        image
+            .font(.system(size: 17, weight: .medium))
+            .foregroundStyle(Color.walnut)
+            .frame(width: Height.tap, height: Height.tap)
+            .background(Color.beige.opacity(0.6), in: Circle())
     }
 }
 
@@ -326,7 +328,7 @@ nonisolated struct TagSwing: Equatable {
     }
 }
 
-/// Bottom navigation: the open tab hangs from a brass rail like a clothes tag.
+/// Bottom navigation: the open tab hangs from a brass rail like a clothes tag. The + between the tabs is a button, so the tag never stops on it.
 struct TagBar<ID: Hashable>: View {
     struct Entry: Identifiable {
         let id: ID
@@ -336,26 +338,32 @@ struct TagBar<ID: Hashable>: View {
 
     let entries: [Entry]
     @Binding var selection: ID
+    let onAdd: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var swing: TagSwing
     @State private var moving = false
 
-    init(entries: [Entry], selection: Binding<ID>) {
+    init(entries: [Entry], selection: Binding<ID>, onAdd: @escaping () -> Void) {
         self.entries = entries
+        self.onAdd = onAdd
         _selection = selection
-        _swing = State(initialValue: TagSwing(tab: entries.firstIndex { $0.id == selection.wrappedValue } ?? 0))
+        _swing = State(initialValue: TagSwing(tab: Self.place(of: selection.wrappedValue, in: entries)))
     }
 
-    private var index: Int { entries.firstIndex { $0.id == selection } ?? 0 }
+    /// Tabs after the + stand one place further.
+    private static func place(_ i: Int, of count: Int) -> Int { i < count / 2 ? i : i + 1 }
+    private static func place(of id: ID, in entries: [Entry]) -> Int { place(entries.firstIndex { $0.id == id } ?? 0, of: entries.count) }
+    private var goal: Int { Self.place(of: selection, in: entries) }
     /// 1 when the tag covers this tab, 0 when it is clear of it.
-    private func cover(_ i: Int) -> Double { max(0, 1 - abs(swing.x - Double(i) * TagSwing.tab) / (TagSwing.tab / 2)) }
+    private func cover(_ i: Int) -> Double { max(0, 1 - abs(swing.x - Double(Self.place(i, of: entries.count)) * TagSwing.tab) / (TagSwing.tab / 2)) }
 
     var body: some View {
         TimelineView(.animation(paused: !moving)) { timeline in
             GeometryReader { g in
-                let width = g.size.width / CGFloat(entries.count)
+                let width = g.size.width / CGFloat(entries.count + 1)
                 HStack(spacing: 0) {
                     ForEach(Array(entries.enumerated()), id: \.element.id) { i, entry in
+                        if i == entries.count / 2 { add.frame(width: width, height: g.size.height) }
                         Button { selection = entry.id } label: {
                             face(entry).foregroundStyle(Color.oak).opacity(1 - cover(i))
                                 .padding(.top, 12)
@@ -364,7 +372,7 @@ struct TagBar<ID: Hashable>: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(entry.title)
-                        .accessibilityAddTraits(i == index ? .isSelected : [])
+                        .accessibilityAddTraits(entry.id == selection ? .isSelected : [])
                         .accessibilityShowsLargeContentViewer { Label(entry.title, image: entry.icon) }
                     }
                 }
@@ -376,8 +384,8 @@ struct TagBar<ID: Hashable>: View {
                     .accessibilityHidden(true)
             }
             .onChange(of: timeline.date) { old, now in
-                swing.step(toward: index, dt: min(1 / 30, now.timeIntervalSince(old)))
-                if swing == TagSwing(tab: index) { moving = false }
+                swing.step(toward: goal, dt: min(1 / 30, now.timeIntervalSince(old)))
+                if swing == TagSwing(tab: goal) { moving = false }
             }
         }
         .frame(height: 66)
@@ -394,8 +402,24 @@ struct TagBar<ID: Hashable>: View {
         .accessibilityAddTraits(.isTabBar)
         .sensoryFeedback(.selection, trigger: selection)
         .onChange(of: selection) {
-            if reduceMotion { swing = TagSwing(tab: index) } else { moving = true }
+            if reduceMotion { swing = TagSwing(tab: goal) } else { moving = true }
         }
+    }
+
+    private var add: some View {
+        Button(action: onAdd) {
+            Image(systemName: "plus")
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(Color.walnut)
+                .frame(width: 48, height: 46)
+                .background(Color.tan.opacity(0.5), in: .rect(cornerRadius: Radius.button))
+                .padding(.top, 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Add pieces")
+        .accessibilityShowsLargeContentViewer { Label("Add pieces", systemImage: "plus") }
     }
 
     private var tag: some View {
@@ -480,7 +504,7 @@ extension String {
             HStack { Chip(title: "Tops", selected: picked) { picked.toggle() }; Chip(title: "Shoes", selected: !picked) { picked.toggle() } }
             HStack { RoundIcon(systemName: "shuffle", label: "Shuffle") {}; Button("Done") {}.buttonStyle(.pill); Button("Sign in") {}.buttonStyle(.pillDark) }
             AddSlot(title: "Add shoes") {}.frame(height: 90)
-            TagBar(entries: [.init(id: 0, title: "Today", icon: "icon-today"), .init(id: 1, title: "Closet", icon: "icon-closet"), .init(id: 2, title: "You", icon: "icon-profile")], selection: $tab)
+            TagBar(entries: [.init(id: 0, title: "Today", icon: "icon-today"), .init(id: 1, title: "Closet", icon: "icon-closet"), .init(id: 2, title: "You", icon: "icon-profile")], selection: $tab) {}
         }
         .padding(Space.screen)
     }
