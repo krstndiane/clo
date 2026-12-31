@@ -1,5 +1,7 @@
 # Build brief: server, backup, sign-in buttons, Community (2026-12-31)
 
+**Status, 2026-12-31:** steps 2, 3, 5, 6 and 7 are built. Step 4 has Google, in test builds only. Community is switched off on the server for everyone but reviewers. What is left is under "Before launch" and "Needs Gerald".
+
 The instructions for building steps 2 to 8. It refines `docs/neon-plan.md` and `docs/community-plan.md`; where they differ, this wins. Codex Sol 6.2 and Gemini Neon reviewed it before anything was built; what they changed is marked [C] and [G].
 
 ## What is already true
@@ -104,8 +106,18 @@ Same server and rules. Plain `HttpURLConnection`, no new library unless Google s
 
 ## Step 8. Before launch
 
-Own email sender and domain, contact address, privacy policy page, usage alerts, moving post pictures to Cloudflare R2 if they threaten the 5 GB [G], a shown contact address, localhost off in Neon Auth, a second person reviewing the server, and a full delete and restore on real phones. Community stays "Coming soon" until Gerald says go.
+- [ ] Our own email sender and domain. Neon's shared one is for testing and slows down when many people sign in from one place, like a campus.
+- [ ] Emails to the reviewer for new reports. Until then the count is under You > Review.
+- [ ] CLO's own Google key in Neon. Then the button can show on Android.
+- [ ] Sign in with Apple. Then both buttons can show on the iPhone.
+- [ ] A contact address, in the app, on the website and on Google's sign-in page.
+- [ ] The privacy policy, from `docs/privacy-draft.md`, on the website.
+- [ ] Publish the website: it still says posting is Premium.
+- [ ] A full delete and restore on a real iPhone and a real Android phone, and on mobile data.
+- [ ] Signing in with a code and with Google for the same address gives the same account.
+- [ ] Move post pictures to Cloudflare R2 if they threaten the 5 GB [G]. `npm run usage` in `server/` shows how much is gone.
+- [x] Localhost is off in the real sign-in.
 
 ## Needs Gerald
 
-The paid Apple account, a domain and email sender, a contact address for CLO (also on Google's sign-in page), and the word to turn Community on.
+The paid Apple account, a domain and email sender, a contact address for CLO, the Google secret, and the word to turn Community on.

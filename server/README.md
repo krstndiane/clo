@@ -44,6 +44,10 @@ neon deploy --project-id <id> --branch <branch> --no-env-pull
 neon functions deploy mailbox --src test/mailbox.ts --project-id <id> --branch test   # test only
 ```
 
+## Free limits
+
+Neon's free plan has no alert, so check: `neon api /projects/<id> | npm run -s usage`. Photo storage (5 GB) is only in the Neon Console.
+
 ## Google
 
 Once per branch: trust the server's address, then add the web client from CLO's Google Cloud project. Its return address is `<NEON_AUTH_URL>/callback/google`.
