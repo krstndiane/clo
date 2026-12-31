@@ -1,6 +1,6 @@
 # Build brief: server, backup, sign-in buttons, Community (2026-12-31)
 
-**Status, 2026-12-31:** steps 2, 3, 5, 6 and 7 are built. Step 4 has Google, in test builds only. Community is switched off on the server for everyone but reviewers. What is left is under "Before launch" and "Needs Gerald".
+**Status, 2026-12-31:** steps 2, 3, 5, 6 and 7 are built. Step 4 has Google, in test builds only. Community was opened to everyone on 2027-01-01. What is left is under "Before launch" and "Needs Gerald".
 
 The instructions for building steps 2 to 8. It refines `docs/neon-plan.md` and `docs/community-plan.md`; where they differ, this wins. Codex Sol 6.2 and Gemini Neon reviewed it before anything was built; what they changed is marked [C] and [G].
 
@@ -120,4 +120,4 @@ Same server and rules. Plain `HttpURLConnection`, no new library unless Google s
 
 ## Needs Gerald
 
-The paid Apple account, a domain and email sender, a contact address for CLO, the Google secret, and the word to turn Community on.
+The paid Apple account, a domain and email sender, a contact address for CLO, and the Google secret.
