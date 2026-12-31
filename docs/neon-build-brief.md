@@ -80,8 +80,9 @@ The instructions for building steps 2 to 8. It refines `docs/neon-plan.md` and `
     bans(email_hash primary key, created_at)      -- outlives the account
 
 - **One rule for who sees a post [C, G]**, one SQL function, used by the feed, pictures, likes and reports: approved, not hidden, not deleted, no block either way. Your own posts and reviewers are the exceptions.
-- **Pictures are private too [C]**, served by short links behind that rule. JPEG, at most 720 px and 150 KB, checked by the server. The app caches them by post, so a picture is downloaded once. Sharing sends the picture, never a link.
+- **Pictures are private too [C]**, served by five-minute links behind that rule. JPEG, at most 720 px and 150 KB, checked by the server. The app caches them by post, so a picture is downloaded once. Sharing sends the picture, never a link.
 - The feed says only whether you liked a post. Never counts, never who. Pages of 20.
+- Files to delete go on a list in the same step that stops using them, so none are left behind if storage fails.
 - 10 posts a day, deleted ones included. Usernames change once a week.
 - Any signed-in person can post. Remove the Premium gate and its website line in the same PR.
 - An "Unblock" list under You > Account.

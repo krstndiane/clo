@@ -14,6 +14,7 @@ const status = async (res: Promise<Response>) => (await res).status
 function jpeg(width = 720, height = 900, size = 500) {
   const b = Buffer.alloc(size)
   Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 255, width >> 8, width & 255]).copy(b)
+  b.writeUInt16BE(0xffd9, size - 2)
   return b.toString('base64')
 }
 const name = () => `t${randomUUID().replaceAll('-', '').slice(0, 14)}`
@@ -177,12 +178,47 @@ test('a ban removes everything and survives a new account', async () => {
   assert.equal((await read(await back.call('GET', '/community'))).body.banned, true)
   assert.equal(await status(back.call('PUT', '/community/terms')), 403)
   assert.equal(addressHash('J.uan+clo@gmail.com'), addressHash('juan@googlemail.com'))
-  assert.notEqual(addressHash('j.uan@school.edu.ph'), addressHash('juan@school.edu.ph'))
+  assert.notEqual(addressHash('juan+a@school.edu.ph'), addressHash('juan@school.edu.ph'))
+})
+
+test('a late decision can’t undo another one', async () => {
+  const [author, reviewer] = await Promise.all([member({ trusted: false }), member()])
+  await db.query('insert into reviewers values ($1)', [reviewer.id])
+  const id = await post(author)
+  assert.equal(await status(reviewer.call('POST', `/review/${id}`, { action: 'remove' })), 204)
+  assert.equal(await status(reviewer.call('POST', `/review/${id}`, { action: 'keep' })), 204)
+  const next = await post(author)
+  assert.equal((await feed(author, 'mine')).find((p) => p.id === next).state, 'waiting', 'a removed post earned a free pass')
+
+  // Banned while this one was on its way.
+  const all = await Promise.all([...Array.from({ length: 6 }, () => author.call('POST', '/posts', { image: jpeg() })), reviewer.call('POST', `/review/${next}`, { action: 'ban' })])
+  assert.equal(all.at(-1)!.status, 204)
+  assert.equal((await db.query('select from posts where user_id = $1 and deleted_at is null', [author.id])).rowCount, 0)
+})
+
+test('a hidden post stays in the queue when its reporters leave', async () => {
+  const [author, reviewer, ...reporters] = await Promise.all([member(), member(), member(), member(), member()])
+  await db.query('insert into reviewers values ($1)', [reviewer.id])
+  const id = await post(author)
+  await Promise.all(reporters.map((r) => r.call('POST', `/posts/${id}/report`, { reason: 'x' })))
+  await Promise.all(reporters.map((r) => r.call('DELETE', '/me')))
+  const seen = (await read(await reviewer.call('GET', '/review'))).body.posts.find((p: any) => p.id === id)
+  assert.deepEqual([seen?.hidden, seen?.reasons], [true, []])
+})
+
+test('files are never forgotten', async () => {
+  const p = await member(), id = await post(p)
+  const { image } = (await read(await p.call('GET', `/posts/${id}`))).body
+  assert.equal((await fetch(image)).status, 200)
+  assert.equal(await status(p.call('DELETE', '/me')), 204)
+  assert.equal((await fetch(image)).status, 404)
+  const left = await db.query("select key from trash where due <= now() or key like $1", [`${p.id}%`])
+  assert.deepEqual(left.rows, [])
 })
 
 test('limits, bad pictures and rude captions', async () => {
   const p = await member()
-  for (const body of [{}, { image: 'aGk=' }, { image: jpeg(4000) }, { image: jpeg(720, 900, 210 * 1024) }, { image: jpeg(), caption: 'x'.repeat(201) }]) {
+  for (const body of [{}, { image: 'aGk=' }, { image: jpeg(4000) }, { image: jpeg(720, 900, 160 * 1024) }, { image: jpeg(0, 900) }, { image: jpeg().slice(0, -8) }, { image: jpeg(), caption: 'x'.repeat(201) }]) {
     assert.equal(await status(p.call('POST', '/posts', body)), 400)
   }
   assert.equal(await status(p.call('POST', '/posts', { image: jpeg(), caption: 'fuck' })), 422)

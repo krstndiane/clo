@@ -85,6 +85,20 @@ struct SavedClosetTests {
             #expect(max(image.width, image.height) <= BackupPhoto.side)
             #expect(![.none, .noneSkipLast, .noneSkipFirst].contains(image.alphaInfo))
         }
+        // Heights that aren't whole JPEG blocks, in the colours that leak most.
+        for (color, height) in [(UIColor.red, 1), (.red, 50), (.red, 532), (.red, 533), (.blue, 533), (.blue, 800)] {
+            let size = CGSize(width: 800, height: height), format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let png = try #require(UIGraphicsImageRenderer(size: size, format: format).image { color.setFill(); $0.fill(CGRect(x: 200, y: 0, width: 400, height: height)) }.pngData())
+            let packed = try #require(await BackupPhoto.pack(png)), back = try #require(await BackupPhoto.unpack(packed)), image = try #require(UIImage(data: back)?.cgImage)
+            #expect(try difference(png, back) < 3, "\(height) high")
+            let c = try #require(CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            c.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            let px = try #require(c.data).assumingMemoryBound(to: UInt8.self)
+            for row in [0, image.height - 1] {
+                #expect(px[(row * image.width + 60) * 4 + 3] == 0 && px[(row * image.width + 400) * 4 + 3] == 255, "\(height) high, row \(row)")
+            }
+        }
         #expect(await BackupPhoto.pack(Data("not a photo".utf8)) == nil)
         #expect(await BackupPhoto.unpack(Data("not a photo".utf8)) == nil)
     }

@@ -156,10 +156,10 @@ final class Neon {
     }
 
     @discardableResult
-    private func call(_ method: String, _ path: String, body: Data? = nil, cellular: Bool = true) async throws -> Data {
+    func call(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil, cellular: Bool = true) async throws -> Data {
         let mine = session
         for lastTry in [false, true] {
-            var request = URLRequest(url: api.appending(path: path))
+            var request = URLRequest(url: query.isEmpty ? api.appending(path: path) : api.appending(path: path).appending(queryItems: query))
             request.httpMethod = method
             request.allowsExpensiveNetworkAccess = cellular
             request.setValue("Bearer \(try await bearer(mine))", forHTTPHeaderField: "Authorization")
@@ -192,7 +192,7 @@ final class Neon {
     }
 
     @discardableResult
-    private func send(_ request: URLRequest, body: Data? = nil) async throws -> Data {
+    func send(_ request: URLRequest, body: Data? = nil) async throws -> Data {
         var request = request
         request.cachePolicy = .reloadIgnoringLocalCacheData
         let (data, response) = if let body { try await URLSession.shared.upload(for: request, from: body) } else { try await URLSession.shared.data(for: request) }

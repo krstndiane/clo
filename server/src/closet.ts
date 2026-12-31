@@ -99,7 +99,7 @@ async function tidy(userId: string) {
 /** The picture on top, its outline below. See BackupPhoto in the iPhone app. */
 function isPhoto(bytes: Buffer) {
   const size = jpegSize(bytes)
-  return !!size && size.width > 0 && size.width <= 800 && size.height > 0 && size.height <= 1600 && size.height % 2 === 0
+  return !!size && size.width <= 800 && size.height <= 1600 && size.height % 2 === 0
 }
 
 closet.put('/photos/:name', bodyLimit({ maxSize: 400 * 1024, onError: (c) => c.json({ error: 'too big' }, 413) }), async (c) => {

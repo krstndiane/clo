@@ -21,7 +21,7 @@ struct YouView: View {
     @State private var open: Item?
     @State private var note: String?
 
-    private enum Page: Hashable { case campus, morning, privacy }
+    private enum Page: Hashable { case campus, morning, privacy, review }
 
     /// Longest since worn first. Only pieces rested for two weeks, or never worn.
     private var waiting: [Item] {
@@ -53,9 +53,11 @@ struct YouView: View {
                         .navigationTitle("Campus week")
                 case .morning: MorningPage()
                 case .privacy: PrivacyView()
+                case .review: ReviewView()
                 }
             }
             .alert(note ?? "", isPresented: Binding { note != nil } set: { if !$0 { note = nil } }) {}
+            .task(id: cloud.userID) { await cloud.refreshStanding() }
             .modifier(ClosetQuestion(waits: app.screen != .you || sheetUp || paywall || open != nil || note != nil) { note = $0 })
             .onChange(of: signingIn) { if signingIn { sheetUp = true } }
             .sheet(isPresented: $signingIn, onDismiss: { sheetUp = false }) { SignInView { _ in } }
@@ -146,6 +148,10 @@ struct YouView: View {
                     row("Backup", backingUp || cloud.isBackingUp ? "Backing up…" : !cloud.isSignedIn ? "Off" : cloud.question != nil ? "Choose a closet" : cloud.lastBackup.map { $0.formatted(.relative(presentation: .named)) } ?? "Back up now")
                 }
                 .disabled(backingUp)
+            }
+            if let standing = cloud.standing, standing.reviewer {
+                line
+                NavigationLink(value: Page.review) { row("Review", standing.waiting == 0 ? "All done" : "\(standing.waiting) waiting") }
             }
             line
             NavigationLink(value: Page.privacy) { row(cloud.isSignedIn ? "Account and privacy" : "Privacy and data", "") }
@@ -266,12 +272,13 @@ struct PrivacyView: View {
             Group {
                 if cloud.isSignedIn {
                     Section("Account") {
-                        if cloud.hasCommunity {
+                        if cloud.hasCommunity == true, cloud.standing?.agreed == true {
                             Button { naming = true } label: {
                                 LabeledContent("Username", value: cloud.username.map { "@\($0)" } ?? "Pick one")
                             }
                         }
                         if let email = cloud.email { LabeledContent("Email", value: email) }
+                        if cloud.hasCommunity == true { NavigationLink("Blocked people") { BlockedPeople() } }
                         Button("Sign out") { Task { await cloud.signOut() } }
                         Button(deleting ? "Deleting…" : "Delete account", role: .destructive) { confirmDeleteAccount = true }
                             .foregroundStyle(Color.danger)
@@ -532,7 +539,14 @@ struct UsernameSheet: View {
             if let error { Text(error).font(.dm(14)).foregroundStyle(Color.danger) }
             Button("Save") {
                 Task {
-                    do { try await cloud.setUsername(name); dismiss() } catch { self.error = "That name is taken. Try another." }
+                    do { try await cloud.setUsername(name); dismiss() } catch let e as Neon.Failure {
+                        self.error = switch e.status {
+                        case 409: "That name is taken. Try another."
+                        case 422: "That name isn't allowed. Try another."
+                        case 429: "You can change your username once a week."
+                        default: "That didn't work. Try again."
+                        }
+                    } catch { self.error = "Check your connection and try again." }
                 }
             }
             .buttonStyle(.filled)
@@ -547,7 +561,7 @@ struct UsernameSheet: View {
 }
 
 struct Paywall: View {
-    enum Reason { case limit, posting, browsing }
+    enum Reason { case limit, browsing }
     let reason: Reason
     @Environment(\.dismiss) private var dismiss
     @Environment(Store.self) private var store
@@ -564,7 +578,6 @@ struct Paywall: View {
             }
             VStack(alignment: .leading, spacing: 10) {
                 check("Unlimited pieces in your closet")
-                check("Post looks to the community")
                 check("Helps keep CLO running")
             }
             if products.isEmpty {
@@ -616,7 +629,6 @@ struct Paywall: View {
     private var title: String {
         switch reason {
         case .limit: "You've added \(Store.freeLimit) of \(Store.freeLimit) free pieces"
-        case .posting: "Posting is part of Premium"
         case .browsing: "CLO Premium"
         }
     }

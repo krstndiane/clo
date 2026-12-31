@@ -17,11 +17,12 @@ async function userFor(token: string) {
     const { payload } = await jwtVerify(token, jwks, { issuer, audience: issuer })
     if (payload.emailVerified !== true) return null
     id = payload.sub
+    if (!id || !/^[0-9a-f-]{36}$/i.test(id)) return null
   } catch (e) {
     if (e instanceof errors.JOSEError && !(e instanceof errors.JWKSTimeout)) return null
     throw e
   }
-  const { rows } = await pool.query('select id::text, email from neon_auth."user" where id::text = $1 and "emailVerified"', [id])
+  const { rows } = await pool.query('select id::text, email from neon_auth."user" where id = $1::uuid and "emailVerified"', [id])
   return rows[0] as { id: string; email: string } | undefined
 }
 

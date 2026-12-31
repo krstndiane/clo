@@ -136,6 +136,8 @@ extension SavedCloset {
 /// the bottom half its outline, white where there is something. About a tenth of a see-through PNG, and any phone can read it.
 nonisolated enum BackupPhoto {
     static let side = 800, limit = 400 * 1024
+    /// Below this it can't be seen, and JPEG makes some of its own.
+    private static let faint = 12
 
     private static func context(_ width: Int, _ height: Int) -> CGContext? {
         CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
@@ -147,22 +149,24 @@ nonisolated enum BackupPhoto {
                        kCGImageSourceThumbnailMaxPixelSize: side] as [CFString: Any]
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        let width = image.width, height = image.height, count = width * height
+        // JPEG mixes colours within blocks of 16. Whole blocks keep the picture's colours out of the outline.
+        let width = image.width, height = max(16, (image.height + 8) / 16 * 16), count = width * height
         guard let from = context(width, height), let to = context(width, height * 2) else { return nil }
         from.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         guard let old = from.data?.assumingMemoryBound(to: UInt8.self), let new = to.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
 
         // Empty parts get the picture's own average colour, so its edges don't pick up a dark or white rim.
-        var sum = (0, 0, 0), seen = 1
-        for i in 0..<count where old[i * 4 + 3] == 255 {
-            sum = (sum.0 + Int(old[i * 4]), sum.1 + Int(old[i * 4 + 1]), sum.2 + Int(old[i * 4 + 2]))
+        var sum = (0, 0, 0), seen = 0
+        for i in 0..<count where old[i * 4 + 3] >= faint {
+            let alpha = Int(old[i * 4 + 3])
+            sum = (sum.0 + Int(old[i * 4]) * 255 / alpha, sum.1 + Int(old[i * 4 + 1]) * 255 / alpha, sum.2 + Int(old[i * 4 + 2]) * 255 / alpha)
             seen += 1
         }
-        let empty = [UInt8(sum.0 / seen), UInt8(sum.1 / seen), UInt8(sum.2 / seen)]
+        let empty = [sum.0, sum.1, sum.2].map { UInt8(min(255, $0 / max(1, seen))) }
         for i in 0..<count {
             let alpha = Int(old[i * 4 + 3]), below = (count + i) * 4
             for c in 0..<3 {
-                new[i * 4 + c] = alpha < 16 ? empty[c] : UInt8(min(255, Int(old[i * 4 + c]) * 255 / alpha))
+                new[i * 4 + c] = alpha < faint ? empty[c] : UInt8(min(255, Int(old[i * 4 + c]) * 255 / alpha))
                 new[below + c] = UInt8(alpha)
             }
             new[i * 4 + 3] = 255
@@ -184,7 +188,8 @@ nonisolated enum BackupPhoto {
         guard let old = from.data?.assumingMemoryBound(to: UInt8.self), let new = to.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
         for i in 0..<count {
             // JPEG leaves a little noise in what was plain black or white.
-            let mask = Int(old[(count + i) * 4]), alpha = mask < 12 ? 0 : mask > 243 ? 255 : mask
+            let m = (count + i) * 4, mask = (Int(old[m]) * 77 + Int(old[m + 1]) * 150 + Int(old[m + 2]) * 29) >> 8
+            let alpha = mask < faint ? 0 : mask > 243 ? 255 : mask
             for c in 0..<3 { new[i * 4 + c] = UInt8(Int(old[i * 4 + c]) * alpha / 255) }
             new[i * 4 + 3] = UInt8(alpha)
         }

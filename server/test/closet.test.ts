@@ -6,7 +6,7 @@ import { authPost, callAs, newAddress, type Person, signIn, tokenFor } from './p
 /** Starts like a JPEG of this size. The rest is noise. */
 function photo(item: string = randomUUID(), size = 2000, width = 600, height = 1600) {
   const start = [0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 255, width >> 8, width & 255]
-  const bytes = new Uint8Array(Buffer.concat([Buffer.from(start), randomBytes(size)]))
+  const bytes = new Uint8Array(Buffer.concat([Buffer.from(start), randomBytes(size), Buffer.from([0xff, 0xd9])]))
   return { item, bytes, name: `${item}-${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}.jpg` }
 }
 const closet = (items: object[] = []) => ({ items, looks: [], plans: [], clashes: [], wears: [] })

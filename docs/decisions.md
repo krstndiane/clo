@@ -2,6 +2,7 @@
 
 Newest first. One line each, with the date.
 
+- 2026-12-31 Posting is free for everyone and no longer part of Premium, in the app and on the website. People agree to the rules before entering Community. A blocked person isn't told. Sharing a post sends the picture, not a link.
 - 2026-12-31 Continue with Google works on the iPhone, through Neon's web login. The button is in debug builds only until Sign in with Apple exists, because the App Store wants both.
 - 2026-12-31 iPhone backup runs on Neon and Supabase is gone. The phone's closet stays the real one. The phone remembers which account and which save its closet came from, and asks before one closet replaces another. Photos are backed up at 800 px, as a JPEG with the cutout's outline stored below the picture, a tenth of the size of a PNG. By itself it uses Wi-Fi for photos; tapping Backup uses any connection.
 - 2026-12-31 The Neon build follows `docs/neon-build-brief.md`. A closet is saved as one record with a revision, not five tables, so two phones or a dropped connection can't mix or halve it. Photos go through our server, which checks them. A person's first Community post waits for a reviewer. Reports are reviewed in the app instead of on a web page.
