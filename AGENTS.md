@@ -18,7 +18,7 @@ Filipino students deciding what to wear around heat, rain, commuting and campus 
 ## Platforms
 
 - **iOS**: the app. SwiftUI, iOS 18+, in `app/`.
-- **Android**: the same app in Jetpack Compose, Android 9+, in `android/`. iOS is the reference. No Community, sign-in, backup or Premium yet.
+- **Android**: the same app in Jetpack Compose, Android 9+, in `android/`. iOS is the reference. No Community or Premium yet.
 - **Web**: marketing site in `website/`. HTML prototypes in `prototypes/` and the design system page `kit/index.html`. References only.
 
 ## Where things are

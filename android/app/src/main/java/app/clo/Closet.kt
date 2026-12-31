@@ -147,6 +147,31 @@ class Closet(private val dir: File, private val store: (File, ByteArray) -> Unit
         null
     }
 
+    /**
+     * Swaps the whole closet for a saved one, all of it or none of it.
+     * @param drawn each piece's picture and the kind of file it is, by the piece's id.
+     * @param over the closet it may replace. A closet changed since is left alone.
+     * @return false when it was changed, or null when the phone is full.
+     */
+    suspend fun replace(new: SavedCloset, drawn: Map<String, kotlin.Pair<ByteArray, String>>, over: SavedCloset): Boolean? = adding.withLock {
+        val since = wipes
+        fun same() = wipes == since && SavedCloset.of(data) == over
+        if (!same()) return false
+        val named = new.items.map { it.item.copy(image = "${UUID.randomUUID()}.${drawn.getValue(it.item.id).second}") }
+        fun undraw() = writer.executor.execute { named.forEach { File(pictures, it.image).delete() } }
+        val fits = withContext(writer) { try { named.forEach { store(File(pictures, it.image), drawn.getValue(it.id).first) }; true } catch (_: IOException) { false } }
+        if (!fits) { undraw(); return null }
+        if (!same()) { undraw(); return false }
+        val before = data
+        // Today's choice was about the old clothes.
+        val saved = change(before.items.map { it.image }) {
+            copy(items = named, looks = new.looks, plans = new.plans, clashes = new.clashes, wears = new.wears, day = "", choice = Choice(), shuffles = 0)
+        }.await()
+        if (saved) return true
+        change(named.map { it.image }) { copy(items = before.items, looks = before.looks, plans = before.plans, clashes = before.clashes, wears = before.wears, day = before.day, choice = before.choice, shuffles = before.shuffles) }
+        null
+    }
+
     /** False when the closet couldn't be deleted: then everything is still there. */
     suspend fun wipe(): Boolean {
         val before = data
@@ -213,7 +238,7 @@ class Closet(private val dir: File, private val store: (File, ByteArray) -> Unit
             .put("onboarded", d.onboarded).put("codes", d.codes).put("day", d.day).put("choice", d.choice.raw).put("shuffles", d.shuffles)
             .put("items", JSONArray(d.items.map { i ->
                 JSONObject().put("id", i.id).put("name", i.name).put("category", i.category.raw).put("color", i.color).put("warmth", i.warmth.raw)
-                    .put("closed", i.closed).put("image", i.image).put("added", i.added).put("lastWorn", i.lastWorn).put("wornCount", i.wornCount).put("campusOK", i.campusOK).put("sample", i.sample)
+                    .put("closed", i.closed).put("image", i.image).put("added", i.added).put("lastWorn", i.lastWorn).put("wornCount", i.wornCount).put("campusOK", i.campusOK).put("sample", i.sample).put("photoName", i.photoName)
             }))
             .put("looks", JSONArray(d.looks.map { JSONObject().put("id", it.id).put("items", JSONArray(it.itemIDs)).put("saved", it.saved) }))
             .put("plans", JSONArray(d.plans.map { JSONObject().put("day", it.day.toString()).put("items", JSONArray(it.itemIDs)) }))
@@ -234,6 +259,7 @@ class Closet(private val dir: File, private val store: (File, ByteArray) -> Unit
                         if (i.has("lastWorn")) i.getLong("lastWorn") else null, i.getInt("wornCount"), i.getBoolean("campusOK"), 
                         // Before this was saved, only CLO's own pictures were webp.
                         i.optBoolean("sample", i.getString("image").endsWith(".webp")),
+                        i.optString("photoName").ifEmpty { null },
                     )
                 },
                 looks = j.getJSONArray("looks").map { getJSONObject(it) }.map { Look(it.getJSONArray("items").strings(), it.getLong("saved"), it.getString("id")) },
