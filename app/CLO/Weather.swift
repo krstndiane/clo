@@ -45,7 +45,7 @@ final class WeatherStore {
         didSet { UserDefaults.standard.set(mode.rawValue, forKey: "weather.mode") }
     }
     private(set) var live: Weather?
-    /// Next 7 days keyed by Plan.key, for the planner.
+    /// Next 7 days and the last 2, keyed by Plan.key, for the planner.
     private(set) var days: [String: Weather] = [:]
     private(set) var loading = false
     private(set) var usesLocation: Bool {
@@ -62,6 +62,8 @@ final class WeatherStore {
     /// Today uses live weather; other days use the daily forecast, or the manual override.
     func on(_ day: Date) -> Weather? {
         if Calendar.current.isDateInToday(day) { return current }
+        // A weather picked by hand is not about yesterday.
+        if day < Date.now { return days[Plan.key(day)] }
         if mode != .auto {
             guard var w = current else { return nil }
             // "Rain at 4 PM" is about today.
@@ -151,7 +153,7 @@ final class WeatherStore {
     /// Open-Meteo: free, no key. Coordinates rounded to ~1 km before they leave the phone.
     nonisolated private static func fetch(_ c: CLLocationCoordinate2D, place: String?) async throws -> (Weather, [String: Weather]) {
         let lat = (c.latitude * 100).rounded() / 100, lon = (c.longitude * 100).rounded() / 100
-        let url = URL(string: "https://api.open-meteo.com/v1/forecast?latitude=\(lat)&longitude=\(lon)&current=temperature_2m,apparent_temperature,relative_humidity_2m&hourly=precipitation_probability&daily=temperature_2m_max,apparent_temperature_max,precipitation_probability_max&forecast_days=7&timezone=auto")!
+        let url = URL(string: "https://api.open-meteo.com/v1/forecast?latitude=\(lat)&longitude=\(lon)&current=temperature_2m,apparent_temperature,relative_humidity_2m&hourly=precipitation_probability&daily=temperature_2m_max,apparent_temperature_max,precipitation_probability_max&forecast_days=7&past_days=2&timezone=auto")!
         let (data, _) = try await URLSession.shared.data(from: url)
         let f = try JSONDecoder().decode(Forecast.self, from: data)
         let parser = DateFormatter()

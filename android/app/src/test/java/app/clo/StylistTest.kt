@@ -308,6 +308,29 @@ class StylistTest {
         assertEquals(start.wearing(b, false, later), other.unwearing(start, first))
     }
 
+    @Test fun aPickedWeatherIsNotAboutYesterday() {
+        val sky = Sky(WeatherMode.Rainy, null, mapOf(today.minusDays(1) to hot))
+        assertTrue(sky.on(today)?.rainText != null && sky.on(today.minusDays(1)) == hot && sky.on(today.minusDays(2)) == null)
+    }
+
+    @Test fun aPastDayCanBeLoggedAndTakenBack() {
+        val tee = item("Tee", Category.Top); val jeans = item("Jeans", Category.Bottom); val knit = item("Knit", Category.Top)
+        fun day(i: Long) = today.plusDays(i).noon
+        // Logged late, after today: today stays the last time the jeans were worn.
+        var d = Data(items = listOf(tee, jeans, knit)).wearing(listOf(tee.id, jeans.id), false, day(-2))
+            .wearing(listOf(knit.id, jeans.id), false, day(0)).wearing(listOf(tee.id, jeans.id), true, day(-1))
+        fun last(i: Int) = d.items[i].lastWorn
+        fun count(i: Int) = d.items[i].wornCount
+        assertTrue(count(1) == 3 && last(1) == day(0) && last(0) == day(-1))
+        d = d.without(d.wears[2])
+        assertTrue(d.wears.size == 2 && count(0) == 1 && last(0) == day(-2) && last(1) == day(0))
+        d = d.without(d.wears[0])
+        assertTrue(count(0) == 0 && last(0) == null && count(1) == 1)
+        // Worn before the diary began, so the day before isn't known.
+        d = d.copy(items = d.items.map { if (it.id == knit.id) it.copy(wornCount = 5) else it }).let { it.without(it.wears[0]) }
+        assertTrue(d.wears.isEmpty() && count(2) == 4 && last(2) == day(0))
+    }
+
     @Test fun theDiaryChangesDayAtLocalMidnight() {
         val dress = item("Dress", Category.Dress); val newYear = LocalDate.of(2027, 1, 1)
         val d = listOf(-1L, 0L, 7 * hour).fold(Data(items = listOf(dress))) { d, t -> d.wearing(listOf(dress.id), false, newYear.millis + t) }

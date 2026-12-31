@@ -2,6 +2,9 @@
 
 Newest first. One line each, with the date.
 
+- 2026-12-31 The monthly recap is built on both apps, from the wear diary: up to six outfits in a lit aparador, 1080 x 1920, dark by default with a Day version. It counts only the person's own clothes, needs three different outfits, and says how many pieces only when there are more outfits than pieces. Tapping an outfit leaves it out. You lists this month so far and finished months, and Today says when a new one is ready, for three days.
+- 2026-12-31 The week planner starts two days back. Tapping a past day opens it on the rack to log what was worn, or to remove an entry made by mistake. Dress codes don't limit a past day, and its rain comes from the forecast's own past days. Two days only: further back, people guess.
+- 2026-12-31 iPhone backup runs on Neon and Supabase is gone. The phone's closet stays the real one. The phone remembers which account and which save its closet came from, and asks before one closet replaces another. Photos are backed up at 800 px. By itself it uses Wi-Fi for photos; tapping Backup uses any connection.
 - 2026-12-31 The real server refuses sign-ins from localhost. Tests use their own copy of the server.
 - 2026-12-31 Android signs in, backs up and has Community, with the same server, format and rules as the iPhone, so a closet can move between them. Reviewing posts stays on the iPhone. It asks for network state again, only so photos wait for Wi-Fi. Continue with Google stays in debug builds until CLO's own Google key is in.
 - 2026-12-31 Posting is free for everyone and no longer part of Premium, in the app and on the website. People agree to the rules before entering Community. A blocked person isn't told. Sharing a post sends the picture, not a link.

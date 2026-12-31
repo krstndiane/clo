@@ -124,6 +124,23 @@ final class Wear {
 
     func isFor(_ ids: Set<UUID>, on key: String) -> Bool { day == key && Set(itemIDs) == ids }
 
+    /// The middle of a day, for a piece put on some time that day.
+    static func noon(_ day: Date) -> Date { Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: day) ?? day }
+
+    /// Takes an entry back, however old. A piece goes back to the day before that it was worn, if the diary knows one.
+    static func remove(_ wear: Wear, in context: ModelContext) {
+        let others = ((try? context.fetch(FetchDescriptor<Wear>())) ?? []).filter { $0 !== wear }
+        for item in (try? context.fetch(FetchDescriptor<Item>())) ?? [] where wear.itemIDs.contains(item.id) {
+            item.wornCount = max(0, item.wornCount - 1)
+            if item.wornCount == 0 { item.lastWorn = nil }
+            // Worn again since: that stays the last time.
+            guard let last = item.lastWorn, Plan.key(last) <= wear.day else { continue }
+            if let day = others.filter({ $0.itemIDs.contains(item.id) }).map(\.day).max().flatMap(Plan.date) { item.lastWorn = noon(day) }
+        }
+        context.delete(wear)
+        try? context.save()
+    }
+
     /// Counts the pieces as worn and writes the diary, once per outfit per day.
     /// - Returns: takes back exactly this, whatever was logged since. Nil when there was nothing to log.
     /// - Parameter shown: what the outfit was, if some of it may have been deleted since.

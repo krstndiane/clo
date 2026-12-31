@@ -20,6 +20,7 @@ struct YouView: View {
     @State private var backingUp = false
     @State private var open: Item?
     @State private var note: String?
+    @State private var recap: String?
 
     private enum Page: Hashable { case campus, morning, privacy, review }
 
@@ -34,6 +35,7 @@ struct YouView: View {
             ScrollView {
                 VStack(spacing: 12) {
                     header
+                    RecapRows { recap = $0 }
                     if !waiting.isEmpty { turn }
                     campusWeek
                     settings
@@ -58,11 +60,12 @@ struct YouView: View {
             }
             .alert(note ?? "", isPresented: Binding { note != nil } set: { if !$0 { note = nil } }) {}
             .task(id: cloud.userID) { await cloud.refreshStanding() }
-            .modifier(ClosetQuestion(waits: app.screen != .you || sheetUp || paywall || open != nil || note != nil) { note = $0 })
+            .modifier(ClosetQuestion(waits: app.screen != .you || sheetUp || paywall || open != nil || recap != nil || note != nil) { note = $0 })
             .onChange(of: signingIn) { if signingIn { sheetUp = true } }
             .sheet(isPresented: $signingIn, onDismiss: { sheetUp = false }) { SignInView { _ in } }
             .sheet(isPresented: $paywall) { Paywall(reason: .browsing) }
             .sheet(item: $open) { ItemSheet(item: $0) }
+            .sheet(isPresented: Binding { recap != nil } set: { if !$0 { recap = nil } }) { if let recap { RecapSheet(month: recap) } }
         }
         .tint(.walnut)
     }
@@ -320,6 +323,7 @@ struct PrivacyView: View {
                 try? context.delete(model: Clash.self)
                 try? context.delete(model: Wear.self)
                 UserDefaults.standard.removeObject(forKey: Choice.key)
+                for key in [Recap.seenKey, Recap.dayKey] { UserDefaults.standard.removeObject(forKey: key) }
                 Morning.clear()
                 cloud.didWipePhone()
                 Task { await cloud.signOut() }

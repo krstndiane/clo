@@ -72,7 +72,7 @@ enum class WeatherMode(val title: String) { Auto("Live"), Hot("Hot"), Rainy("Rai
 data class Sky(
     val mode: WeatherMode = WeatherMode.Auto,
     val live: Weather? = null,
-    /** Next 7 days, for the planner. */
+    /** Next 7 days and the last 2, for the planner. */
     val days: Map<LocalDate, Weather> = emptyMap(),
     val usesLocation: Boolean = false,
 ) {
@@ -88,7 +88,8 @@ data class Sky(
     /** Today uses live weather; other days use the daily forecast, or the manual override. */
     fun on(day: LocalDate): Weather? = when {
         day == LocalDate.now() -> current
-        mode == WeatherMode.Auto -> days[day]
+        // A weather picked by hand is not about yesterday.
+        mode == WeatherMode.Auto || day < LocalDate.now() -> days[day]
         // "Rain at 4 PM" is about today.
         else -> current?.let { if (it.rainAt != null) it.copy(rainAt = null, rainLikely = true) else it }
     }
@@ -124,7 +125,7 @@ object Forecast {
     /** Coordinates are rounded to about 1 km before they leave the phone. */
     fun url(lat: Double, lon: Double) = "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f".format(Locale.ROOT, lat, lon) +
         "&current=temperature_2m,apparent_temperature,relative_humidity_2m&hourly=precipitation_probability" +
-        "&daily=temperature_2m_max,apparent_temperature_max,precipitation_probability_max&forecast_days=7&timezone=auto"
+        "&daily=temperature_2m_max,apparent_temperature_max,precipitation_probability_max&forecast_days=7&past_days=2&timezone=auto"
 
     private fun fetch(lat: Double, lon: Double): String {
         val c = URL(url(lat, lon)).openConnection() as HttpURLConnection

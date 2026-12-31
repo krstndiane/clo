@@ -78,13 +78,14 @@ The landing page in `website/` opens with a photographic CLO wordmark that unfol
 
 - `app/`: SwiftUI iOS app, 5 tabs.
   - Onboarding: pick starter pieces, campus week, weather permission with Manila fallback. Sign in to restore.
-  - Today: swipeable tops and bottoms or dresses, and shoes, a jacket and bag strip, colour matching, Not this combo, Keep per row, shuffle and swipe with undo, save, wear with undo (kept in a wear diary for the coming monthly recap), live weather and 7-day forecast, dress-code line, uniform days, week planner sheet.
+  - Today: swipeable tops and bottoms or dresses, and shoes, a jacket and bag strip, colour matching, Not this combo, Keep per row, shuffle and swipe with undo, save, wear with undo (kept in a wear diary for the coming monthly recap), live weather and 7-day forecast, dress-code line, uniform days, week planner sheet, which also logs the last 2 days.
   - Closet: Pieces (lit shelves, a named grid per category, edit, "OK for campus", looks that use a piece, progress card under 9 pieces) and Looks (planned or worn status, share as image, plan for a day, post).
   - Add: camera or up to 20 photos, each split into its pieces ("Use as one piece" undoes it), reviewed on one list with Retry, category check and "Add all". On-device background removal and tag guesses.
   - Community: feed, like (no counts), share, report, block, delete own post, composer from a saved look. Works, with rules, a word filter, first posts and reports checked in the app, and a blocked list. Switched off for the public.
+  - Monthly recap: a picture of the month's outfits to share, with outfits to leave out and a Night or Day look. On You, and on Today when a month ends.
   - Morning outfit: daily local reminder with a picture and a "Wearing it" button, Home Screen (small, medium) and Lock Screen widgets, seven days ahead.
   - You: pieces waiting for a turn, campus week, weather, premium, email-code sign-in, backup and restore. Username, delete account and stored data are in Privacy and data.
-- 43 unit tests pass. Walked through in the iPhone 17 Pro Simulator.
+- 72 unit tests pass. Walked through in the iPhone 17 Pro Simulator.
 - "AI" means Apple's on-device Vision only: background removal, splitting a photo into pieces, a clothing-type guess and a colour name. Outfit picks are rules (weather, dress code, rotation, colour, pairs you skipped or saved), not learning.
 - Accounts and closet backup run on Neon: emailed codes, backup when CLO closes, restore on a new phone.
 - Not done: Community for the public, our own email sender; real-device check of background removal; App Store Connect products for real purchases; moderation review tool for reported posts.
@@ -92,7 +93,7 @@ The landing page in `website/` opens with a photographic CLO wordmark that unfol
 ## Android status (2026-12-27)
 
 - `android/`: the iOS app in Jetpack Compose, 4 tabs (Today, Closet, Add, You), Android 9 and newer. Offline, and everything stays on the phone.
-- Same outfit rules, planner, looks, campus week, weather, 30-piece limit, 6:30 AM reminder and home screen widget as iOS. 50 JVM tests pass: the iOS cases, plus a full phone and CLO closed halfway.
+- Same outfit rules, planner, looks, campus week, weather, 30-piece limit, 6:30 AM reminder and home screen widget as iOS. 62 JVM tests pass: the iOS cases, plus a full phone and CLO closed halfway.
 - Splitting: all 16 pieces found in four AI-made test photos, 15 with the right kind. A denim jacket read as a top. Sandals are found but marked as closed shoes.
 - Checked on an Android 15 emulator at 412 × 915 and 360 × 640, with text at 1.5 times, and with animations off.
 - Not done: a real phone, TalkBack by ear, Community, sign-in, backup, Premium, a Lock Screen widget and a store build.

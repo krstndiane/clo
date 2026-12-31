@@ -18,6 +18,9 @@ object CloColor {
     val Sage = Color(0xFF7C8466)
     val Danger = Color(0xFFA63A2B)
     val DangerSoft = Color(0xFFF6E1DA)
+    val Night = Color(0xFF1F110A)
+    val NightGlow = Color(0xFF6B4322)
+    val Brass = Color(0xFFE8C98F)
 }
 
 object WoodTone {

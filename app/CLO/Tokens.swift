@@ -12,6 +12,9 @@ extension Color {
     static let sage = Color(hex: 0x7C8466)
     static let danger = Color(hex: 0xA63A2B)
     static let dangerSoft = Color(hex: 0xF6E1DA)
+    static let night = Color(hex: 0x1F110A)
+    static let nightGlow = Color(hex: 0x6B4322)
+    static let brass = Color(hex: 0xE8C98F)
 }
 
 enum WoodTone {

@@ -33,8 +33,10 @@ data class Data(
     val shuffles: Int = 0,
     val sky: Sky = Sky(),
     val morning: MorningPrefs = MorningPrefs(),
-    /** The wear diary, oldest first. */
+    /** The wear diary, in the order it was written. A past day can be logged late. */
     val wears: List<Wear> = emptyList(),
+    /** The last recap opened or dismissed, "2027-01". */
+    val recapSeen: String = "",
 ) {
     val taste get() = Taste(clashes, looks)
     val hasRoom get() = items.size < FREE_LIMIT
@@ -50,11 +52,24 @@ data class Data(
     /** "Wearing it" on a reminder. It belongs to the reminder's day, even when tapped after midnight. */
     fun wearing(promise: Promise, now: Long = System.currentTimeMillis()): Data {
         val pieces = items.pick(promise.ids); val isToday = promise.day == now.localDate
-        val worn = wearing(if (pieces.isEmpty()) emptyList() else promise.ids, promise.rained, if (isToday) now else promise.day.millis + 12 * 3_600_000L)
+        val worn = wearing(if (pieces.isEmpty()) emptyList() else promise.ids, promise.rained, if (isToday) now else promise.day.noon)
         if (worn == this || !isToday) return worn
         // Today shows what was put on, with nothing added, even if it was shuffled since or hasn't been opened yet.
         val outfit = pieces.associate { it.category to it.id }
         return worn.copy(day = promise.day.toString(), shuffles = 0, choice = Choice().restore(outfit, Category.extras.filter { it !in outfit }.toSet()))
+    }
+
+    /** Takes an entry back, however old. A piece goes back to the day before that it was worn, if the diary knows one. */
+    fun without(wear: Wear): Data {
+        val left = wears - wear
+        return copy(wears = left, items = items.map { i ->
+            if (i.id !in wear.itemIDs) return@map i
+            val count = maxOf(0, i.wornCount - 1); val before = left.filter { i.id in it.itemIDs }.maxOfOrNull { it.day }
+            i.copy(wornCount = count, 
+                // Worn again since: that stays the last time.
+                lastWorn = if (count == 0) null else if (i.lastWorn == null || i.lastWorn.localDate > wear.day) i.lastWorn else before?.noon ?: i.lastWorn,
+            )
+        })
     }
 
     /** Takes back what one [wearing] did between [before] and [after], whatever was logged since. */
@@ -250,6 +265,7 @@ class Closet(private val dir: File, private val store: (File, ByteArray) -> Unit
             .put("looks", JSONArray(d.looks.map { JSONObject().put("id", it.id).put("items", JSONArray(it.itemIDs)).put("saved", it.saved) }))
             .put("plans", JSONArray(d.plans.map { JSONObject().put("day", it.day.toString()).put("items", JSONArray(it.itemIDs)) }))
             .put("clashes", JSONArray(d.clashes.map { JSONArray(listOf(it.a, it.b)) }))
+            .put("recapSeen", d.recapSeen)
             .put("wears", JSONArray(d.wears.map { JSONObject().put("day", it.day.toString()).put("items", JSONArray(it.itemIDs)).put("rained", it.rained) }))
             .put("weather", JSONObject().put("mode", d.sky.mode.title).put("live", d.sky.live?.json()).put("usesLocation", d.sky.usesLocation)
                 .put("days", JSONObject().also { o -> d.sky.days.forEach { (day, w) -> o.put(day.toString(), w.json()) } }))
@@ -274,6 +290,7 @@ class Closet(private val dir: File, private val store: (File, ByteArray) -> Unit
                 clashes = j.getJSONArray("clashes").map { getJSONArray(it) }.map { p -> Pair.of(p.getString(0), p.getString(1)) },
                 // Closets from before the diary have none.
                 wears = j.optJSONArray("wears")?.map { getJSONObject(it) }.orEmpty().map { Wear(LocalDate.parse(it.getString("day")), it.getJSONArray("items").strings(), it.getBoolean("rained")) },
+                recapSeen = j.optString("recapSeen"),
                 codes = j.getString("codes"),
                 day = j.getString("day"),
                 choice = Choice.of(j.getString("choice")) ?: Choice(),

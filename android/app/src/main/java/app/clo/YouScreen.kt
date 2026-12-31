@@ -49,6 +49,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.clo.kit.*
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -108,6 +109,7 @@ private fun SubPage(title: String, onBack: () -> Unit, content: @Composable () -
 private fun You(app: AppModel, onOpen: (Page) -> Unit) {
     val data = app.closet.data; val items = data.items
     var open by remember { mutableStateOf<Item?>(null) }
+    var recap by rememberSaveable { mutableStateOf<YearMonth?>(null) }
     val cloud = app.cloud; val hasAccounts = cloud.neon != null
     var signingIn by rememberSaveable { mutableStateOf(false) }
     // Longest since worn first. Only pieces rested for two weeks, or never worn.
@@ -119,6 +121,7 @@ private fun You(app: AppModel, onOpen: (Page) -> Unit) {
         ScreenHeader("You", subtitle = app.cloud.user?.email ?: if (hasAccounts) "Sign in to back up your closet" else "Your closet lives on this phone") {
             if (hasAccounts && !app.cloud.isSignedIn) PillButton("Sign in", { signingIn = true }, dark = true)
         }
+        RecapRows(app) { recap = it }
         if (waiting.isNotEmpty()) Card("Waiting for a turn", if (waiting.all { it.lastWorn == null }) "Not worn yet" else "Not worn lately") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (i in 0 until 3) Box(Modifier.weight(1f).height(112.dp)) {
@@ -175,8 +178,9 @@ private fun You(app: AppModel, onOpen: (Page) -> Unit) {
         }
     }
     open?.let { ItemSheet(app, it.id) { open = null } }
+    recap?.let { RecapSheet(app, it) { recap = null } }
     if (signingIn) SignInSheet(app) { signingIn = false }
-    else if (open == null && app.screen == Screen.You) ClosetQuestion(app)
+    else if (open == null && recap == null && app.screen == Screen.You) ClosetQuestion(app)
 }
 
 @Composable

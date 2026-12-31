@@ -28,13 +28,23 @@ struct TodayView: View {
     @AppStorage(Morning.promisedKey) private var promised = false
     @State private var ask = false
     @State private var askNext = false
+    @AppStorage(Recap.seenKey) private var recapSeen = ""
+    @State private var recap: String?
 
     private var today: Date { Date.now.startOfDay }
     private var selected: Date { app.rackDay }
     private var isToday: Bool { Calendar.current.isDate(selected, inSameDayAs: .now) }
-    private var code: DressCode { anyway ? .free : DressCode.of(selected, in: codesRaw) }
+    private var isYesterday: Bool { Calendar.current.isDateInYesterday(selected) }
+    /// Yesterday or the day before, to log what was worn.
+    private var isPast: Bool { selected < today }
+    private var code: DressCode {
+        let c = DressCode.of(selected, in: codesRaw)
+        // What was worn was worn, whatever the rules said.
+        return anyway || isPast && c == .campus ? .free : c
+    }
+    private var logged: [Wear] { isPast ? wears.filter { $0.day == Plan.key(selected) } : [] }
     private var plan: Plan? { plans.first { Calendar.current.isDate($0.day, inSameDayAs: selected) } }
-    private var showsPlan: Bool { !isToday && draft == nil && plan != nil }
+    private var showsPlan: Bool { selected > today && draft == nil && plan != nil }
     private var dayWeather: Weather? { weather.on(selected) }
     private var taste: Taste { Taste(clashes: clashes, looks: looks) }
 
@@ -65,7 +75,8 @@ struct TodayView: View {
         }
         let ids = Dictionary(grouping: choices, by: \.category).mapValues { Set($0.map(\.id)) }
         // A later day shows what the reminder will say, until it is changed here.
-        let idea = isToday || draft != nil || !promised ? nil : app.week.on(selected).map { Choice(showing: $0.outfit) }
+        let idea = isPast ? plan.map { held($0.pieces(from: items)) }
+            : isToday || draft != nil || !promised ? nil : app.week.on(selected).map { Choice(showing: $0.outfit) }
         let choice = (choice ?? (isToday ? stored : draft ?? idea ?? Choice())).only(ids)
         let picked = Stylist.pick(items, weather: dayWeather, choice: choice, shuffle: shuffle ?? (isToday ? shuffles : draftShuffle),
                                   day: Plan.key(selected), today: today, code: code, taste: taste)
@@ -76,19 +87,26 @@ struct TodayView: View {
         let rack = rack(), outfit = rack.outfit
         VStack(alignment: .leading, spacing: 12) {
             header
-            Cabinet {
-                if code == .uniform { uniform } else { rows(rack) }
+            if isToday, let news = Recap.fresh(wears: wears, items: items, seen: recapSeen) {
+                RecapNews(recap: news, onOpen: { recap = news.month }, onClose: { recapSeen = news.month })
             }
-            if code != .uniform {
-                ExtrasStrip(outfit: outfit, choices: rack.choices,
-                            onDress: { switchDress(rack) },
-                            onPick: { choose($0, in: rack) },
-                            onLeaveOut: { leaveOut($0, in: rack) })
-                caption(rack)
-                if outfit.isEmpty {
-                    Button("Add your first piece") { app.add() }.buttonStyle(.filled)
-                } else {
-                    actions(rack)
+            if let entry = logged.last {
+                diary(entry)
+            } else {
+                Cabinet {
+                    if code == .uniform { uniform } else { rows(rack) }
+                }
+                if code != .uniform {
+                    ExtrasStrip(outfit: outfit, choices: rack.choices,
+                                onDress: { switchDress(rack) },
+                                onPick: { choose($0, in: rack) },
+                                onLeaveOut: { leaveOut($0, in: rack) })
+                    caption(rack)
+                    if outfit.isEmpty {
+                        Button("Add your first piece") { app.add() }.buttonStyle(.filled)
+                    } else {
+                        actions(rack)
+                    }
                 }
             }
         }
@@ -110,13 +128,14 @@ struct TodayView: View {
         }
         .task { await weather.refresh() }
         .sheet(isPresented: $planning) {
-            WeekPlanner(items: items, plans: plans, today: isToday ? outfit : [:]) { app.rackDay = $0 }
+            WeekPlanner(items: items, plans: plans, wears: wears, today: isToday ? outfit : [:]) { app.rackDay = $0 }
         }
         .onChange(of: toast?.id) {
             guard toast == nil, askNext, app.screen == .today else { return }
             (askNext, asked, ask) = (false, true, true)
         }
         .sheet(isPresented: $ask) { MorningAsk() }
+        .sheet(isPresented: Binding { recap != nil } set: { if !$0 { recap = nil } }) { if let recap { RecapSheet(month: recap) } }
         .sensoryFeedback(.impact(weight: .light), trigger: shuffles + draftShuffle)
     }
 
@@ -128,16 +147,16 @@ struct TodayView: View {
                 RoundIcon(systemName: "chevron.left", label: "Back to today") { app.rackDay = today }
             }
             VStack(alignment: .leading, spacing: 1) {
-                Text(isToday ? "Today" : selected.formatted(.dateTime.weekday(.wide)))
+                Text(isToday ? "Today" : isYesterday ? "Yesterday" : selected.formatted(.dateTime.weekday(.wide)))
                     .font(.dm(30, .bold, relativeTo: .largeTitle)).foregroundStyle(Color.walnut)
                     .accessibilityAddTraits(.isHeader)
-                Text("\(selected.formatted(isToday ? .dateTime.weekday(.abbreviated).month(.abbreviated).day() : .dateTime.month(.abbreviated).day())) · \(code.title)")
+                Text(selected.formatted(isToday || isYesterday ? .dateTime.weekday(.abbreviated).month(.abbreviated).day() : .dateTime.month(.abbreviated).day()) + (isPast ? "" : " · \(code.title)"))
                     .font(.dm(13, .medium)).foregroundStyle(Color.oak)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.75)
             Spacer(minLength: 0)
-            WeatherChip(day: selected)
+            if !isPast { WeatherChip(day: selected) }
             if isToday { RoundIcon(systemName: "calendar", label: "Plan your week") { planning = true } }
         }
     }
@@ -166,8 +185,8 @@ struct TodayView: View {
     private var uniform: some View {
         VStack(spacing: 8) {
             Text("Uniform day").font(.cloHeading).foregroundStyle(Color.walnut)
-            Text("Nothing to pick. Enjoy the easy morning.").font(.dm(15)).multilineTextAlignment(.center)
-            Button("Pick an outfit anyway") { withAnimation(.smooth) { anyway = true } }
+            Text(isPast ? "Nothing to log." : "Nothing to pick. Enjoy the easy morning.").font(.dm(15)).multilineTextAlignment(.center)
+            Button(isPast ? "I wore something else" : "Pick an outfit anyway") { withAnimation(.smooth) { anyway = true } }
                 .buttonStyle(.pill)
                 .padding(.top, 6)
         }
@@ -196,7 +215,7 @@ struct TodayView: View {
                         RoundIcon(systemName: "arrow.uturn.backward", label: "Previous outfit") { goBack() }
                             .transition(.scale.combined(with: .opacity))
                     }
-                    if pieces.count(where: { $0.category != .bag }) > 1 { skipMenu(rack) }
+                    if !isPast, pieces.count(where: { $0.category != .bag }) > 1 { skipMenu(rack) }
                     if isToday {
                         RoundIcon(image: Image(isSaved(outfit) ? "icon-saved-fill" : "icon-saved"), label: isSaved(outfit) ? "Remove from looks" : "Save this look") {
                             toggleSave(rack)
@@ -211,6 +230,7 @@ struct TodayView: View {
     }
 
     private func reason(_ rack: Rack) -> String {
+        if isPast { return "What did you wear?" }
         if showsPlan {
             let off = rack.outfit.values.first { p in !rack.choices.contains { $0.id == p.id } }
             if let off { return "Campus rules: check the \(off.name.lowercasedFirst)." }
@@ -239,6 +259,22 @@ struct TodayView: View {
         .accessibilityLabel("Not this combo")
     }
 
+    /// A past day that is logged: exactly what was worn, and a way to take it back.
+    @ViewBuilder
+    private func diary(_ entry: Wear) -> some View {
+        let pieces = entry.itemIDs.compactMap { id in items.first { $0.id == id } }, more = logged.count - 1
+        Cabinet {
+            if pieces.isEmpty { Text("These clothes were deleted.").font(.dm(15)).foregroundStyle(Color.walnut).padding(14).background(Color.cream, in: .capsule) }
+            else { MiniLook(pieces: pieces).padding(24).accessibilityHidden(true) }
+        }
+        VStack(alignment: .leading, spacing: 2) {
+            Text(more > 0 ? "You wore this, and \(more) more." : "You wore this.").font(.dm(17, .semibold)).foregroundStyle(Color.walnut)
+            Text(names(pieces)).font(.dm(14)).foregroundStyle(Color.oak).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        Button("Remove") { unlog(entry, pieces) }.buttonStyle(.outline)
+    }
+
     private func actions(_ rack: Rack) -> some View {
         let outfit = rack.outfit
         let ids = Set(outfit.values.map(\.id)), key = Plan.key(today), worn = wears.contains { $0.isFor(ids, on: key) }
@@ -247,7 +283,9 @@ struct TodayView: View {
                 .buttonStyle(.outline)
                 .containerRelativeFrame(.horizontal) { w, _ in (w - 50) * 0.4 }
                 .disabled(!canShuffle(rack))
-            if isToday {
+            if isPast {
+                Button("I wore this") { log(rack) }.buttonStyle(.filled)
+            } else if isToday {
                 Button { wear(outfit) } label: {
                     if worn { Label("Worn today", systemImage: "checkmark") } else { Text("Wear this") }
                 }
@@ -283,7 +321,10 @@ struct TodayView: View {
 
     private func rollDay() {
         let key = Plan.key(.now)
-        if selected < today { app.rackDay = today }
+        if app.today != today {
+            app.today = today
+            if selected < today { app.rackDay = today }
+        }
         guard day != key else { return }
         day = key
         shuffles = 0
@@ -399,6 +440,32 @@ struct TodayView: View {
             askNext = false
             undo?()
         }
+    }
+
+    /// These pieces with nothing added, all free to shuffle.
+    private func held(_ pieces: [Item]) -> Choice {
+        let ids = Dictionary(pieces.map { ($0.category, $0.id) }, uniquingKeysWith: { a, _ in a })
+        var c = Choice()
+        c.restore(ids, without: Set(Category.extras.filter { ids[$0] == nil }))
+        return c
+    }
+
+    private var dayName: String { isYesterday ? "yesterday" : selected.formatted(.dateTime.weekday(.wide)) }
+
+    private func log(_ rack: Rack) {
+        let pieces = Category.allCases.compactMap { rack.outfit[$0] }
+        // Undo comes back to the same outfit.
+        draft = held(pieces)
+        let undo = Wear.log(pieces, rained: dayWeather?.rainText != nil, at: Wear.noon(selected), in: context)
+        toast = Toast(text: "Logged for \(dayName).") { undo?() }
+    }
+
+    private func unlog(_ wear: Wear, _ pieces: [Item]) {
+        let shown = wear.itemIDs, rained = wear.rained, day = Wear.noon(selected)
+        // Stays on the rack: more often one piece was wrong than all of it.
+        if !pieces.isEmpty { draft = held(pieces) }
+        Wear.remove(wear, in: context)
+        toast = Toast(text: "Removed from \(dayName).", undo: pieces.isEmpty ? nil : { _ = Wear.log(pieces, shown: shown, rained: rained, at: day, in: context) })
     }
 
     private func isSaved(_ outfit: [Category: Item]) -> Bool {
@@ -641,6 +708,7 @@ private struct StripPill: ViewModifier {
 struct WeekPlanner: View {
     let items: [Item]
     let plans: [Plan]
+    let wears: [Wear]
     let today: [Category: Item]
     let onOpen: (Date) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -649,13 +717,13 @@ struct WeekPlanner: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ScreenHeader(title: "Your week", subtitle: "Tap a day to plan it yourself") {
+            ScreenHeader(title: "Your week", subtitle: "Tap a day to plan or log it") {
                 Button("Done") { dismiss() }.buttonStyle(.pill)
             }
             ScrollView {
                 VStack(spacing: 0) {
-                    ForEach(0..<7, id: \.self) { i in
-                        row(Calendar.current.date(byAdding: .day, value: i, to: Date.now.startOfDay)!, isToday: i == 0)
+                    ForEach(-2..<7, id: \.self) { i in
+                        row(Calendar.current.date(byAdding: .day, value: i, to: Date.now.startOfDay)!, i)
                     }
                 }
             }
@@ -667,15 +735,20 @@ struct WeekPlanner: View {
         .presentationDragIndicator(.visible)
     }
 
-    private func row(_ day: Date, isToday: Bool) -> some View {
-        let code = DressCode.of(day, in: codesRaw)
+    private func row(_ day: Date, _ i: Int) -> some View {
+        let isToday = i == 0, isPast = i < 0, key = Plan.key(day), worn = isPast ? wears.filter { $0.day == key } : []
+        // A uniform day with an outfit logged wasn't one.
+        let code = isPast && !worn.isEmpty ? .free : DressCode.of(day, in: codesRaw)
         let planned = plans.first { Calendar.current.isDate($0.day, inSameDayAs: day) }?.pieces(from: items) ?? []
-        let pieces = isToday && !today.isEmpty ? Category.allCases.compactMap { today[$0] } : planned
-        let title = code == .uniform ? "Uniform day" : pieces.isEmpty ? "CLO will pick" : shortName(pieces)
+        let pieces = isPast ? (worn.last?.itemIDs ?? []).compactMap { id in items.first { $0.id == id } }
+            : isToday && !today.isEmpty ? Category.allCases.compactMap { today[$0] } : planned
+        let title = code == .uniform ? "Uniform day" : isPast && worn.isEmpty ? "What did you wear?" : pieces.isEmpty ? (isPast ? "Pieces deleted" : "CLO will pick") : shortName(pieces)
+        let detail = isPast ? (worn.count > 1 ? "Worn, and \(worn.count - 1) more" : worn.count == 1 ? "Worn" : code == .uniform ? "Nothing to log" : "Tap to log it")
+            : code == .uniform ? "Nothing to pick" : code.title
         return Button { onOpen(day); dismiss() } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(isToday ? "Today" : day.formatted(.dateTime.weekday(.abbreviated).day())).font(.dm(15, .semibold))
+                    Text(isToday ? "Today" : day.formatted(.dateTime.weekday(.abbreviated).day())).font(.dm(15, .semibold)).foregroundStyle(isPast ? Color.oak : Color.ink)
                     if let w = weather.on(day) {
                         Label("\(Int(w.tempC.rounded()))°", systemImage: w.symbol).font(.dm(13)).foregroundStyle(Color.oak)
                     }
@@ -697,7 +770,7 @@ struct WeekPlanner: View {
                 .frame(width: 136, height: 82)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.dm(15, .semibold)).lineLimit(2)
-                    Text(code == .uniform ? "Nothing to pick" : code.title).font(.dm(13)).foregroundStyle(Color.oak)
+                    Text(detail).font(.dm(13)).foregroundStyle(Color.oak)
                 }
                 Spacer(minLength: 0)
             }
@@ -707,7 +780,7 @@ struct WeekPlanner: View {
         }
         .buttonStyle(.plain)
         .overlay(alignment: .bottom) { Rectangle().fill(Color.tan.opacity(0.4)).frame(height: 1) }
-        .accessibilityLabel("\(day.formatted(.dateTime.weekday(.wide).month().day())), \(title), \(code.title)")
+        .accessibilityLabel("\(day.formatted(.dateTime.weekday(.wide).month().day())), \(title), \(detail)")
     }
 }
 
