@@ -6,13 +6,14 @@ import UIKit
 
 /// A phone with its own closet and memory. Two of them can share an account.
 private struct Phone {
+    let store = URL.temporaryDirectory.appending(path: "\(UUID()).store")
     let container: ModelContainer
     let cloud: Cloud
     let defaults: UserDefaults
     var context: ModelContext { container.mainContext }
 
     init(_ neon: Neon?, defaults: UserDefaults = UserDefaults(suiteName: UUID().uuidString)!) throws {
-        container = try CLOApp.closet(at: URL.temporaryDirectory.appending(path: "\(UUID()).store"))
+        container = try CLOApp.closet(at: store)
         self.defaults = defaults
         cloud = Cloud(neon: neon, defaults: defaults)
     }
@@ -98,6 +99,14 @@ struct BackupLiveTests {
         #expect(try new.closet() == old.closet())
         let photo = try #require(try new.context.fetch(FetchDescriptor<Item>()).first { $0.name == "Tee" })
         #expect(photo.imageData == (await BackupPhoto.make(from: tee.imageData)))
+
+        // And on disk, every picture of it, not just in memory.
+        let reopened = try CLOApp.closet(at: new.store)
+        let pictures = Dictionary(uniqueKeysWithValues: try old.context.fetch(FetchDescriptor<Item>()).map { ($0.id, $0.imageData) })
+        for item in try reopened.mainContext.fetch(FetchDescriptor<Item>()) {
+            let expected = item.sample ? pictures[item.id] : await BackupPhoto.make(from: try #require(pictures[item.id]))
+            #expect(item.imageData == expected && UIImage(data: item.imageData) != nil, "\(item.name)")
+        }
         try await new.cloud.deleteAccount()
     }
 

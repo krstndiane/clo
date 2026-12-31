@@ -64,9 +64,9 @@ The instructions for building steps 2 to 8. It refines `docs/neon-plan.md` and `
 
 ## Step 4. Google, then Apple
 
-- A Google Cloud project just for CLO, with a web client (Neon is told its id) and an iOS client. The app never needs the web client's secret.
-- In the app: `ASWebAuthenticationSession` with PKCE. Then `POST sign-in/social` with `{ provider: "google", idToken: { token, nonce } }`.
-- **Unsure [C, G].** The ID token must be meant for the web client, and Google only documents that for its own SDK. Prove it with one real sign-in. If plain PKCE can't, use Google's iOS SDK.
+- Neon runs Google's page in the system sheet. It ends at `GET /signed-in` on our server, which sends the phone back to the app with a one-time code. The code only works with the cookie the app got when it started, so another app can't use it. No Google SDK.
+- The first plan, sending Google's ID token to Neon, doesn't work: Neon ignores the token and always starts its own web login. Tried on a real iPhone.
+- CLO has its own Google Cloud project with one web client. Its secret lives only in Neon. Our server's address has to be a trusted domain in Neon Auth, on each branch.
 - Same confirmed email means the same account, by code or by Google. Test both orders.
 - Apple needs the paid developer account. The Google button stays hidden in release builds until Apple is there too (App Store rule 4.8). Deleting an account must then also revoke Apple's token.
 

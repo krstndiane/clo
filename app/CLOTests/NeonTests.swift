@@ -31,6 +31,17 @@ struct NeonLiveTests {
         return neon
     }
 
+    /// As far as a test can go: the rest needs a person and a Google password.
+    @Test func googlePageOpensAndAStrayAnswerIsRefused() async throws {
+        let neon = try Self.neon()
+        let page = try await neon.googlePage()
+        #expect(page.host() == neon.auth.host())
+        #expect((HTTPCookieStorage.shared.cookies(for: neon.auth) ?? []).contains { $0.name.hasSuffix("session_challenge") })
+        for answer in ["code=made-up", "error=access_denied", ""] {
+            await #expect(throws: Neon.Failure.self) { _ = try await neon.verify(returned: URL(string: "app.clo.signin://done?\(answer)")!) }
+        }
+    }
+
     @Test func accountFromStartToEnd() async throws {
         let neon = try Self.neon()
         let user = try await Self.signIn(neon)
@@ -78,8 +89,11 @@ struct CloudTests {
 
 struct SampleTests {
     @Test func samplePiecesAreAddedOnce() throws {
-        let context = ModelContext(try CLOApp.closet(at: URL.temporaryDirectory.appending(path: "\(UUID()).store")))
+        let container = try CLOApp.closet(at: URL.temporaryDirectory.appending(path: "\(UUID()).store"))
+        defer { withExtendedLifetime(container) {} }
+        let context = container.mainContext
         #expect(Sample.load(into: context) == Sample.pieces.count)
         #expect(Sample.load(into: context) == 0)
     }
 }
+

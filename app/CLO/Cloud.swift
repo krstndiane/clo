@@ -1,6 +1,7 @@
-import Foundation
+import AuthenticationServices
 import Observation
 import SwiftData
+import SwiftUI
 import UIKit
 
 struct Post: Identifiable, Hashable {
@@ -86,7 +87,30 @@ final class Cloud {
 
     func verify(email: String, code: String) async throws {
         guard let neon else { return }
-        let new = try await neon.verify(email: clean(email), code: code)
+        signIn(try await neon.verify(email: clean(email), code: code))
+    }
+
+    /// App Store rule 4.8: with a Google button there has to be an Apple one too. That one needs the paid account.
+    var hasGoogle: Bool {
+        #if DEBUG
+        isConfigured
+        #else
+        false
+        #endif
+    }
+
+    /// False when the person closed Google's page.
+    func signInWithGoogle(using session: WebAuthenticationSession) async throws -> Bool {
+        guard let neon else { return false }
+        let page = try await neon.googlePage()
+        do {
+            let returned = try await session.authenticate(using: page, callback: .customScheme(Neon.returnScheme), additionalHeaderFields: [:])
+            signIn(try await neon.verify(returned: returned))
+            return true
+        } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin { return false }
+    }
+
+    private func signIn(_ new: Neon.User) {
         forget()
         user = new
     }
