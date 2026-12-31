@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
     /** Tapping a reminder or the widget always lands on today's outfit. */
     private fun opened(intent: Intent) {
         if (intent.action == TODAY) AppModel.of(this).run { rollDay(); showToday() }
-        if (intent.data?.scheme == "app.clo.signin") AppModel.of(this).finishGoogle(intent.data?.getQueryParameter("code"))
+        if (intent.action == Intent.ACTION_VIEW && intent.data?.scheme == "app.clo.signin" && intent.data?.host == "done") AppModel.of(this).finishGoogle(intent.data?.getQueryParameter("code"))
     }
 
     companion object {
@@ -108,6 +108,7 @@ private fun Tabs(app: AppModel) {
                     Screen.Today -> TodayScreen(app)
                     Screen.Closet -> ClosetScreen(app)
                     Screen.Add -> AddScreen(app)
+                    Screen.Community -> CommunityScreen(app)
                     Screen.You -> YouScreen(app)
                 }
             } } }
@@ -116,7 +117,7 @@ private fun Tabs(app: AppModel) {
         // The keyboard covers the bar.
         if (!WindowInsets.isImeVisible) Box(Modifier.background(TagBarColor).navigationBarsPadding()) {
             TagBar(
-                listOf(TagEntry("Today", R.drawable.ic_today), TagEntry("Closet", R.drawable.ic_closet), TagEntry("Add", R.drawable.ic_add), TagEntry("You", R.drawable.ic_profile)),
+                listOf(TagEntry("Today", R.drawable.ic_today), TagEntry("Closet", R.drawable.ic_closet), TagEntry("Add", R.drawable.ic_add), TagEntry("Community", R.drawable.ic_community), TagEntry("You", R.drawable.ic_profile)),
                 app.screen.ordinal, { app.screen = Screen.entries[it] },
             )
         }

@@ -90,7 +90,7 @@ class CloudLiveTest {
             patiently { cloud.verify(email, code) }
         }
         /** What a restart sees. */
-        fun reopened() = Phone(notes, folder)
+        suspend fun reopened() = Phone(notes, folder).also { it.closet.change { this }.await() } // Lets its tidying finish before the first one goes on.
     }
 
     /** Neon slows down one address that signs in many people. Tests do. */
@@ -190,7 +190,13 @@ class CloudLiveTest {
         assertEquals(3, again.neon.closet()?.revision)
 
         // A wiped phone gets the closet back instead of emptying the backup.
-        again.cloud.willWipe(); again.closet.wipe()
+        assertTrue(again.cloud.isSafe)
+        again.cloud.willWipe()
+        // Closed right here: still A's clothes, and nobody else gets them without being asked.
+        assertFalse(again.reopened().cloud.isLinked)
+        assertTrue(again.notes["cloud.link"]!!.contains("owner"))
+        again.closet.wipe(); again.cloud.didWipe()
+        assertFalse(again.cloud.isSafe)
         fails<Cloud.NotConnected> { again.cloud.backup() }
         assertEquals(2, again.cloud.connect())
         assertEquals(listOf("Jeans", "Tee"), again.reopened().names)
@@ -224,6 +230,34 @@ class CloudLiveTest {
         new.cloud.deleteAccount()
     }
 
+    @Test fun aFirstPostFromStartToEnd() = live {
+        val phone = Phone(); val api = CommunityApi(phone.neon)
+        assertTrue(api.standing(false).open)
+        phone.signIn(address())
+        assertEquals(Standing(true), api.standing(true))
+        fails<Neon.Failure> { api.feed() }
+        api.agree()
+        val name = "a" + UUID.randomUUID().toString().replace("-", "").take(14)
+        api.setUsername(name)
+        assertEquals(Standing(true, name, agreed = true), api.standing(true))
+        val picture = intArrayOf(0xFF, 0xD8, 0xFF, 0xC0, 0, 0x11, 8, 900 shr 8, 900 and 255, 720 shr 8, 720 and 255).map { it.toByte() }.toByteArray() + ByteArray(50) + byteArrayOf(0xFF.toByte(), 0xD9.toByte())
+        assertTrue(api.publish(picture, "Ukay finds"))
+        val post = api.mine().single()
+        assertEquals(listOf(name, "Ukay finds", "waiting", true, false), listOf(post.author, post.caption, post.state, post.mine, post.liked))
+        assertTrue(phone.neon.download(api.post(post.id).image).contentEquals(picture))
+        assertTrue(api.feed().posts.none { it.id == post.id })
+        api.feed().posts.firstOrNull()?.let { other ->
+            api.like(other.id, true)
+            assertTrue(api.post(other.id).liked)
+            api.block(other.authorId, true)
+            assertEquals(listOf(other.authorId to other.author), api.blocked())
+            assertTrue(api.feed().posts.none { it.authorId == other.authorId })
+        }
+        api.delete(post.id)
+        assertTrue(api.mine().isEmpty())
+        phone.cloud.deleteAccount()
+    }
+
     @Test fun mobileDataWaitsAndGoogleOpens() = live {
         val phone = Phone(); val email = address()
         phone.signIn(email); phone.cloud.connect()
@@ -232,7 +266,12 @@ class CloudLiveTest {
         phone.closet.delete(phone.closet.data.items)
         phone.cloud.backup(freely = false)
         assertTrue(phone.neon.googlePage().startsWith(env.getValue("NEON_AUTH_URL").substringBefore("/neondb")))
-        fails<Neon.Failure> { Phone().cloud.finishGoogle("made-up") }
+        assertFalse("Nobody asked for this answer", phone.cloud.finishGoogle("made-up"))
+        assertTrue(phone.cloud.isSignedIn)
+        val other = Phone()
+        other.cloud.startGoogle()
+        fails<Neon.Failure> { other.cloud.finishGoogle("made-up") }
+        assertFalse(other.cloud.finishGoogle("made-up"))
         phone.cloud.deleteAccount()
         assertFalse(phone.cloud.isSignedIn)
     }

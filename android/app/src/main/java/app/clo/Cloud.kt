@@ -77,7 +77,15 @@ class Cloud(val neon: Neon?, private val closet: Closet, private val notes: Note
     private fun clean(email: String) = email.trim().lowercase()
     suspend fun sendCode(email: String) { neon?.sendCode(clean(email)) }
     suspend fun verify(email: String, code: String) { signIn((neon ?: return).verify(clean(email), code)) }
-    suspend fun finishGoogle(code: String) { signIn((neon ?: return).verifyGoogle(code)) }
+    /** The page to open. Its answer is taken once, and only after this. */
+    suspend fun startGoogle(): String = (neon ?: throw NotConnected()).googlePage().also { notes[GOOGLE] = "waiting" }
+    /** @return false for an answer nobody is waiting for. */
+    suspend fun finishGoogle(code: String?): Boolean {
+        if (notes[GOOGLE] == null || neon == null) return false
+        notes[GOOGLE] = null
+        signIn(neon.verifyGoogle(code ?: throw Neon.Failure(401)))
+        return true
+    }
 
     private fun keep(new: Neon.User) { user = new; neon?.userID = new.id; notes[USER] = JSONObject().put("id", new.id).put("email", new.email).toString() }
     private fun signIn(new: Neon.User) { forget(); keep(new) }
@@ -124,7 +132,7 @@ class Cloud(val neon: Neon?, private val closet: Closet, private val notes: Note
 
     /** When CLO opens or closes. [freely] is false on mobile data: new photos wait for Wi-Fi, and the backup with them. */
     suspend fun keepUp(freely: Boolean) {
-        if (!isSignedIn || question != null || putOff || isBackingUp || isRestoring) return
+        if (!isSignedIn || question != null || putOff || isRestoring) return
         try { connect(freely) } catch (_: Exception) {}
     }
 
@@ -135,7 +143,7 @@ class Cloud(val neon: Neon?, private val closet: Closet, private val notes: Note
             val mine = signIns; val before = here()
             val theirs = neon.closet()
             if (mine != signIns) throw CancellationException()
-            if (theirs != null && before.isEmpty) return bring(theirs, before)
+            if (theirs != null && before.isEmpty) return bring(theirs, before, me, mine)
             if (theirs != null && !theirs.data.isEmpty) ask(Question.TwoClosets(theirs.revision, theirs.data.items.size))
             if (link != null && link?.owner != me && !before.isEmpty) ask(Question.AnotherAccount(theirs?.revision ?: 0))
             link(Link(me, theirs?.revision ?: 0))
@@ -148,13 +156,13 @@ class Cloud(val neon: Neon?, private val closet: Closet, private val notes: Note
     suspend fun useAccountCloset(): Int {
         val neon = neon ?: throw NotConnected(); val asked = question as? Question.TwoClosets ?: throw NotConnected()
         question = null
-        val mine = signIns; val before = here()
+        val me = user?.id ?: throw NotConnected(); val mine = signIns; val before = here()
         val theirs = try { neon.closet() } catch (e: IOException) { if (mine == signIns) question = asked; throw e }
         if (mine != signIns) throw CancellationException()
         if (theirs == null) throw NotConnected()
         // Not the closet the person was told about any more.
         if (theirs.revision != asked.revision) ask(Question.TwoClosets(theirs.revision, theirs.data.items.size))
-        return bring(theirs, before)
+        return bring(theirs, before, me, mine)
     }
 
     /** Answers [question]: the phone's closet replaces the account's, but only the one the person was told about. */
@@ -201,7 +209,12 @@ class Cloud(val neon: Neon?, private val closet: Closet, private val notes: Note
                 // It may have been deleted meanwhile.
                 if (name != null) closet.update(item.id) { copy(photoName = name) }
             }
-            val now = here(); val digest = now.digest(); val at = link ?: throw NotConnected()
+            val now = here()
+            // Never ahead of the phone's own copy: after a restart, an older closet would pass for a newer one.
+            if (!closet.saved()) throw PhoneFull()
+            val digest = withContext(Dispatchers.Default) { now.digest() }
+            check()
+            val at = link ?: throw NotConnected()
             if (digest == at.digest && at.pending.isEmpty()) return
             if (write !in at.pending) link(at.copy(pending = at.pending.takeLast(20) + write))
             val reply = neon.save(at.revision ?: 0, write, now)
@@ -226,8 +239,9 @@ class Cloud(val neon: Neon?, private val closet: Closet, private val notes: Note
     }
 
     /** Downloads everything first, then swaps the closets in one go. */
-    private suspend fun bring(theirs: Neon.Backup, before: SavedCloset): Int = turn.withLock {
-        val neon = neon ?: throw NotConnected(); val me = user?.id ?: throw NotConnected(); val mine = signIns
+    private suspend fun bring(theirs: Neon.Backup, before: SavedCloset, me: String, mine: Int): Int = turn.withLock {
+        // It may have waited for its turn while somebody else signed in.
+        val neon = neon?.takeIf { mine == signIns } ?: throw CancellationException()
         isRestoring = true
         try {
             val photos = mutableMapOf<String, ByteArray>()
@@ -249,9 +263,9 @@ class Cloud(val neon: Neon?, private val closet: Closet, private val notes: Note
             // Let go first. If CLO is closed right here, it asks next time instead of trusting the wrong link.
             val old = link
             link(Link(me))
-            when (closet.replace(theirs.data, drawn, before)) {
+            when (closet.replace(theirs.data, drawn, before) { mine == signIns }) {
                 true -> {}
-                false -> { link(old); throw Edited() }
+                false -> { if (mine != signIns) throw CancellationException(); link(old); throw Edited() }
                 null -> { link(old); throw PhoneFull() }
             }
             link(Link(me, theirs.revision, here().digest(), System.currentTimeMillis()))
@@ -259,11 +273,15 @@ class Cloud(val neon: Neon?, private val closet: Closet, private val notes: Note
         } finally { isRestoring = false }
     }
 
-    /** Call before deleting. An empty phone must not replace the backup. */
+    /** The account has all of this phone's closet, so deleting it here loses nothing. */
+    val isSafe get() = isLinked && link?.digest == here().digest()
+
+    /** Call before deleting: an empty phone must not replace the backup. Whose clothes these were is kept until they're gone. */
     fun willWipe() {
         signIns++
-        link(null)
+        link(link?.copy(revision = null, digest = null))
     }
+    fun didWipe() = link(null)
 
-    private companion object { const val USER = "cloud.user"; const val LINK = "cloud.link" }
+    private companion object { const val USER = "cloud.user"; const val LINK = "cloud.link"; const val GOOGLE = "cloud.google" }
 }

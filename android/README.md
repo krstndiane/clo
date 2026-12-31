@@ -21,6 +21,7 @@ Everything is in `app/src/main/java/app/clo/`:
 | `AppModel.kt`, `MainActivity.kt` | What is on screen, the tabs, the start of a new day | `CLOApp.swift` |
 | `TodayScreen.kt`, `ClosetScreen.kt`, `AddScreen.kt`, `YouScreen.kt`, `WelcomeScreen.kt` | The screens. Looks and the piece page are in `ClosetScreen.kt` | `*View.swift` |
 | `Neon.kt`, `Cloud.kt`, `Backup.kt`, `AccountScreen.kt` | Sign-in, backup and restore, the closet as the account keeps it, their screens | `Neon.swift`, `Cloud.swift`, `Backup.swift`, `YouView.swift` |
+| `Community.kt`, `CommunityScreen.kt` | The feed, posting, reports and blocks | `Community.swift`, `CommunityView.swift` |
 | `Splitter.kt`, `Tagger.kt` | Finds and cuts out each piece in a photo, then guesses its kind and colour | Same names |
 | `Morning.kt`, `OutfitWidget.kt` | The week ahead, the reminder and the home screen widget | `Morning.swift`, `CLOWidget.swift` |
 | `Art.kt` | Draws cutouts and small looks, on screen and into pictures | `Theme.swift`, `MiniLook` |
@@ -37,6 +38,6 @@ Everything is in `app/src/main/java/app/clo/`:
 - **Reminder:** no exact-alarm permission. It arrives within the hour on a sleeping phone, or when the phone is picked up.
 - **Colours in XML:** `res/values/colors.xml` repeats four tokens for the theme, launcher icon and widget. Change them together with `kit/tokens.json`.
 - **Sign-in:** needs `NEON_AUTH_URL` and `NEON_API_URL` in `../app/Config.xcconfig`, the same file the iPhone app uses. Without it there are no accounts. The live tests need `../server/.env.test` and are skipped without it.
-- **Not here yet:** Community, Premium and a Lock Screen widget.
+- **Not here yet:** Reviewing posts (iPhone only), Premium and a Lock Screen widget.
 
 Versions: Gradle 9.3.1, AGP 8.12.0, Kotlin 2.1.20, Compose 1.9.3, tasks-vision 0.10.35. No Material 3. DM Sans is under the SIL OFL (`app/src/main/DMSans-OFL.txt`).

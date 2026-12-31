@@ -15,7 +15,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { Today, Closet, Add, You }
+enum class Screen { Today, Closet, Add, Community, You }
 
 /** What the app is showing. Outlives the activity, so unsaved drafts survive a text size change. */
 class AppModel private constructor(val context: Context) {
@@ -29,6 +29,7 @@ class AppModel private constructor(val context: Context) {
         val neon = if (BuildConfig.NEON_AUTH_URL.isEmpty() || BuildConfig.NEON_API_URL.isEmpty()) null else Neon(BuildConfig.NEON_AUTH_URL, BuildConfig.NEON_API_URL, notes)
         Cloud(neon, closet, notes, BackupPhoto) { asset -> context.resources.openRawResource(Sample.pieces.first { it.asset == asset }.art).use { it.readBytes() } }
     }
+    val feed = cloud.neon?.let { Feed(this, it) }
     /** Until CLO's own Google key is in, only while testing. */
     val hasGoogle get() = cloud.neon != null && BuildConfig.DEBUG
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -88,7 +89,6 @@ class AppModel private constructor(val context: Context) {
     suspend fun arrived() {
         try {
             if (cloud.connect() > 0) {
-                if (!closet.data.onboarded) closet.change { copy(onboarded = true) }
                 rollDay()
                 toast = Toast(BACK)
             }
@@ -96,12 +96,13 @@ class AppModel private constructor(val context: Context) {
     }
 
     fun finishGoogle(code: String?) = scope.launch {
-        try { cloud.finishGoogle(code ?: throw Neon.Failure(401)); arrived() } catch (_: Exception) { toast = Toast("Google sign-in didn't work. Try again, or use a code.") }
+        try { if (cloud.finishGoogle(code)) arrived() } catch (_: Exception) { toast = Toast("Google sign-in didn't work. Try again, or use a code.") }
     }
 
     fun wipe() = scope.launch {
         cloud.willWipe()
         if (!closet.wipe()) { toast = Toast("Couldn't delete everything. Try again."); return@launch }
+        cloud.didWipe()
         launch { cloud.signOut() }
         week = emptyList()
         history.clear()

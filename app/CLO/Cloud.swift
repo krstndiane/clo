@@ -151,7 +151,7 @@ final class Cloud {
 
     /// When CLO opens or closes. New photos wait for Wi-Fi, and the backup with them.
     func keepUp(_ context: ModelContext) async {
-        guard isSignedIn, question == nil, !putOff, running == nil, !isRestoring else { return }
+        guard isSignedIn, question == nil, !putOff, !isRestoring else { return }
         _ = try? await connect(context, cellular: false)
     }
 
@@ -307,11 +307,16 @@ final class Cloud {
         return theirs.data.items.count
     }
 
-    /// Call before deleting. An empty phone must not replace the backup.
+    /// The account has all of this phone's closet, so deleting it here loses nothing.
+    func isSafe(_ context: ModelContext) -> Bool { isLinked && link?.digest != nil && link?.digest == (try? SavedCloset(from: context).digest()) }
+
+    /// Call before deleting: an empty phone must not replace the backup. Whose clothes these were is kept until they're gone.
     func willWipePhone() {
         signIns += 1
-        link = nil
+        link?.revision = nil
+        link?.digest = nil
     }
+    func didWipePhone() { link = nil }
 
     // MARK: Community
 

@@ -79,14 +79,21 @@ class Neon(private val auth: String, private val api: String, private val notes:
 
     /** Null when the account has none yet. */
     suspend fun closet(): Backup? = try {
-        val j = JSONObject(call("GET", "closet"))
-        if (j.getInt("format") > SavedCloset.FORMAT) throw NewerFormat()
-        Backup(j.getInt("revision"), SavedCloset.read(j.getJSONObject("data")))
+        val text = call("GET", "closet")
+        withContext(Dispatchers.Default) {
+            val j = JSONObject(text)
+            if (j.getInt("format") > SavedCloset.FORMAT) throw NewerFormat()
+            Backup(j.getInt("revision"), SavedCloset.read(j.getJSONObject("data")))
+        }
     } catch (e: Failure) { if (e.status == 404) null else throw e }
 
     suspend fun save(baseRevision: Int, writeID: String, data: SavedCloset): SaveReply = try {
-        val body = JSONObject().put("baseRevision", baseRevision).put("format", SavedCloset.FORMAT).put("writeId", writeID).put("data", data.json())
-        SaveReply.Saved(JSONObject(call("PUT", "closet", body.toString().encodeToByteArray())).getInt("revision"))
+        val mine = session
+        val body = withContext(Dispatchers.Default) {
+            JSONObject().put("baseRevision", baseRevision).put("format", SavedCloset.FORMAT).put("writeId", writeID).put("data", data.json()).toString().encodeToByteArray()
+        }
+        if (mine != session) throw CancellationException()
+        SaveReply.Saved(JSONObject(call("PUT", "closet", body)).getInt("revision"))
     } catch (e: Failure) {
         if (e.status != 409 && e.status != 422) throw e
         val j = JSONObject(e.body)
@@ -164,7 +171,10 @@ class Neon(private val auth: String, private val api: String, private val notes:
         return value
     }
 
-    private suspend fun call(method: String, path: String, body: ByteArray? = null): String {
+    /** A page anyone may read. */
+    suspend fun open(path: String) = request("GET", "$api/$path", emptyMap(), null).bytes.decodeToString()
+
+    suspend fun call(method: String, path: String, body: ByteArray? = null): String {
         val mine = session
         fun check() { if (mine != session) throw CancellationException() }
         for (lastTry in listOf(false, true)) {

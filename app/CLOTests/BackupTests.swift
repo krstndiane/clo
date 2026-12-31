@@ -311,8 +311,12 @@ struct BackupLiveTests {
         try await signIn(phone, as: email)
         try await phone.cloud.connect(phone.context)
 
+        #expect(phone.cloud.isSafe(phone.context))
         phone.cloud.willWipePhone()
+        #expect(!Cloud(neon: neon, defaults: phone.defaults).isLinked, "Closed right here, it would trust the old link")
         try phone.context.delete(model: Item.self)
+        phone.cloud.didWipePhone()
+        #expect(!phone.cloud.isSafe(phone.context))
         await #expect(throws: Cloud.NotConnected.self) { try await phone.cloud.backup(phone.context) }
         #expect(try await phone.cloud.connect(phone.context) == 1)
         #expect(try phone.names == ["Tee"])

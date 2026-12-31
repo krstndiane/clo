@@ -320,7 +320,7 @@ private fun Landing(app: AppModel, onChoose: () -> Unit) {
                 }, icon = R.drawable.ic_camera)
                 OutlineButton("Choose from photos", onChoose, icon = R.drawable.ic_photos)
             }
-            CloText("Photos stay on this phone.", CloType.Caption, CloColor.Oak)
+            CloText(if (app.cloud.isLinked) "Photos back up to your account." else "Photos stay on this phone.", CloType.Caption, CloColor.Oak)
         }
     }
 }

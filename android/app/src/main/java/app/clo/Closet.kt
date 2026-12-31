@@ -133,7 +133,7 @@ class Closet(private val dir: File, private val store: (File, ByteArray) -> Unit
      */
     suspend fun add(new: List<kotlin.Pair<Item, ByteArray>>, type: String, since: Int): Int? = adding.withLock {
         if (wipes != since) return 0
-        val fits = new.take(Data.FREE_LIMIT - data.items.size)
+        val fits = new.take((Data.FREE_LIMIT - data.items.size).coerceAtLeast(0))
         if (fits.isEmpty()) return 0
         val named = fits.map { (item, _) -> item.copy(image = "${UUID.randomUUID()}.$type") }
         val drawn = withContext(writer) {
@@ -151,26 +151,33 @@ class Closet(private val dir: File, private val store: (File, ByteArray) -> Unit
      * Swaps the whole closet for a saved one, all of it or none of it.
      * @param drawn each piece's picture and the kind of file it is, by the piece's id.
      * @param over the closet it may replace. A closet changed since is left alone.
+     * @param still false once it shouldn't happen any more, such as after signing out.
      * @return false when it was changed, or null when the phone is full.
      */
-    suspend fun replace(new: SavedCloset, drawn: Map<String, kotlin.Pair<ByteArray, String>>, over: SavedCloset): Boolean? = adding.withLock {
+    suspend fun replace(new: SavedCloset, drawn: Map<String, kotlin.Pair<ByteArray, String>>, over: SavedCloset, still: () -> Boolean = { true }): Boolean? = adding.withLock {
         val since = wipes
-        fun same() = wipes == since && SavedCloset.of(data) == over
+        fun same() = wipes == since && still() && SavedCloset.of(data) == over
         if (!same()) return false
         val named = new.items.map { it.item.copy(image = "${UUID.randomUUID()}.${drawn.getValue(it.item.id).second}") }
-        fun undraw() = writer.executor.execute { named.forEach { File(pictures, it.image).delete() } }
-        val fits = withContext(writer) { try { named.forEach { store(File(pictures, it.image), drawn.getValue(it.id).first) }; true } catch (_: IOException) { false } }
-        if (!fits) { undraw(); return null }
-        if (!same()) { undraw(); return false }
-        val before = data
         // Today's choice was about the old clothes.
-        val saved = change(before.items.map { it.image }) {
-            copy(items = named, looks = new.looks, plans = new.plans, clashes = new.clashes, wears = new.wears, day = "", choice = Choice(), shuffles = 0)
-        }.await()
-        if (saved) return true
-        change(named.map { it.image }) { copy(items = before.items, looks = before.looks, plans = before.plans, clashes = before.clashes, wears = before.wears, day = before.day, choice = before.choice, shuffles = before.shuffles) }
-        null
+        fun swapped(d: Data) = d.copy(onboarded = true, items = named, looks = new.looks, plans = new.plans, clashes = new.clashes, wears = new.wears, day = "", choice = Choice(), shuffles = 0)
+        fun undo() { writer.executor.execute { named.forEach { File(pictures, it.image).delete() } }; change { this } }
+        val fits = withContext(writer) { try { named.forEach { store(File(pictures, it.image), drawn.getValue(it.id).first) }; true } catch (_: IOException) { false } }
+        if (!fits) { undo(); return null }
+        if (!same()) { undo(); return false }
+        val next = swapped(data)
+        // On disk before it shows, so a full phone changes nothing. The old pictures go only after the new closet is safe.
+        if (!withContext(writer) { write(next) }) { undo(); return null }
+        if (!same()) { unsaved = true; undo(); return false }
+        // The weather may have been saved in between, with the old clothes. This goes last.
+        val old = data.items.map { it.image }
+        unsaved = true
+        change(old) { swapped(this) }.await()
+        true
     }
+
+    /** True once everything up to now is on disk. */
+    suspend fun saved(): Boolean = change { this }.await()
 
     /** False when the closet couldn't be deleted: then everything is still there. */
     suspend fun wipe(): Boolean {

@@ -87,7 +87,7 @@ The landing page in `website/` opens with a photographic CLO wordmark that unfol
 - 43 unit tests pass. Walked through in the iPhone 17 Pro Simulator.
 - "AI" means Apple's on-device Vision only: background removal, splitting a photo into pieces, a clothing-type guess and a colour name. Outfit picks are rules (weather, dress code, rotation, colour, pairs you skipped or saved), not learning.
 - Accounts and closet backup run on Neon: emailed codes, backup when CLO closes, restore on a new phone.
-- Not done: Community for the public, Android accounts, our own email sender; real-device check of background removal; App Store Connect products for real purchases; moderation review tool for reported posts.
+- Not done: Community for the public, our own email sender; real-device check of background removal; App Store Connect products for real purchases; moderation review tool for reported posts.
 
 ## Android status (2026-12-27)
 

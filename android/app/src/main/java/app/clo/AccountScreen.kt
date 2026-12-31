@@ -95,7 +95,7 @@ fun SignInSheet(app: AppModel, onClose: () -> Unit) = Sheet("Sign in", onClose) 
                 OutlineButton("Continue with Google", {
                     error = null
                     app.scope.launch {
-                        try { app.context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(app.cloud.neon!!.googlePage())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        try { app.context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(app.cloud.startGoogle())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                         catch (_: Exception) { error = "Google sign-in didn't work. Try again, or use a code." }
                     }
                 })

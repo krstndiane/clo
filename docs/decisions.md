@@ -2,7 +2,7 @@
 
 Newest first. One line each, with the date.
 
-- 2026-12-31 Android signs in and backs up with the same server, format and rules as the iPhone, so a closet can move between them. It asks for network state again, only so photos wait for Wi-Fi. Continue with Google stays in debug builds until CLO's own Google key is in.
+- 2026-12-31 Android signs in, backs up and has Community, with the same server, format and rules as the iPhone, so a closet can move between them. Reviewing posts stays on the iPhone. It asks for network state again, only so photos wait for Wi-Fi. Continue with Google stays in debug builds until CLO's own Google key is in.
 - 2026-12-31 Posting is free for everyone and no longer part of Premium, in the app and on the website. People agree to the rules before entering Community. A blocked person isn't told. Sharing a post sends the picture, not a link.
 - 2026-12-31 Continue with Google works on the iPhone, through Neon's web login. The button is in debug builds only until Sign in with Apple exists, because the App Store wants both.
 - 2026-12-31 iPhone backup runs on Neon and Supabase is gone. The phone's closet stays the real one. The phone remembers which account and which save its closet came from, and asks before one closet replaces another. Photos are backed up at 800 px, as a JPEG with the cutout's outline stored below the picture, a tenth of the size of a PNG. By itself it uses Wi-Fi for photos; tapping Backup uses any connection.

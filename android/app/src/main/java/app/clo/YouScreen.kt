@@ -56,7 +56,7 @@ import kotlinx.coroutines.launch
 /** Monday first. The number is the place in the stored code, which starts on Sunday. */
 private val week = listOf(1 to "Monday", 2 to "Tuesday", 3 to "Wednesday", 4 to "Thursday", 5 to "Friday", 6 to "Saturday", 0 to "Sunday")
 
-private enum class Page { Campus, Morning, Privacy }
+private enum class Page { Campus, Morning, Privacy, Blocked }
 
 /** Asks for a rough location if needed, then reads the weather there. `then` runs as soon as they have answered. */
 @Composable
@@ -74,7 +74,7 @@ fun rememberLocate(app: AppModel, then: () -> Unit = {}): () -> Unit {
 fun YouScreen(app: AppModel) {
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
     // Not while leaving for another tab, or Back would close a page nobody sees.
-    BackHandler(page != null && app.screen == Screen.You) { page = null }
+    BackHandler(page != null && app.screen == Screen.You) { page = if (page == Page.Blocked) Page.Privacy else null }
     AnimatedContent(page, transitionSpec = { push(targetState != null) }) { shown -> Settled { when (shown) {
         null -> You(app) { page = it }
         Page.Campus -> SubPage("Campus week", { page = null }) { DressCodeEditor(app.closet) }
@@ -86,7 +86,12 @@ fun YouScreen(app: AppModel) {
             if (widgets.isRequestPinAppWidgetSupported) OutlineButton("Add the widget", { widgets.requestPinAppWidget(ComponentName(app.context, OutfitWidget::class.java), null, null) })
             else CloText("Touch and hold an empty spot, tap Widgets, and look for CLO.", CloType.Body)
         }
-        Page.Privacy -> SubPage(if (app.cloud.isSignedIn) "Account and privacy" else "Privacy and data", { page = null }) { Account(app); Privacy(app) }
+        Page.Privacy -> SubPage(if (app.cloud.isSignedIn) "Account and privacy" else "Privacy and data", { page = null }) {
+            Account(app)
+            if (app.feed?.isIn == true) OutlineButton("Blocked people", { page = Page.Blocked })
+            Privacy(app)
+        }
+        Page.Blocked -> SubPage("Blocked people", { page = Page.Privacy }) { app.feed?.let { BlockedPeople(it) } }
     } } }
 }
 
@@ -240,7 +245,7 @@ private fun Privacy(app: AppModel) {
         TextButton("Delete everything on this phone", { wiping = true }, Modifier.heightIn(min = 54.dp), CloColor.Danger)
     }
     CloText("Photos stay on this phone unless you sign in to back them up. You can delete them anytime.\n\nLive weather comes from Open-Meteo. CLO sends only a rough location, or Manila if location is off.", CloType.Caption, CloColor.Oak)
-    if (wiping) Confirm("Delete all clothes, looks and plans on this phone?", if (app.cloud.isSignedIn) "You'll be signed out. Your account keeps its backup, so you can sign in to bring it back." else "This can't be undone.", "Delete everything", { app.wipe() }) { wiping = false }
+    if (wiping) Confirm("Delete all clothes, looks and plans on this phone?", if (app.cloud.isSafe) "You'll be signed out. Your account keeps its backup, so you can sign in to bring it back." else if (app.cloud.isSignedIn) "Not everything here is backed up. What isn't will be gone for good." else "This can't be undone.", "Delete everything", { app.wipe() }) { wiping = false }
 }
 
 // Morning outfit
