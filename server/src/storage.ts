@@ -7,7 +7,7 @@ const Bucket = 'closet'
 export const put = (Key: string, Body: Uint8Array, ContentType: string) =>
   s3.send(new PutObjectCommand({ Bucket, Key, Body, ContentType }))
 
-export const link = (Key: string) => getSignedUrl(s3, new GetObjectCommand({ Bucket, Key }), { expiresIn: 300 })
+export const link = (Key: string, expiresIn = 300) => getSignedUrl(s3, new GetObjectCommand({ Bucket, Key }), { expiresIn })
 
 export async function remove(keys: string[]) {
   for (let i = 0; i < keys.length; i += 1000) {

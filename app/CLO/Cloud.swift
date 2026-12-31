@@ -4,15 +4,6 @@ import SwiftData
 import SwiftUI
 import UIKit
 
-struct Post: Identifiable, Hashable {
-    let id: UUID
-    let user_id: UUID
-    let caption: String
-    let created_at: Date
-    let username: String
-    let liked: Bool
-}
-
 /// Who is signed in, and their closet's backup. Accounts are off when Config.xcconfig is empty.
 ///
 /// The phone's closet is the real one; the account keeps a copy. The phone remembers which account and which
@@ -30,7 +21,6 @@ final class Cloud {
     }
     /// Moves on with every sign-in, sign-out and wipe. Work that began before one stops.
     private var signIns = 0
-    private(set) var username: String?
 
     /// Where this phone's closet is backed up.
     private struct Link: Codable {
@@ -54,8 +44,6 @@ final class Cloud {
     var isSignedIn: Bool { userID != nil }
     /// This phone's closet backs up to the account that is signed in.
     var isLinked: Bool { userID != nil && link?.owner == userID && link?.revision != nil }
-    /// False until Community moves to Neon.
-    var hasCommunity: Bool { false }
     struct NotConnected: Error {}
 
     init(neon: Neon? = Neon(), defaults: UserDefaults = .standard) {
@@ -120,8 +108,6 @@ final class Cloud {
         await neon?.signOut()
     }
 
-    func setUsername(_ name: String) async throws { throw NotConnected() }
-
     func deleteAccount() async throws {
         try await neon?.deleteAccount()
         // The link stays, so whoever signs in next is asked before getting these clothes.
@@ -131,7 +117,8 @@ final class Cloud {
     /// The link stays: the same person may come back, and somebody else is asked first.
     private func forget() {
         user = nil
-        username = nil
+        standing = nil
+        PostPictures.forgetAll()
         question = nil
         putOff = false
         signIns += 1
@@ -243,7 +230,7 @@ final class Cloud {
         let write = UUID()
         for _ in 0..<5 {
             // Pieces come and go while photos upload, so look again each time.
-            while let item = try context.fetch(FetchDescriptor<Item>()).first(where: { $0.photoName == nil }) {
+            while let item = try context.fetch(FetchDescriptor<Item>()).first(where: { $0.photoName == nil || $0.photoName!.hasSuffix(".png") }) {
                 if let asset = Sample.asset(of: item) { item.photoName = asset; continue }
                 try await upload(item.id, from: context, to: neon, cellular: cellular, check)
             }
@@ -280,10 +267,10 @@ final class Cloud {
     private func upload(_ id: UUID, from context: ModelContext, to neon: Neon, cellular: Bool, _ check: () throws -> Void) async throws {
         func item() throws -> Item? { try context.fetch(FetchDescriptor<Item>(predicate: #Predicate { $0.id == id })).first }
         guard let data = try item()?.imageData else { return }
-        guard let png = await BackupPhoto.make(from: data) else { throw SavedCloset.Unreadable() }
+        guard let jpeg = await BackupPhoto.pack(data) else { throw SavedCloset.Unreadable() }
         try check()
-        let name = Neon.photoName(png, item: id)
-        try await neon.upload(png, name: name, cellular: cellular)
+        let name = Neon.photoName(jpeg, item: id)
+        try await neon.upload(jpeg, name: name, cellular: cellular)
         try check()
         // It may have been deleted meanwhile.
         try item()?.photoName = name
@@ -300,7 +287,14 @@ final class Cloud {
             let some = Array(names[start..<min(start + 20, names.count)])
             let links = try await neon.photoLinks(some)
             try await withThrowingTaskGroup(of: (String, Data).self) { group in
-                for (name, link) in links { group.addTask { (name, try await neon.photo(at: link)) } }
+                for (name, link) in links {
+                    group.addTask {
+                        let data = try await neon.photo(at: link)
+                        // The first backups were plain PNGs.
+                        guard let photo = name.hasSuffix(".png") ? data : await BackupPhoto.unpack(data) else { throw SavedCloset.Unreadable() }
+                        return (name, photo)
+                    }
+                }
                 for try await (name, data) in group { photos[name] = data }
             }
         }
@@ -321,11 +315,26 @@ final class Cloud {
 
     // MARK: Community
 
-    func feed() async throws -> [Post] { [] }
-    func imageURL(_ post: Post) -> URL? { nil }
-    func publish(image: Data, caption: String) async throws { throw NotConnected() }
-    func setLiked(_ liked: Bool, post: Post) async throws { throw NotConnected() }
-    func report(_ post: Post, reason: String) async throws { throw NotConnected() }
-    func block(_ post: Post) async throws { throw NotConnected() }
-    func delete(_ post: Post) async throws { throw NotConnected() }
+    private(set) var standing: Standing?
+    /// Nil until the server has answered.
+    var hasCommunity: Bool? { standing?.open }
+    var username: String? { standing?.username }
+
+    /// Offline keeps the last answer.
+    func refreshStanding() async {
+        guard let neon else { standing = Standing(open: false); return }
+        let mine = signIns
+        let now = isSignedIn ? try? await neon.standing() : (try? await neon.isCommunityOpen()).map { Standing(open: $0) }
+        if mine == signIns, let now { standing = now }
+    }
+
+    func agreeToRules() async throws {
+        try await neon?.agree()
+        await refreshStanding()
+    }
+
+    func setUsername(_ name: String) async throws {
+        try await neon?.setUsername(name.lowercased().trimmingCharacters(in: .whitespaces))
+        await refreshStanding()
+    }
 }

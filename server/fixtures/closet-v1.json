@@ -1,6 +1,6 @@
 {
   "items": [
-    { "id": "3f0c1f4e-7a57-4f0e-9a51-0d9f1c2b3a41", "name": "Ukay-ukay polo", "category": "Tops", "color": "Blue", "warmth": "Light", "closed": true, "campusOK": true, "added": 1798675200123, "lastWorn": 1798761600000, "wornCount": 3, "photo": "3f0c1f4e-7a57-4f0e-9a51-0d9f1c2b3a41-0123456789abcdef.png" },
+    { "id": "3f0c1f4e-7a57-4f0e-9a51-0d9f1c2b3a41", "name": "Ukay-ukay polo", "category": "Tops", "color": "Blue", "warmth": "Light", "closed": true, "campusOK": true, "added": 1798675200123, "lastWorn": 1798761600000, "wornCount": 3, "photo": "3f0c1f4e-7a57-4f0e-9a51-0d9f1c2b3a41-0123456789abcdef.jpg" },
     { "id": "8b1d2c3a-1111-4222-8333-944455566677", "name": "My tote", "category": "Bags", "color": "Cream", "warmth": "Medium", "closed": false, "campusOK": false, "added": 1798675200000, "wornCount": 0, "sample": "sample-tote" }
   ],
   "looks": [{ "id": "c0a80101-0000-4000-8000-000000000001", "items": ["3f0c1f4e-7a57-4f0e-9a51-0d9f1c2b3a41", "8b1d2c3a-1111-4222-8333-944455566677"], "saved": 1798700000000 }],

@@ -3,8 +3,8 @@ import { HTTPException } from 'hono/http-exception'
 import { type Env, signedIn } from './auth.ts'
 import { closet } from './closet.ts'
 import { community } from './community.ts'
-import { inTurn } from './db.ts'
-import * as storage from './storage.ts'
+import { inTurn, pool } from './db.ts'
+import { discard, emptyTrash } from './trash.ts'
 
 const app = new Hono<Env>()
 
@@ -29,22 +29,20 @@ app.get('/signed-in', (c) => {
   return c.redirect(`app.clo.signin://done?${new URLSearchParams(code ? { code } : { error: 'failed' })}`)
 })
 
+// The app asks before anyone signs in, to know what to show.
+app.get('/community/open', async (c) => c.json({ open: (await pool.query("select is_on from switches where name = 'community'")).rows[0].is_on }))
+
 app.use(signedIn)
 
 app.get('/me', (c) => c.json({ id: c.var.userId, email: c.var.email }))
 
-// If storage fails halfway, the account is left empty but whole, and asking again finishes the job.
 app.delete('/me', async (c) => {
   await inTurn(c.var.userId, async (db) => {
-    await db.query('delete from closets where user_id = $1', [c.var.userId])
-    await db.query('delete from photos where user_id = $1', [c.var.userId])
-  })
-  await inTurn(c.var.userId, async (db) => {
-    const posts = await db.query('select image from posts where user_id = $1', [c.var.userId])
-    await storage.remove(posts.rows.map((r) => r.image))
-    await storage.removeAll(`${c.var.userId}/`)
+    const { rows } = await db.query('select image from posts where user_id = $1', [c.var.userId])
+    await discard(db, [`${c.var.userId}/`, ...rows.map((r) => r.image)])
     await db.query('delete from neon_auth."user" where id = $1', [c.var.userId])
   })
+  await emptyTrash()
   return c.body(null, 204)
 })
 

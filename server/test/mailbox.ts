@@ -13,8 +13,10 @@ export default {
     if (request.method === 'GET') {
       const email = new URL(request.url).searchParams.get('email') ?? ''
       if (!email.endsWith('@example.com')) return new Response(null, { status: 404 })
+      // Each code is given out once, so a second sign-in can't pick up the first one's.
       const { rows } = await pool.query(
-        "select event->'event_data'->>'otp_code' as code from test_mailbox where email = $1 and type = 'send.otp' order by at desc limit 1", [email])
+        `with taken as (delete from test_mailbox where email = $1 and type = 'send.otp' returning at, event->'event_data'->>'otp_code' as code)
+         select code from taken order by at desc limit 1`, [email])
       return rows[0] ? new Response(rows[0].code) : new Response(null, { status: 404 })
     }
     const event = (await request.json()) as { event_type: string; user?: { email?: string } }
