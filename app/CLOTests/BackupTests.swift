@@ -104,6 +104,22 @@ struct SavedClosetTests {
     }
 }
 
+struct BackupTurnTests {
+    /// Opening and closing CLO quickly does this. It used to spin the main thread until iOS closed the app.
+    @Test func backupsThatOverlapAllFinish() async throws {
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!, me = UUID()
+        defaults.set(try JSONEncoder().encode(Neon.User(id: me, email: "a@example.com")), forKey: "cloud.user")
+        defaults.set(try JSONSerialization.data(withJSONObject: ["owner": me.uuidString, "revision": 1, "pending": []]), forKey: "cloud.link")
+        // Nothing answers here, so each backup waits, then fails.
+        let neon = try #require(Neon(info: ["NeonAuthURL": "http://127.0.0.1:9", "NeonAPIURL": "http://127.0.0.1:9"]))
+        let phone = try Phone(neon, defaults: defaults)
+        #expect(phone.cloud.isLinked)
+        let all = (0..<3).map { _ in Task { try await phone.cloud.backup(phone.context) } }
+        for one in all { await #expect(throws: (any Error).self) { try await one.value } }
+        #expect(!phone.cloud.isBackingUp)
+    }
+}
+
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["MAILBOX_URL"] != nil), .serialized)
 struct BackupLiveTests {
     private func signIn(_ phone: Phone, as email: String) async throws {
