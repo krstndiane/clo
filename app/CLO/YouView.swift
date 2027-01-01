@@ -13,32 +13,34 @@ struct YouView: View {
     @AppStorage(Morning.onKey) private var morningOn = false
     @AppStorage(Morning.timeKey) private var morningTime = Morning.standardTime
     @Query private var items: [Item]
+    @Query private var looks: [Look]
+    @Query private var wears: [Wear]
+    @AppStorage(Recap.seenKey) private var recapSeen = ""
     @State private var signingIn = false
     /// True until the sign-in sheet is all the way down.
     @State private var sheetUp = false
     @State private var paywall = false
     @State private var backingUp = false
-    @State private var open: Item?
     @State private var note: String?
     @State private var recap: String?
 
-    private enum Page: Hashable { case campus, morning, privacy, review }
-
-    /// Longest since worn first. Only pieces rested for two weeks, or never worn.
-    private var waiting: [Item] {
-        items.filter { ($0.lastWorn ?? .distantPast) < Date.now.addingTimeInterval(-14 * 86_400) }
-            .sorted { ($0.lastWorn ?? .distantPast) < ($1.lastWorn ?? .distantPast) }
-    }
+    private enum Page: Hashable { case settings, campus, morning, privacy, review }
 
     var body: some View {
+        // After "Your December" is opened it moves down to the other months.
+        let news = cloud.isConfigured && !cloud.isSignedIn || items.count < 9 ? nil : Recap.fresh(wears: wears, items: items, seen: recapSeen, today: app.today)
         NavigationStack {
             ScrollView {
-                VStack(spacing: 12) {
-                    header
-                    RecapRows { recap = $0 }
-                    if !waiting.isEmpty { turn }
-                    campusWeek
-                    settings
+                VStack(alignment: .leading, spacing: 20) {
+                    ScreenHeader(title: "You") {
+                        NavigationLink(value: Page.settings) { RoundIcon.face(Image(systemName: "gearshape")) }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Settings")
+                    }
+                    profile
+                    nextStep(news)
+                    worn
+                    RecapRows(hiding: news?.month) { recap = $0 }
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
@@ -49,6 +51,7 @@ struct YouView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Page.self) { page in
                 switch page {
+                case .settings: settings
                 case .campus:
                     ScrollView { DressCodeEditor().padding(20) }
                         .background(Color.cream)
@@ -58,110 +61,183 @@ struct YouView: View {
                 case .review: ReviewView()
                 }
             }
-            .alert(note ?? "", isPresented: Binding { note != nil } set: { if !$0 { note = nil } }) {}
-            .task(id: cloud.userID) { await cloud.refreshStanding() }
-            .modifier(ClosetQuestion(waits: app.screen != .you || sheetUp || paywall || open != nil || recap != nil || note != nil) { note = $0 })
-            .onChange(of: signingIn) { if signingIn { sheetUp = true } }
-            .sheet(isPresented: $signingIn, onDismiss: { sheetUp = false }) { SignInView { _ in } }
-            .sheet(isPresented: $paywall) { Paywall(reason: .browsing) }
-            .sheet(item: $open) { ItemSheet(item: $0) }
-            .sheet(isPresented: Binding { recap != nil } set: { if !$0 { recap = nil } }) { if let recap { RecapSheet(month: recap) } }
         }
         .tint(.walnut)
+        .alert(note ?? "", isPresented: Binding { note != nil } set: { if !$0 { note = nil } }) {}
+        .task(id: cloud.userID) { await cloud.refreshStanding() }
+        .modifier(ClosetQuestion(waits: app.screen != .you || app.adding.isOpen || sheetUp || paywall || recap != nil || note != nil) { note = $0 })
+        .onChange(of: signingIn) { if signingIn { sheetUp = true } }
+        .sheet(isPresented: $signingIn, onDismiss: { sheetUp = false }) { SignInView { _ in } }
+        .sheet(isPresented: $paywall) { Paywall(reason: .browsing) }
+        .sheet(isPresented: Binding { recap != nil } set: { if !$0 { recap = nil } }) { if let recap { RecapSheet(month: recap) } }
     }
 
-    // MARK: Cards
+    // MARK: You
 
-    private var header: some View {
-        ScreenHeader(title: "You", subtitle: cloud.isSignedIn ? cloud.username.map { "@\($0)" } ?? cloud.email
-                     : cloud.isConfigured ? "Sign in to back up your closet" : "Your closet lives on this phone") {
-            if cloud.isConfigured, !cloud.isSignedIn {
-                Button("Sign in") { signingIn = true }.buttonStyle(.pillDark)
+    private var profile: some View {
+        let handle = cloud.username.map { "@\($0)" }
+        let name = cloud.isSignedIn ? cloud.name ?? handle ?? cloud.email ?? "" : "Your closet"
+        let detail = cloud.isSignedIn ? (cloud.name == nil ? cloud.email : handle ?? cloud.email) : "Only on this phone"
+        return HStack(spacing: 16) {
+            avatar(name)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.dm(20, .bold)).foregroundStyle(Color.walnut)
+                if let detail, detail != name { Text(detail).font(.dm(14)).foregroundStyle(Color.oak) }
+                Text("\(items.count) \(items.count == 1 ? "piece" : "pieces") · \(looks.count) \(looks.count == 1 ? "look" : "looks")").font(.dm(14, .medium))
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func avatar(_ name: String) -> some View {
+        ZStack {
+            Circle().fill(cloud.isSignedIn ? Color.walnut : Color.beige)
+            if cloud.isSignedIn {
+                Text(name.first { $0.isLetter || $0.isNumber }.map { String($0).uppercased() } ?? "").font(.system(size: 30, weight: .bold)).foregroundStyle(Color.cream)
+                AsyncImage(url: cloud.picture) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
+            } else {
+                Image("icon-profile").resizable().frame(width: 32, height: 32).foregroundStyle(Color.oak)
+            }
+        }
+        .frame(width: 72, height: 72)
+        .clipShape(.circle)
+        .accessibilityHidden(true)
+    }
+
+    /// One thing at a time, the most useful first. Nothing when there is nothing to do.
+    @ViewBuilder
+    private func nextStep(_ news: Recap?) -> some View {
+        if cloud.isConfigured, !cloud.isSignedIn {
+            VStack(spacing: 8) {
+                Button("Sign in") { signingIn = true }.buttonStyle(.filled)
+                Text(cloud.hasCommunity == true ? "Back up your closet and post looks. You can skip this." : "Back up your closet. You can skip this.")
+                    .font(.dm(13)).foregroundStyle(Color.oak).multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity)
+        } else if items.count < 9 {
+            VStack(spacing: 8) {
+                Button("Add clothes") { app.add() }.buttonStyle(.filled)
+                Text("\(9 - items.count) more for better ideas.").font(.dm(13)).foregroundStyle(Color.oak)
+            }
+            .frame(maxWidth: .infinity)
+        } else if let news {
+            Button { recap = news.month } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Your \(news.name)").font(.dm(17, .semibold)).foregroundStyle(Color.cream)
+                        Text("\(news.outfits.count) outfits to look back on").font(.dm(14)).foregroundStyle(Color.warmLight)
+                    }
+                    Spacer()
+                    Text("See it").font(.dm(14, .semibold)).foregroundStyle(Color.walnut)
+                        .padding(.horizontal, 16).frame(minHeight: 36).background(Color.cream, in: .capsule)
+                }
+                .padding(16)
+                .background(Color.walnut, in: .rect(cornerRadius: Radius.cabinet))
+            }
+            .buttonStyle(.plain)
         }
     }
 
-    private var turn: some View {
-        let shown = Array(waiting.prefix(3))
-        return card("Waiting for a turn", detail: shown.allSatisfy { $0.lastWorn == nil } ? "Not worn yet" : "Not worn lately") {
-            HStack(spacing: 10) {
-                ForEach(0..<3, id: \.self) { i in
-                    if i < shown.count {
-                        Button { open = shown[i] } label: {
-                            Cabinet(radius: Radius.card) { Garment(item: shown[i]).padding(10).padding(.top, 5) }.frame(height: 112)
+    private var worn: some View {
+        // Two outfits on one day: the later one first.
+        let last = Array(wears.reversed().sorted { $0.day > $1.day }.lazy.map { w in (w, w.itemIDs.compactMap { id in items.first { $0.id == id } }) }.filter { !$1.isEmpty }.prefix(3))
+        return VStack(alignment: .leading, spacing: 10) {
+            heading("What you wore")
+            if last.isEmpty {
+                Text("Outfits you wear will show here.").font(.dm(15)).foregroundStyle(Color.oak)
+                    .frame(maxWidth: .infinity, minHeight: 72)
+                    .background(Color.beige.opacity(0.6), in: .rect(cornerRadius: Radius.cabinet))
+            } else {
+                HStack(spacing: 10) {
+                    ForEach(0..<3, id: \.self) { i in
+                        if i < last.count {
+                            VStack(spacing: 6) {
+                                Cabinet(radius: Radius.card) { MiniLook(pieces: last[i].1) }.frame(height: 150)
+                                Text(day(last[i].0)).font(.dm(13, .medium)).foregroundStyle(Color.oak)
+                            }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("\(day(last[i].0)), \(names(last[i].1))")
+                        } else {
+                            Color.clear.frame(height: 150)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(shown[i].name)
-                    } else {
-                        Color.clear.frame(height: 112)
                     }
                 }
             }
         }
     }
 
-    private var campusWeek: some View {
-        NavigationLink(value: Page.campus) {
-            card("Campus week", detail: "Edit") {
-                HStack(spacing: 4) {
-                    ForEach([1, 2, 3, 4, 5, 6, 0], id: \.self) { i in
-                        let code = DressCode(rawValue: String(Array(codesRaw.count == 7 ? codesRaw : DressCode.standard)[i])) ?? .free
-                        VStack(spacing: 2) {
-                            Text(Calendar.current.shortWeekdaySymbols[i]).font(.dm(12, .semibold))
-                            Text(code.short).font(.dm(11))
-                        }
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .frame(maxWidth: .infinity, minHeight: 46)
-                        .foregroundStyle(code == .uniform ? Color.cream : Color.ink)
-                        .background(code == .uniform ? Color.walnut : code == .campus ? Color.tan.opacity(0.45) : Color.cream,
-                                    in: RoundedRectangle(cornerRadius: Radius.small))
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(Calendar.current.weekdaySymbols[i]), \(code.title)")
-                    }
-                }
-                .dynamicTypeSize(...DynamicTypeSize.xLarge)
-            }
-        }
-        .buttonStyle(.plain)
+    private func day(_ wear: Wear) -> String {
+        guard let d = Plan.date(wear.day) else { return "" }
+        let ago = Calendar.current.dateComponents([.day], from: d.startOfDay, to: app.today).day ?? 0
+        return ago == 0 ? "Today" : ago == 1 ? "Yesterday" : d.formatted((2...6).contains(ago) ? .dateTime.weekday(.wide) : .dateTime.month(.abbreviated).day())
     }
+
+    private func heading(_ title: String) -> some View {
+        Text(title).font(.dm(17, .semibold)).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
+    }
+
+    // MARK: Settings
 
     private var settings: some View {
-        VStack(spacing: 0) {
-            NavigationLink(value: Page.morning) {
-                row("Morning outfit", morningOn ? (Calendar.current.date(bySettingHour: morningTime / 60, minute: morningTime % 60, second: 0, of: .now) ?? .now)
-                    .formatted(date: .omitted, time: .shortened) : "Off")
-            }
-            line
-            Menu {
-                Picker("Weather", selection: Bindable(weather).mode) {
-                    ForEach(WeatherStore.Mode.allCases) { Text($0.rawValue).tag($0) }
+        let ruled = codesRaw.count { $0 != "F" }
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                group("Getting dressed") {
+                    NavigationLink(value: Page.morning) {
+                        row("Morning outfit", morningOn ? (Calendar.current.date(bySettingHour: morningTime / 60, minute: morningTime % 60, second: 0, of: .now) ?? .now)
+                            .formatted(date: .omitted, time: .shortened) : "Off")
+                    }
+                    line
+                    NavigationLink(value: Page.campus) { row("Campus week", ruled == 0 ? "Free dress" : "\(ruled) \(ruled == 1 ? "day" : "days")") }
+                    line
+                    Menu {
+                        Picker("Weather", selection: Bindable(weather).mode) {
+                            ForEach(WeatherStore.Mode.allCases) { Text($0.rawValue).tag($0) }
+                        }
+                        Button { Task { await weather.refresh(askForLocation: true) } } label: { Label("Use my location", image: "icon-location") }
+                    } label: {
+                        row("Weather", [weather.mode.rawValue, weather.mode == .auto ? weather.live?.place : nil].compactMap { $0 }.joined(separator: ", "))
+                    }
                 }
-                Button { Task { await weather.refresh(askForLocation: true) } } label: { Label("Use my location", image: "icon-location") }
-            } label: {
-                row("Weather", [weather.mode.rawValue, weather.mode == .auto ? weather.live?.place : nil].compactMap { $0 }.joined(separator: ", "))
-            }
-            line
-            Button { if !store.isPremium { paywall = true } } label: {
-                row(store.isPremium ? "Premium" : "Free plan", store.isPremium ? "Unlimited pieces" : "\(items.count) of \(Store.freeLimit) pieces")
-            }
-            if cloud.isConfigured {
-                line
-                Button { cloud.isSignedIn ? backUp() : (signingIn = true) } label: {
-                    row("Backup", backingUp || cloud.isBackingUp ? "Backing up…" : !cloud.isSignedIn ? "Off" : cloud.question != nil ? "Choose a closet" : cloud.lastBackup.map { $0.formatted(.relative(presentation: .named)) } ?? "Back up now")
+                group(cloud.isConfigured ? "Your account" : "Your closet") {
+                    if cloud.isConfigured {
+                        Button { cloud.isSignedIn ? backUp() : (signingIn = true) } label: {
+                            row("Backup", backingUp || cloud.isBackingUp ? "Backing up…" : !cloud.isSignedIn ? "Off" : cloud.question != nil ? "Choose a closet" : cloud.lastBackup.map { $0.formatted(.relative(presentation: .named)) } ?? "Back up now")
+                        }
+                        .disabled(backingUp)
+                        line
+                    }
+                    NavigationLink(value: Page.privacy) { row(cloud.isSignedIn ? "Account and privacy" : "Privacy and data", "") }
                 }
-                .disabled(backingUp)
+                group("Plan") {
+                    Button { if !store.isPremium { paywall = true } } label: {
+                        row(store.isPremium ? "Premium" : "Free plan", store.isPremium ? "Unlimited pieces" : "\(items.count) of \(Store.freeLimit) pieces")
+                    }
+                }
+                if let standing = cloud.standing, standing.reviewer {
+                    group("Only reviewers see this") {
+                        NavigationLink(value: Page.review) { row("Review posts", standing.waiting == 0 ? "All done" : "\(standing.waiting) waiting") }
+                    }
+                }
             }
-            if let standing = cloud.standing, standing.reviewer {
-                line
-                NavigationLink(value: Page.review) { row("Review", standing.waiting == 0 ? "All done" : "\(standing.waiting) waiting") }
-            }
-            line
-            NavigationLink(value: Page.privacy) { row(cloud.isSignedIn ? "Account and privacy" : "Privacy and data", "") }
+            .buttonStyle(.plain)
+            .padding(20)
         }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 16)
-        .background(Color.beige.opacity(0.6), in: RoundedRectangle(cornerRadius: Radius.cabinet))
+        .background(Color.cream)
+        .navigationTitle("Settings")
+        .toolbar(.visible, for: .navigationBar)
+    }
+
+    private func group<C: View>(_ title: String, @ViewBuilder _ rows: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.dm(14, .medium)).foregroundStyle(Color.oak).padding(.leading, 4).accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0, content: rows)
+                .padding(.horizontal, 16)
+                .background(Color.beige.opacity(0.6), in: RoundedRectangle(cornerRadius: Radius.cabinet))
+        }
     }
 
     private var line: some View { Rectangle().fill(Color.tan.opacity(0.4)).frame(height: 1) }
@@ -175,19 +251,6 @@ struct YouView: View {
         }
         .frame(minHeight: 50)
         .contentShape(.rect)
-    }
-
-    private func card<C: View>(_ title: String, detail: String, @ViewBuilder _ content: () -> C) -> some View {
-        VStack(spacing: 10) {
-            HStack {
-                Text(title).font(.dm(16, .semibold)).foregroundStyle(Color.ink)
-                Spacer()
-                Text(detail).font(.dm(13, .medium)).foregroundStyle(Color.oak)
-            }
-            content()
-        }
-        .padding(14)
-        .background(Color.beige.opacity(0.6), in: RoundedRectangle(cornerRadius: Radius.cabinet))
     }
 
     private func backUp() {
@@ -263,6 +326,7 @@ struct PrivacyView: View {
     @Environment(\.modelContext) private var context
     @Environment(Cloud.self) private var cloud
     @Environment(Store.self) private var store
+    @Environment(AppModel.self) private var app
     @AppStorage("onboarded") private var onboarded = false
     @State private var naming = false
     @State private var confirmWipe = false
@@ -325,6 +389,7 @@ struct PrivacyView: View {
                 UserDefaults.standard.removeObject(forKey: Choice.key)
                 for key in [Recap.seenKey, Recap.dayKey] { UserDefaults.standard.removeObject(forKey: key) }
                 Morning.clear()
+                app.adding.discard()
                 cloud.didWipePhone()
                 Task { await cloud.signOut() }
                 onboarded = false
@@ -589,7 +654,7 @@ struct Paywall: View {
             if products.isEmpty {
                 if loaded {
                     #if DEBUG
-                    Text("Premium isn't on sale in this test build. Turn on Premium (testing) in the last row of You to try it.")
+                    Text("Premium isn't on sale in this test build. Turn on Premium (testing) under Settings, Privacy and data, to try it.")
                         .font(.dm(14)).foregroundStyle(Color.oak)
                     #else
                     Text("Premium isn't available yet.").font(.dm(14)).foregroundStyle(Color.oak)

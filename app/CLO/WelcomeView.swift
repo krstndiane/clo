@@ -164,6 +164,7 @@ struct WelcomeView: View {
             }
         } actions: {
             Button(missing.first.map { "Pick \($0.addPhrase) to continue" } ?? "Next") {
+                app.adding.close()
                 seeded.forEach(context.delete)
                 seeded = Sample.pieces.filter { picked.contains($0.asset) }.compactMap { piece in
                     guard let data = UIImage(named: piece.asset)?.pngData() else { return nil }
@@ -182,7 +183,8 @@ struct WelcomeView: View {
                 seeded.forEach(context.delete)
                 seeded = []
                 picked = []
-                app.screen = .add
+                app.screen = .closet
+                app.add()
                 step = 2
             }
             .buttonStyle(.plain)
@@ -249,7 +251,7 @@ struct WelcomeView: View {
     }
 
     private func finish() {
-        if app.screen != .add { app.screen = .today }
+        if !app.adding.isOpen { app.screen = .today }
         withAnimation(.smooth) { onboarded = true }
     }
 }

@@ -325,21 +325,33 @@ struct RecapSheet: View {
     }
 }
 
-/// On You: this month so far, then the finished ones.
+/// On You: this month once something counts, then the finished ones.
 struct RecapRows: View {
     @Query private var wears: [Wear]
     @Query private var items: [Item]
     @Environment(AppModel.self) private var app
+    /// A month shown bigger elsewhere.
+    var hiding: String?
     let onOpen: (String) -> Void
 
     var body: some View {
-        let recaps = Recap.all(wears: wears, items: items, today: app.today)
+        let now = Recap.month(app.today)
+        let recaps = Recap.all(wears: wears, items: items, today: app.today).filter { !$0.outfits.isEmpty && $0.month != hiding }
+        if !recaps.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Your months").font(.dm(17, .semibold)).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
+                rows(recaps, now)
+            }
+        }
+    }
+
+    private func rows(_ recaps: [Recap], _ now: String) -> some View {
         VStack(spacing: 0) {
             ForEach(Array(recaps.enumerated()), id: \.element.month) { i, r in
                 if i > 0 { Rectangle().fill(Color.tan.opacity(0.4)).frame(height: 1) }
                 Button { onOpen(r.month) } label: {
                     HStack(spacing: 8) {
-                        Text(i == 0 ? "\(r.name) so far" : r.month.prefix(4) == recaps[0].month.prefix(4) ? r.name : r.title).font(.dm(15, .medium)).foregroundStyle(Color.ink)
+                        Text(r.month == now ? "\(r.name) so far" : r.month.prefix(4) == now.prefix(4) ? r.name : r.title).font(.dm(15, .medium)).foregroundStyle(Color.ink)
                         Spacer()
                         Text(r.isReady ? "\(r.outfits.count) outfits" : "\(r.outfits.count) of \(Recap.needed) outfits").font(.dm(14)).foregroundStyle(Color.oak)
                         if r.isReady { Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.oak) }

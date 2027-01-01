@@ -26,10 +26,9 @@ struct CLOApp: App {
 
 @Observable
 final class AppModel {
-    enum Screen: Hashable { case today, closet, add, community, you }
+    enum Screen: Hashable { case today, closet, community, you }
     var screen = Screen.today
-    /// Set when another screen sends the person to Add for a missing piece.
-    var addCategory: Category?
+    let adding = Drafts()
     /// The day on the Today rack. Later days are for planning.
     var rackDay = Date.now.startOfDay
     /// The day it was when Today last looked, so midnight can tell a chosen past day from an old today.
@@ -40,11 +39,11 @@ final class AppModel {
     func showToday() {
         rackDay = Date.now.startOfDay
         screen = .today
+        adding.close()
     }
 
     func add(_ category: Category? = nil) {
-        addCategory = category
-        screen = .add
+        adding.open(for: category)
     }
 }
 
@@ -109,7 +108,6 @@ struct MainTabs: View {
             TabView(selection: $app.screen) {
                 Tab(value: .today) { TodayView().toolbarVisibility(.hidden, for: .tabBar) }
                 Tab(value: .closet) { ClosetView().toolbarVisibility(.hidden, for: .tabBar) }
-                Tab(value: .add) { AddView().toolbarVisibility(.hidden, for: .tabBar) }
                 Tab(value: .community) { CommunityView().toolbarVisibility(.hidden, for: .tabBar) }
                 Tab(value: .you) { YouView().toolbarVisibility(.hidden, for: .tabBar) }
             }
@@ -117,13 +115,13 @@ struct MainTabs: View {
             TagBar(entries: [
                 .init(id: .today, title: "Today", icon: "icon-today"),
                 .init(id: .closet, title: "Closet", icon: "icon-closet"),
-                .init(id: .add, title: "Add", icon: "icon-add"),
                 .init(id: .community, title: "Community", icon: "icon-community"),
                 .init(id: .you, title: "You", icon: "icon-profile"),
-            ], selection: $app.screen)
+            ], selection: $app.screen) { app.add() }
             .ignoresSafeArea(.keyboard)
         }
         .background(Color.cream.ignoresSafeArea())
+        .modifier(AddFlow())
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
     }

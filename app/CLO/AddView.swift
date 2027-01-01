@@ -46,83 +46,196 @@ struct Draft: Identifiable {
     }
 }
 
+/// Photos being turned into pieces. It outlives the Add sheet, so closing the sheet loses nothing.
+@Observable
+final class Drafts {
+    var isOpen = false
+    /// Set when a shelf asks for the piece it's missing.
+    private(set) var category: Category?
+    var list: [Draft] = []
+    /// Picked photos that haven't been opened yet.
+    private(set) var coming = 0
+    /// Put in the closet since the sheet opened.
+    private var added: Set<UUID> = []
+    /// Pieces that just came in, for Closet to show.
+    var arrived: Set<UUID> = []
+    /// Photos with a piece already in the closet. Using one of those whole would add that piece twice.
+    private(set) var used: Set<UUID> = []
+    /// Photos are read one at a time. Discarding moves on, so waiting photos don't come back.
+    private var reading: Task<Void, Never>?
+    private var batch = 0
+
+    var isEmpty: Bool { list.isEmpty && coming == 0 }
+    /// Not while the sheet slides away after the last piece.
+    var isAsking: Bool { isEmpty && isOpen }
+
+    func open(for category: Category?) {
+        // Photos still being read keep the kind they were picked for.
+        if isEmpty { self.category = category }
+        isOpen = true
+    }
+
+    /// Leaves without going to Closet.
+    func close() {
+        added = []
+        isOpen = false
+    }
+
+    func discard() {
+        batch += 1
+        (list, coming, category) = ([], 0, nil)
+    }
+
+    /// True when the closet has something new to show.
+    func land() -> Bool {
+        guard !added.isEmpty else { return false }
+        (arrived, added) = (added, [])
+        return true
+    }
+
+    func read(_ picks: [PhotosPickerItem]) {
+        let mine = batch, before = reading
+        coming += picks.count
+        reading = Task {
+            await before?.value
+            for p in picks where mine == batch {
+                let data = try? await p.loadTransferable(type: Data.self)
+                guard mine == batch else { return }
+                coming -= 1
+                if let data { await analyze(data) } else { list.append(Draft(source: Data(), failed: true)) }
+            }
+            if mine == batch { finish() }
+        }
+    }
+
+    func analyze(_ data: Data) async {
+        var d = Draft(source: data)
+        d.category = category
+        list.append(d)
+        await run(d.id)
+    }
+
+    func retry(_ id: Draft.ID) {
+        guard let i = list.firstIndex(where: { $0.id == id }) else { return }
+        list[i].result = nil
+        list[i].failed = false
+        Task { await run(id) }
+    }
+
+    private func run(_ id: Draft.ID) async {
+        guard let source = list.first(where: { $0.id == id })?.source else { return }
+        let photo = await Task.detached(priority: .userInitiated) { Tagger.analyze(source) }.value
+        guard let i = list.firstIndex(where: { $0.id == id }) else { return }
+        guard let photo else { list[i].failed = true; return }
+        guard photo.parts.count > 1 else { list[i].fill(from: photo.whole); return }
+        // The kind chosen before the photo was for one piece, so each part keeps its own guess.
+        let from = list[i].photo
+        list.replaceSubrange(i...i, with: photo.parts.map { part in
+            var d = Draft(source: source, photo: from, whole: photo.whole)
+            d.fill(from: part)
+            return d
+        })
+    }
+
+    func merge(_ photo: UUID) {
+        guard let i = list.firstIndex(where: { $0.photo == photo }), let whole = list[i].whole else { return }
+        var one = Draft(source: list[i].source)
+        one.fill(from: whole)
+        list.replaceSubrange(i...i, with: [one])
+        list.removeAll { $0.photo == photo }
+    }
+
+    func remove(_ id: Draft.ID) {
+        list.removeAll { $0.id == id }
+        finish()
+    }
+
+    /// - Returns: false when the closet is full.
+    func add(_ ids: [Draft.ID], to context: ModelContext, store: Store) -> Bool {
+        defer { finish() }
+        for id in ids {
+            guard let i = list.firstIndex(where: { $0.id == id }), list[i].ready, let data = list[i].imageData, let category = list[i].category else { continue }
+            guard store.canAdd(count: (try? context.fetchCount(FetchDescriptor<Item>())) ?? 0) else { return false }
+            let d = list[i]
+            let item = Item(name: d.name.isEmpty ? category.singular : d.name, category: category, color: d.color,
+                            warmth: d.warmth, closed: d.closed, imageData: data)
+            item.campusOK = d.campusOK
+            context.insert(item)
+            used.insert(d.photo)
+            added.insert(item.id)
+            list.remove(at: i)
+        }
+        return true
+    }
+
+    /// The last piece is in, so the sheet has nothing left to do.
+    private func finish() {
+        guard isEmpty else { return }
+        category = nil
+        if !added.isEmpty { isOpen = false }
+    }
+}
+
+/// The sheet behind every + in the app. It asks for photos, then grows to check them.
+struct AddFlow: ViewModifier {
+    @Environment(AppModel.self) private var app
+    @State private var height: CGFloat = 340
+
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: Bindable(app.adding).isOpen, onDismiss: { if app.adding.land() { app.screen = .closet } }) {
+            AddView(height: $height)
+                .presentationDetents(app.adding.isAsking ? [.height(height)] : [.large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Color.cream)
+        }
+    }
+}
+
 struct AddView: View {
+    @Binding var height: CGFloat
     @Environment(\.modelContext) private var context
     @Environment(AppModel.self) private var app
     @Environment(Store.self) private var store
     @Environment(Cloud.self) private var cloud
     @Query private var items: [Item]
     @State private var picks: [PhotosPickerItem] = []
-    @State private var drafts: [Draft] = []
     @State private var showCamera = false
     @State private var editing: Draft.ID?
     @State private var paywall = false
-    @State private var toast: Toast?
-    /// Photos are read one at a time. Discarding moves on, so waiting photos don't come back.
-    @State private var reading: Task<Void, Never>?
-    @State private var batch = 0
-    /// Photos with a piece already in the closet. Using one of those whole would add that piece twice.
-    @State private var used: Set<UUID> = []
 
+    private var work: Drafts { app.adding }
     private var spotsLeft: Int { Store.freeLimit - items.count }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            ScreenHeader(title: "Add pieces",
-                         subtitle: drafts.isEmpty ? "\(items.count) in your closet" : "Check each one, then add") {
-                if drafts.contains(where: \.ready) {
-                    Button("Add all") { addAll() }.buttonStyle(.pillDark)
+        Group { if work.isAsking { ask } else { review } }
+            .animation(.smooth, value: work.list.map(\.id))
+            .onChange(of: picks) { _, new in
+                guard !new.isEmpty else { return }
+                picks = []
+                work.read(new)
+            }
+            .fullScreenCover(isPresented: $showCamera) {
+                CameraPicker { data in Task { await work.analyze(data) } }.ignoresSafeArea()
+            }
+            .sheet(item: Binding { editing.flatMap { id in work.list.first { $0.id == id } } } set: { editing = $0?.id }) { d in
+                if let i = work.list.firstIndex(where: { $0.id == d.id }) {
+                    DraftDetail(draft: Bindable(work).list[i])
                 }
             }
-            if drafts.isEmpty { landing } else { review }
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 8)
-        .padding(.bottom, 12)
-        .background(Color.cream)
-        .overlay(alignment: .bottom) { ToastView(toast: $toast) }
-        .animation(.smooth, value: toast?.id)
-        .animation(.smooth, value: drafts.map(\.id))
-        .onChange(of: picks) { _, new in
-            guard !new.isEmpty else { return }
-            picks = []
-            let mine = batch, before = reading
-            reading = Task {
-                await before?.value
-                for p in new where mine == batch {
-                    if let data = try? await p.loadTransferable(type: Data.self), mine == batch { await analyze(data) }
-                }
-            }
-        }
-        .fullScreenCover(isPresented: $showCamera) {
-            CameraPicker { data in Task { await analyze(data) } }.ignoresSafeArea()
-        }
-        .sheet(item: Binding { editing.flatMap { id in drafts.first { $0.id == id } } } set: { editing = $0?.id }) { d in
-            if let i = drafts.firstIndex(where: { $0.id == d.id }) {
-                DraftDetail(draft: $drafts[i])
-            }
-        }
-        .sheet(isPresented: $paywall) { Paywall(reason: .limit) }
+            .sheet(isPresented: $paywall) { Paywall(reason: .limit) }
     }
 
-    // MARK: Landing
+    // MARK: Ask for photos
 
-    private var landing: some View {
+    private var ask: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                demo
+                // Until they have added a piece of their own.
+                if !items.contains(where: { !$0.sample }) { demo.padding(.bottom, 4) }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Snap it. CLO cuts it out.").font(.cloHeading).foregroundStyle(Color.walnut)
-                    Text("One piece or a few at once. Lay them flat with space between them.").font(.dm(15)).foregroundStyle(Color.oak)
-                }
-                Text("What are you adding?").font(.dm(15, .semibold)).padding(.top, 2)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        Chip(title: "Not sure", selected: app.addCategory == nil) { app.addCategory = nil }
-                        ForEach(Category.allCases) { c in
-                            Chip(title: c.singular, selected: app.addCategory == c) { app.addCategory = c }
-                        }
-                    }
+                    Text(work.category.map { "Add \($0.addPhrase)" } ?? "Add pieces").font(.cloHeading).foregroundStyle(Color.walnut)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Lay them flat with space between them. A few at once is fine.").font(.dm(15)).foregroundStyle(Color.oak)
                 }
                 VStack(spacing: 10) {
                     if !store.isPremium, spotsLeft <= 5 {
@@ -147,12 +260,13 @@ struct AddView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 4)
             }
-            .padding(.vertical, 6)
+            .padding(.horizontal, 20)
+            .padding(.top, 30)
+            .padding(.bottom, 12)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
-        .contentMargins(.horizontal, 20, for: .scrollContent)
-        .padding(.horizontal, -20)
     }
 
     /// Three pieces laid out in one photo on the left, hung up on the right.
@@ -197,19 +311,27 @@ struct AddView: View {
         .accessibilityHidden(true)
     }
 
-    // MARK: Review list
+    // MARK: Check them
 
     private var review: some View {
-        VStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
+            ScreenHeader(title: "Add pieces", subtitle: "Check each one, then add") {
+                if work.list.contains(where: \.ready) {
+                    Button("Add all") { add(work.list.filter(\.ready).map(\.id)) }.buttonStyle(.pillDark)
+                }
+            }
             ScrollView {
                 VStack(spacing: 12) {
-                    ForEach($drafts) { $d in
-                        if d.whole != nil, drafts.first(where: { $0.photo == d.photo })?.id == d.id { splitNote(d) }
+                    ForEach(Bindable(work).list) { $d in
+                        if d.whole != nil, work.list.first(where: { $0.photo == d.photo })?.id == d.id { splitNote(d) }
                         DraftRow(draft: $d,
                                  onOpen: { editing = d.id },
-                                 onRetry: { retry(d.id) },
-                                 onRemove: { drafts.removeAll { $0.id == d.id } },
-                                 onAdd: { add(d.id) })
+                                 onRetry: { work.retry(d.id) },
+                                 onRemove: { work.remove(d.id) },
+                                 onAdd: { add([d.id]) })
+                    }
+                    if work.coming > 0 {
+                        ProgressView("Opening \(work.coming) \(work.coming == 1 ? "photo" : "photos")…").font(.dm(14)).tint(.walnut).padding(.vertical, 16)
                     }
                 }
             }
@@ -219,92 +341,29 @@ struct AddView: View {
                     Label("More photos", systemImage: "plus")
                 }
                 .buttonStyle(.outline)
-                Button("Discard all") { batch += 1; drafts = [] }.buttonStyle(.outline)
+                Button("Discard all") { work.isOpen = false; work.discard() }.buttonStyle(.outline)
             }
         }
+        .padding(.horizontal, 20)
+        .padding(.top, 24)
+        .padding(.bottom, 12)
     }
+
+    private func add(_ ids: [Draft.ID]) { if !work.add(ids, to: context, store: store) { paywall = true } }
 
     /// Above the first piece of a photo that was split.
     private func splitNote(_ d: Draft) -> some View {
-        let count = drafts.count { $0.photo == d.photo }
+        let count = work.list.count { $0.photo == d.photo }
         return HStack {
             Text(count == 1 ? "1 piece left from this photo" : "\(count) pieces from one photo").font(.dm(15, .semibold)).foregroundStyle(Color.walnut)
             Spacer(minLength: 8)
-            if !used.contains(d.photo) {
-                Button("Use as one piece") { merge(d.photo) }
+            if !work.used.contains(d.photo) {
+                Button("Use as one piece") { work.merge(d.photo) }
                     .font(.dm(14, .medium))
                     .frame(minHeight: Height.tap)
             }
         }
         .padding(.top, 4)
-    }
-
-    // MARK: Work
-
-    private func analyze(_ data: Data) async {
-        var d = Draft(source: data)
-        d.category = app.addCategory
-        drafts.append(d)
-        await run(d.id)
-    }
-
-    private func retry(_ id: Draft.ID) {
-        guard let i = drafts.firstIndex(where: { $0.id == id }) else { return }
-        drafts[i].result = nil
-        drafts[i].failed = false
-        Task { await run(id) }
-    }
-
-    private func run(_ id: Draft.ID) async {
-        guard let source = drafts.first(where: { $0.id == id })?.source else { return }
-        let photo = await Task.detached(priority: .userInitiated) { Tagger.analyze(source) }.value
-        guard let i = drafts.firstIndex(where: { $0.id == id }) else { return }
-        guard let photo else { drafts[i].failed = true; return }
-        guard photo.parts.count > 1 else { drafts[i].fill(from: photo.whole); return }
-        // The kind chosen before the photo was for one piece, so each part keeps its own guess.
-        let from = drafts[i].photo
-        drafts.replaceSubrange(i...i, with: photo.parts.map { part in
-            var d = Draft(source: source, photo: from, whole: photo.whole)
-            d.fill(from: part)
-            return d
-        })
-    }
-
-    private func merge(_ photo: UUID) {
-        guard let i = drafts.firstIndex(where: { $0.photo == photo }), let whole = drafts[i].whole else { return }
-        var one = Draft(source: drafts[i].source)
-        one.fill(from: whole)
-        drafts.replaceSubrange(i...i, with: [one])
-        drafts.removeAll { $0.photo == photo }
-    }
-
-    @discardableResult
-    private func add(_ id: Draft.ID) -> Bool {
-        guard let i = drafts.firstIndex(where: { $0.id == id }), drafts[i].ready, let data = drafts[i].imageData,
-              let category = drafts[i].category else { return false }
-        // Counted fresh: `items` doesn't update while "Add all" is running.
-        guard store.canAdd(count: (try? context.fetchCount(FetchDescriptor<Item>())) ?? items.count) else { paywall = true; return false }
-        let d = drafts[i]
-        let item = Item(name: d.name.isEmpty ? category.singular : d.name, category: category, color: d.color,
-                        warmth: d.warmth, closed: d.closed, imageData: data)
-        item.campusOK = d.campusOK
-        context.insert(item)
-        used.insert(d.photo)
-        drafts.remove(at: i)
-        if drafts.isEmpty {
-            app.addCategory = nil
-            toast = Toast(text: "Added to your closet.")
-        }
-        return true
-    }
-
-    private func addAll() {
-        var added = 0
-        for id in drafts.filter(\.ready).map(\.id) {
-            guard add(id) else { break }
-            added += 1
-        }
-        if added > 0 { toast = Toast(text: added == 1 ? "1 piece added." : "\(added) pieces added.") }
     }
 }
 

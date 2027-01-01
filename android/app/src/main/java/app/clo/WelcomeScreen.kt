@@ -66,11 +66,11 @@ fun WelcomeScreen(app: AppModel) {
     var busy by remember { mutableStateOf(false) }
     var signingIn by rememberSaveable { mutableStateOf(false) }
     fun finish() {
-        if (app.screen != Screen.Add) app.screen = Screen.Today
+        if (!app.adding.isOpen) app.screen = Screen.Today
         app.closet.change { copy(onboarded = true) }
     }
     /** Replaces the starter pieces, so Back then Next doesn't add them twice. */
-    fun seed(pieces: List<Sample>, then: Screen) {
+    fun seed(pieces: List<Sample>) {
         val before = app.closet.data.items
         busy = true
         app.scope.launch {
@@ -78,7 +78,7 @@ fun WelcomeScreen(app: AppModel) {
             busy = false
             if (added == null) { app.toast = Toast(AppModel.NO_SPACE); return@launch }
             app.closet.delete(before)
-            app.screen = then
+            if (pieces.isEmpty()) { app.screen = Screen.Closet; app.add() } else app.showToday()
             step = 2
         }
     }
@@ -96,9 +96,9 @@ fun WelcomeScreen(app: AppModel) {
                 val missing = Category.core.filter { c -> Sample.starter.none { it.category == c && it.name in picked } }
                 StepFrame(1, "Pick pieces like yours", "Pick a top, a bottom, and shoes for your first outfit. Add your own photos anytime.", { step = 0 }, {
                     FilledButton(missing.firstOrNull()?.let { "Pick ${it.addPhrase} to continue" } ?: "Next", {
-                        seed(Sample.starter.filter { it.name in picked }, Screen.Today)
+                        seed(Sample.starter.filter { it.name in picked })
                     }, enabled = missing.isEmpty() && !busy)
-                    TextButton("Skip, I'll add my own", { if (!busy) { picked = emptyList(); seed(emptyList(), Screen.Add) } }, Modifier.fillMaxWidth())
+                    TextButton("Skip, I'll add my own", { if (!busy) { picked = emptyList(); seed(emptyList()) } }, Modifier.fillMaxWidth())
                 }) {
                     Cabinet(Modifier.fillMaxWidth(), radius = Radius.Sheet) {
                         Column(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp, top = 20.dp), Arrangement.spacedBy(6.dp)) {

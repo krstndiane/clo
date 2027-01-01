@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -320,21 +321,25 @@ fun RecapSheet(app: AppModel, month: YearMonth, onClose: () -> Unit) {
     }
 }
 
-/** On You: this month so far, then the finished ones. */
+/** On You: this month once something counts, then the finished ones. [hiding] is a month shown bigger elsewhere. */
 @Composable
-fun RecapRows(app: AppModel, onOpen: (YearMonth) -> Unit) {
+fun RecapRows(app: AppModel, hiding: YearMonth?, onOpen: (YearMonth) -> Unit) {
     val data = app.closet.data
-    val recaps = remember(data.wears, data.items, app.today) { Recap.all(data, app.today) }
-    Column(Modifier.background(CloColor.Beige.copy(alpha = 0.6f), RoundedCornerShape(Radius.Cabinet)).padding(horizontal = Space.L)) {
-        recaps.forEachIndexed { i, r ->
-            if (i > 0) Line()
-            Row(
-                (if (r.isReady) Modifier.press(sink = ROW) { onOpen(r.month) } else Modifier).fillMaxWidth().heightIn(min = 50.dp).padding(vertical = Space.Xs).semantics(mergeDescendants = true) {},
-                Arrangement.spacedBy(Space.S), Alignment.CenterVertically,
-            ) {
-                CloText(if (i == 0) "${r.name} so far" else if (r.month.year == app.today.year) r.name else r.title, CloType.Body.medium)
-                CloText(if (r.isReady) "${r.outfits.size} outfits" else "${r.outfits.size} of ${Recap.NEEDED} outfits", CloType.Label.normal.copy(textAlign = TextAlign.End), CloColor.Oak, Modifier.weight(1f))
-                if (r.isReady) CloIcon(R.drawable.ic_forward, CloColor.Oak, 16.dp)
+    val recaps = remember(data.wears, data.items, app.today) { Recap.all(data, app.today) }.filter { it.outfits.isNotEmpty() && it.month != hiding }
+    if (recaps.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        CloText("Your months", CloType.Button, modifier = Modifier.semantics { heading() })
+        Column(Modifier.background(CloColor.Beige.copy(alpha = 0.6f), RoundedCornerShape(Radius.Cabinet)).padding(horizontal = Space.L)) {
+            recaps.forEachIndexed { i, r ->
+                if (i > 0) Line()
+                Row(
+                    (if (r.isReady) Modifier.press(sink = ROW) { onOpen(r.month) } else Modifier).fillMaxWidth().heightIn(min = 50.dp).padding(vertical = Space.Xs).semantics(mergeDescendants = true) {},
+                    Arrangement.spacedBy(Space.S), Alignment.CenterVertically,
+                ) {
+                    CloText(if (r.month == YearMonth.from(app.today)) "${r.name} so far" else if (r.month.year == app.today.year) r.name else r.title, CloType.Body.medium)
+                    CloText(if (r.isReady) "${r.outfits.size} outfits" else "${r.outfits.size} of ${Recap.NEEDED} outfits", CloType.Label.normal.copy(textAlign = TextAlign.End), CloColor.Oak, Modifier.weight(1f))
+                    if (r.isReady) CloIcon(R.drawable.ic_forward, CloColor.Oak, 16.dp)
+                }
             }
         }
     }

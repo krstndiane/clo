@@ -714,6 +714,7 @@ struct WeekPlanner: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(WeatherStore.self) private var weather
     @AppStorage(DressCode.key) private var codesRaw = DressCode.standard
+    @State private var editing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -725,6 +726,7 @@ struct WeekPlanner: View {
                     ForEach(-2..<7, id: \.self) { i in
                         row(Calendar.current.date(byAdding: .day, value: i, to: Date.now.startOfDay)!, i)
                     }
+                    Button("Edit campus week") { editing = true }.buttonStyle(.outline).padding(.vertical, 16)
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -733,6 +735,17 @@ struct WeekPlanner: View {
         .padding(.top, 24)
         .background(Color.cream)
         .presentationDragIndicator(.visible)
+        .sheet(isPresented: $editing) {
+            ScrollView {
+                VStack(spacing: 14) {
+                    ScreenHeader(title: "Campus week") { Button("Done") { editing = false }.buttonStyle(.pill) }
+                    DressCodeEditor()
+                }
+                .padding(20)
+                .padding(.top, 4)
+            }
+            .background(Color.cream)
+        }
     }
 
     private func row(_ day: Date, _ i: Int) -> some View {

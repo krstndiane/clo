@@ -4,7 +4,13 @@ import Foundation
 /// Neon: email-code sign-in, and the server in `server/`.
 /// The session is a cookie. URLSession keeps it across restarts and stores the renewed one.
 final class Neon {
-    struct User: Codable, Equatable { let id: UUID; let email: String }
+    struct User: Codable, Equatable {
+        let id: UUID
+        let email: String
+        /// Only from Google.
+        var name: String?
+        var image: URL?
+    }
     struct Failure: Error { let status: Int; var body = Data() }
 
     let auth: URL

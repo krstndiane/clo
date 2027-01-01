@@ -327,18 +327,21 @@ val TagBarColor = lerp(CloColor.Beige, CloColor.Cream, 0.45f)
 
 class TagEntry(val title: String, val icon: Int)
 
-/** Bottom navigation: the open tab hangs from a brass rail like a clothes tag. */
+/** Bottom navigation: the open tab hangs from a brass rail like a clothes tag. The + between the tabs is a button, so the tag never stops on it. */
 @Composable
-fun TagBar(entries: List<TagEntry>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) = CapText(1.2f) {
+fun TagBar(entries: List<TagEntry>, selected: Int, onSelect: (Int) -> Unit, onAdd: () -> Unit, modifier: Modifier = Modifier) = CapText(1.2f) {
+    // Tabs after the + stand one place further.
+    fun place(i: Int) = if (i < entries.size / 2) i else i + 1
+    val goal = place(selected)
     val resolver = LocalContext.current.contentResolver; val touch = LocalHapticFeedback.current
-    var x by remember { mutableFloatStateOf(selected.toFloat()) }
+    var x by remember { mutableFloatStateOf(goal.toFloat()) }
     var angle by remember { mutableFloatStateOf(0f) }
     // Speeds of the hook and the swing, kept so a tap mid-swing carries on.
     val speed = remember { floatArrayOf(0f, 0f) }
     // Same spring and pendulum as TagSwing in Theme.swift, 77 points per tab.
     LaunchedEffect(selected) {
         if (Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f) {
-            x = selected.toFloat(); angle = 0f; speed.fill(0f)
+            x = goal.toFloat(); angle = 0f; speed.fill(0f)
             return@LaunchedEffect
         }
         var last = withFrameNanos { it }
@@ -347,21 +350,24 @@ fun TagBar(entries: List<TagEntry>, selected: Int, onSelect: (Int) -> Unit, modi
             val h = min(1 / 30f, (now - last) / 1e9f) / 8
             last = now
             repeat(8) {
-                val push = 230 * (selected - x) * 77 - 27 * speed[0]
+                val push = 230 * (goal - x) * 77 - 27 * speed[0]
                 speed[0] += push * h; x += speed[0] * h / 77
                 speed[1] += (-150 * sin(angle) - 6.5f * speed[1] + push * 0.0105f * cos(angle)) * h
                 angle = (angle + speed[1] * h).coerceIn(-0.5f, 0.5f)
             }
-            if (abs(selected - x) < 0.002f && abs(speed[0]) < 1 && abs(angle) < 0.002f && abs(speed[1]) < 0.01f) break
+            if (abs(goal - x) < 0.002f && abs(speed[0]) < 1 && abs(angle) < 0.002f && abs(speed[1]) < 0.01f) break
         }
-        x = selected.toFloat(); angle = 0f; speed.fill(0f)
+        x = goal.toFloat(); angle = 0f; speed.fill(0f)
     }
-    fun cover(i: Int) = (1 - abs(x - i) * 2).coerceIn(0f, 1f)
+    fun cover(i: Int) = (1 - abs(x - place(i)) * 2).coerceIn(0f, 1f)
     BoxWithConstraints(modifier.fillMaxWidth().background(TagBarColor).height(66.dp)) {
-        val tab = maxWidth / entries.size
+        val tab = maxWidth / (entries.size + 1)
         Box(Modifier.fillMaxWidth().height(7.dp).background(Brush.verticalGradient(WoodTone.Rail)))
         Row {
             entries.forEachIndexed { i, e ->
+                if (i == entries.size / 2) Box(Modifier.size(tab, 66.dp).press(sink = 1f, onClick = onAdd).semantics { contentDescription = "Add pieces" }.padding(top = 12.dp), Alignment.Center) {
+                    Box(Modifier.size(48.dp, 46.dp).background(CloColor.Tan.copy(alpha = 0.5f), RoundedCornerShape(Radius.Button)), Alignment.Center) { CloIcon(R.drawable.ic_plus_bold, CloColor.Walnut, 28.dp) }
+                }
                 Box(Modifier.size(tab, 66.dp)
                     .clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { if (i != selected) touch.performHapticFeedback(HapticFeedbackType.SegmentTick); onSelect(i) }
                     .clearAndSetSemantics { contentDescription = e.title; this.selected = i == selected }) {
