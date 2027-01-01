@@ -159,29 +159,32 @@ object Stylist {
         options: List<Item> = emptyList(), picked: Boolean = false, onScreen: Boolean = false,
     ): String {
         if (onlyBlocked) return "Only pairs you skipped are left."
-        val end = if (code == DressCode.Campus) ", OK for campus." else "."
+        val campus = code == DressCode.Campus
+        val end = if (campus) ", OK for campus." else "."; val tail = if (campus) " OK for campus." else ""
+        // Today has room for how it feels. The reminder is read without the clothes next to it.
+        val feels = if (onScreen && weather != null) "${weather.feelsText}. " else ""
         val main = outfit[Category.Dress] ?: outfit[Category.Top]
         val word = if (Category.Dress in outfit) "dress" else "top"
         if (weather != null) {
             weather.rainText?.let {
                 val closed = outfit[Category.Shoes]?.closed == true
                 if (!onScreen) return if (closed) "$it. Closed shoes may help." else "$it. Bring an umbrella."
-                return (if (closed) "Closed shoes for the rain" else "Bring an umbrella") + end
+                return "${weather.feelsText} with ${it.lowerFirst}" + (if (closed) ", so closed shoes." else ". Bring an umbrella.") + tail
             }
             if (weather.isHot && main != null) {
-                if (main.warmth == Warmth.Light) return "Light $word for the heat$end"
-                if (options.none { it.category == main.category && it.warmth < main.warmth }) return "Your lightest $word for the heat$end"
-                if (picked) return "This $word may feel warm. Swipe for a lighter one."
+                if (main.warmth == Warmth.Light) return if (onScreen) "${feels}This $word is light${if (campus) " and OK for campus" else " enough for the heat"}." else "Light $word for the heat$end"
+                if (options.none { it.category == main.category && it.warmth < main.warmth }) return if (onScreen) "${feels}This is your lightest $word$end" else "Your lightest $word for the heat$end"
+                if (picked) return "${feels}This $word may be too warm."
             }
-            if (weather.isCool && (Category.Jacket in outfit || main?.warmth == Warmth.Warm)) return "Warm layer for a cool day$end"
+            if (weather.isCool && (Category.Jacket in outfit || main?.warmth == Warmth.Warm)) return if (onScreen) "${weather.feelsText}, so a warm layer.$tail" else "Warm layer for a cool day$end"
         }
-        if (code == DressCode.Campus) return if (onScreen) "All OK for campus." else "Campus rules today. Closed shoes, campus-OK pieces."
+        if (code == DressCode.Campus) return if (onScreen) "${feels}All OK for campus." else "Campus rules today. Closed shoes, campus-OK pieces."
         // In order, so the reminder and Today name the same piece.
         Category.entries.mapNotNull { outfit[it] }.find { p -> p.lastWorn?.let { today.millis - it > 14 * DAY } ?: false }
-            ?.let { return "You haven't worn the ${it.name.lowerFirst} in a while." }
+            ?.let { return "${feels}You haven't worn the ${it.name.lowerFirst} in a while." }
         val a = main?.tones?.firstOrNull(); val b = (outfit[Category.Bottom] ?: outfit[Category.Shoes])?.tones?.firstOrNull()
-        if (a != null && b != null && a != b && Tone.match(listOf(a), listOf(b)) >= 0.25) return "${a.name} and ${b.name.lowercase()} go well together."
-        return "Here is an idea for today."
+        if (a != null && b != null && a != b && Tone.match(listOf(a), listOf(b)) >= 0.25) return "$feels${a.name} and ${b.name.lowercase()} go well together."
+        return if (onScreen) "${feels}Here is an idea for you." else "Here is an idea for today."
     }
 
     /** Small per-day tiebreak so the base outfit changes day to day. */

@@ -185,30 +185,32 @@ enum Stylist {
                        options: [Item] = [], picked: Bool = false, onScreen: Bool = false) -> String {
         if onlyBlocked { return "Only pairs you skipped are left." }
         let main = outfit[.dress] ?? outfit[.top], word = outfit[.dress] != nil ? "dress" : "top"
-        let end = code == .campus ? ", OK for campus." : "."
+        let campus = code == .campus, end = campus ? ", OK for campus." : ".", tail = campus ? " OK for campus." : ""
+        // Today has room for how it feels. The reminder is read without the clothes next to it.
+        let feels = onScreen ? weather.map { $0.feelsText + ". " } ?? "" : ""
         if let w = weather {
             if let rain = w.rainText {
                 let closed = outfit[.shoes]?.closed == true
                 if !onScreen { return closed ? "\(rain). Closed shoes may help." : "\(rain). Bring an umbrella." }
-                return (closed ? "Closed shoes for the rain" : "Bring an umbrella") + end
+                return "\(w.feelsText) with \(rain.lowercasedFirst)" + (closed ? ", so closed shoes." : ". Bring an umbrella.") + tail
             }
             if w.isHot, let main {
-                if main.warmth == .light { return "Light \(word) for the heat" + end }
+                if main.warmth == .light { return onScreen ? feels + "This \(word) is light\(campus ? " and OK for campus" : " enough for the heat")." : "Light \(word) for the heat" + end }
                 let lighter = options.contains { $0.category == main.category && $0.warmth < main.warmth }
-                if !lighter { return "Your lightest \(word) for the heat" + end }
-                if picked { return "This \(word) may feel warm. Swipe for a lighter one." }
+                if !lighter { return onScreen ? feels + "This is your lightest \(word)" + end : "Your lightest \(word) for the heat" + end }
+                if picked { return feels + "This \(word) may be too warm." }
             }
-            if w.isCool, outfit[.jacket] != nil || main?.warmth == .warm { return "Warm layer for a cool day" + end }
+            if w.isCool, outfit[.jacket] != nil || main?.warmth == .warm { return onScreen ? "\(w.feelsText), so a warm layer." + tail : "Warm layer for a cool day" + end }
         }
-        if code == .campus { return onScreen ? "All OK for campus." : "Campus rules today. Closed shoes, campus-OK pieces." }
+        if code == .campus { return onScreen ? feels + "All OK for campus." : "Campus rules today. Closed shoes, campus-OK pieces." }
         // In order, so the reminder and Today name the same piece.
         if let rested = Category.allCases.compactMap({ outfit[$0] }).first(where: { ($0.lastWorn.map { today.timeIntervalSince($0) > 14 * 86_400 }) ?? false }) {
-            return "You haven't worn the \(rested.name.lowercasedFirst) in a while."
+            return feels + "You haven't worn the \(rested.name.lowercasedFirst) in a while."
         }
         if let a = main?.tones.first, let b = (outfit[.bottom] ?? outfit[.shoes])?.tones.first, a != b, Tone.match([a], [b]) >= 0.25 {
-            return "\(a.name) and \(b.name.lowercased()) go well together."
+            return feels + "\(a.name) and \(b.name.lowercased()) go well together."
         }
-        return "Here is an idea for today."
+        return onScreen ? feels + "Here is an idea for you." : "Here is an idea for today."
     }
 
     /// Small per-day tiebreak so the base outfit changes day to day.

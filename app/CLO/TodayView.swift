@@ -88,7 +88,7 @@ struct TodayView: View {
     var body: some View {
         let rack = rack(), outfit = rack.outfit
         VStack(alignment: .leading, spacing: 12) {
-            header
+            header(rack)
             if isToday, let news = Recap.fresh(wears: wears, items: items, seen: recapSeen) {
                 RecapNews(recap: news, onOpen: { recap = news.month }, onClose: { recapSeen = news.month })
             }
@@ -99,13 +99,9 @@ struct TodayView: View {
                     if code == .uniform { uniform } else { rows(rack) }
                 }
                 if code != .uniform {
-                    ExtrasStrip(outfit: outfit, choices: rack.choices,
-                                onDress: { switchDress(rack) },
-                                onPick: { choose($0, in: rack) },
-                                onLeaveOut: { leaveOut($0, in: rack) })
-                    caption(rack)
+                    strip(rack)
                     if outfit.isEmpty {
-                        Button("Add your first piece") { app.add() }.buttonStyle(.filled)
+                        Button(items.isEmpty ? "Add your first piece" : "Add pieces") { app.add() }.buttonStyle(.filled)
                     } else {
                         actions(rack)
                     }
@@ -144,36 +140,55 @@ struct TodayView: View {
 
     // MARK: Parts
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            if !isToday {
-                RoundIcon(systemName: "chevron.left", label: "Back to today") { app.rackDay = today }
-            }
-            Button { planning = true } label: {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(isYesterday ? "Yesterday" : selected.formatted(.dateTime.weekday(.wide)))
-                        .font(.dm(30, .bold, relativeTo: .largeTitle)).foregroundStyle(Color.walnut)
-                    HStack(spacing: 4) {
-                        if isToday, !typeSize.isAccessibilitySize { Image(systemName: "calendar") }
-                        Text(selected.formatted(isYesterday ? .dateTime.weekday(.abbreviated).month(.abbreviated).day() : .dateTime.month(.abbreviated).day()) + (isPast ? "" : " · \(code.title)"))
-                            .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+    private func header(_ rack: Rack) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                if !isToday {
+                    Button { app.rackDay = today } label: {
+                        HStack(spacing: 4) { Image(systemName: "chevron.left").imageScale(.small); Text("Today") }
+                            .font(.dm(13, .semibold)).foregroundStyle(Color.walnut)
+                            .padding(.horizontal, 10)
+                            .frame(minHeight: 28)
+                            .background(Color.beige, in: .capsule)
+                            .frame(minHeight: Height.tap)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .fixedSize()
+                    .accessibilityLabel("Back to today")
+                }
+                Button { planning = true } label: {
+                    HStack(spacing: 5) {
+                        Text(dayLine).lineLimit(typeSize.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.75)
                         if isToday { Image(systemName: "chevron.right").imageScale(.small) }
                     }
-                    .font(.dm(13, .medium)).foregroundStyle(Color.oak)
+                    .font(.dm(14, .medium)).foregroundStyle(Color.oak)
+                    .frame(minHeight: Height.tap)
+                    .contentShape(.rect)
                 }
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .contentShape(.rect)
+                .buttonStyle(.plain)
+                .allowsHitTesting(isToday)
+                .accessibilityLabel("\(isToday ? "Today, " : "")\(selected.formatted(.dateTime.weekday(.wide).month(.wide).day()))\(isPast ? "" : ", \(code.title)")")
+                .accessibilityHint(isToday ? "Opens your week" : "")
+                .accessibilityRemoveTraits(isToday ? [] : .isButton)
+                Spacer(minLength: 0)
+                if !isPast { WeatherChip(day: selected) }
             }
-            .buttonStyle(.plain)
-            .allowsHitTesting(isToday)
-            .accessibilityLabel("\(isToday ? "Today, " : "")\(selected.formatted(.dateTime.weekday(.wide).month(.wide).day()))\(isPast ? "" : ", \(code.title)")")
-            .accessibilityHint(isToday ? "Opens your week" : "")
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityRemoveTraits(isToday ? [] : .isButton)
-            Spacer(minLength: 0)
-            if !isPast { WeatherChip(day: selected) }
+            // Easy to tap, without the space that would take.
+            .padding(.vertical, -8)
+            Text(headline(rack))
+                .font(.dm(24, .bold, relativeTo: .title2)).foregroundStyle(Color.walnut)
+                // Two lines even when one is enough, so the rack doesn't resize with every shuffle.
+                .lineLimit(typeSize.isAccessibilitySize ? 4 : 2, reservesSpace: !typeSize.isAccessibilitySize)
+                .minimumScaleFactor(0.8)
+                .accessibilityAddTraits(.isHeader)
         }
+    }
+
+    private var dayLine: String {
+        if isYesterday { return "Yesterday, \(selected.formatted(.dateTime.month(.abbreviated).day()))" }
+        let day = selected.formatted(.dateTime.weekday(isToday ? .wide : .abbreviated).month(.abbreviated).day())
+        return isPast ? day : "\(day) · \(code.title)"
     }
 
     /// A dress takes the space of a top and a bottom, so shoes stay put.
@@ -200,7 +215,6 @@ struct TodayView: View {
     private var uniform: some View {
         VStack(spacing: 8) {
             Text("Uniform day").font(.cloHeading).foregroundStyle(Color.walnut)
-            Text(isPast ? "Nothing to log." : "Nothing to pick. Enjoy the easy morning.").font(.dm(15)).multilineTextAlignment(.center)
             Button(isPast ? "I wore something else" : "Pick an outfit anyway") { withAnimation(.smooth) { anyway = true } }
                 .buttonStyle(.pill)
                 .padding(.top, 6)
@@ -210,57 +224,51 @@ struct TodayView: View {
         .padding(24)
     }
 
-    private func caption(_ rack: Rack) -> some View {
-        let outfit = rack.outfit, pieces = Category.allCases.compactMap { outfit[$0] }
-        return VStack(alignment: .leading, spacing: 6) {
-            if pieces.isEmpty {
-                Text("Add a top, a bottom and shoes").font(.dm(17, .semibold))
-                Text("Your first outfit is three pieces away.").font(.dm(14)).foregroundStyle(Color.oak)
-            } else {
-                Text(reason(rack))
-                    .font(.dm(17, .semibold)).foregroundStyle(Color.walnut)
-                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-                    .minimumScaleFactor(0.8)
-                // Icons alone when the words don't fit.
-                ViewThatFits(in: .horizontal) {
-                    extras(rack, pieces).labelStyle(.tight)
-                    extras(rack, pieces).labelStyle(.iconOnly)
-                }
+    /// The dress, jacket and bag, then the small things to do with this outfit.
+    @ViewBuilder
+    private func strip(_ rack: Rack) -> some View {
+        let strip = ExtrasStrip(outfit: rack.outfit, choices: rack.choices,
+                                onDress: { switchDress(rack) },
+                                onPick: { choose($0, in: rack) },
+                                onLeaveOut: { leaveOut($0, in: rack) })
+        let skips = !isPast && rack.outfit.keys.count(where: { $0 != .bag }) > 1, undo = isToday && !history.isEmpty
+        if !strip.isEmpty || skips || undo {
+            // A full closet gives up Undo's word, then the names of pieces that have a picture.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { strip; more(rack, skips: skips, undo: undo, words: strip.isEmpty).labelStyle(.tight) }
+                HStack(spacing: 8) { strip; more(rack, skips: skips, undo: undo, words: strip.isEmpty).labelStyle(.iconOnly) }
+                HStack(spacing: 8) { strip.narrow; more(rack, skips: skips, undo: undo, words: strip.isEmpty).labelStyle(.iconOnly) }
+            }
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        }
+    }
+
+    @ViewBuilder
+    private func more(_ rack: Rack, skips: Bool, undo: Bool, words: Bool) -> some View {
+        if skips, words { skipMenu(rack) { Text("Skip a pair") } }
+        if words { Spacer(minLength: 0) }
+        if undo {
+            Button { goBack() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
                 .buttonStyle(.pill)
-                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                // Keeps the rack from resizing between days.
-                .frame(minHeight: Height.tap)
-            }
+                .accessibilityLabel("Previous outfit")
+                .transition(.scale.combined(with: .opacity))
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        if skips, !words { skipMenu(rack) { Image(systemName: "ellipsis").frame(minWidth: 20) }.accessibilityLabel("Skip a pair") }
     }
 
-    private func extras(_ rack: Rack, _ pieces: [Item]) -> some View {
-        HStack(spacing: 8) {
-            if isPast { Text("Swipe or shuffle until it matches.").font(.dm(14)).foregroundStyle(Color.oak) }
-            if !isPast, pieces.count(where: { $0.category != .bag }) > 1 { skipMenu(rack) }
-            if isToday, !history.isEmpty {
-                Button { goBack() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
-                    .accessibilityLabel("Previous outfit")
-                    .transition(.scale.combined(with: .opacity))
-            }
-            Spacer(minLength: 0)
-            if isToday {
-                let saved = isSaved(rack.outfit)
-                Button { toggleSave(rack) } label: {
-                    Label { Text(saved ? "Saved" : "Save") } icon: { Image(saved ? "icon-saved-fill" : "icon-saved").resizable().scaledToFit().frame(height: 18) }
-                }
-                .accessibilityLabel(saved ? "Remove from looks" : "Save this look")
-            }
+    private func headline(_ rack: Rack) -> String {
+        if !logged.isEmpty {
+            let more = logged.count - 1
+            return more < 1 ? "You wore this." : "You wore this, and \(more) more."
         }
-    }
-
-    private func reason(_ rack: Rack) -> String {
-        if isPast { return "What did you wear?" }
+        if code == .uniform { return isPast ? "Nothing to log." : "Nothing to pick. Enjoy the easy morning." }
+        if rack.outfit.isEmpty, code == .campus, !items.isEmpty { return "Nothing in your closet is OK for campus yet." }
+        if rack.outfit.isEmpty { return "Add a top, a bottom and shoes for your first outfit." }
+        if isPast { return "What did you wear?" + (canShuffle(rack) ? " Swipe until it matches." : "") }
         if showsPlan {
-            let off = rack.outfit.values.first { p in !rack.choices.contains { $0.id == p.id } }
+            let off = Category.allCases.compactMap { rack.outfit[$0] }.first { p in !rack.choices.contains { $0.id == p.id } }
             if let off { return "Campus rules: check the \(off.name.lowercasedFirst)." }
-            return "Planned for \(selected.formatted(.dateTime.weekday(.wide)))."
+            return "Planned for \(selected.formatted(.dateTime.weekday(.wide)))." + (dayWeather.map { " \($0.rainText ?? $0.feelsText)." } ?? "")
         }
         let picked = swiped != nil && swiped == (rack.outfit[.dress] ?? rack.outfit[.top])?.id
         return Stylist.reason(rack.outfit, weather: dayWeather, today: today, code: code, onlyBlocked: rack.onlyBlocked,
@@ -268,32 +276,29 @@ struct TodayView: View {
     }
 
     /// The pairs showing now. Bags are left out: nobody skips an outfit over a tote.
-    private func skipMenu(_ rack: Rack) -> some View {
+    private func skipMenu(_ rack: Rack, @ViewBuilder label: () -> some View) -> some View {
         let worn = Category.allCases.filter { $0 != .bag }.compactMap { rack.outfit[$0] }
         let pairs = worn.enumerated().flatMap { i, a in worn.dropFirst(i + 1).map { (a, $0) } }
         return Menu {
-            Section("Stop suggesting together") {
+            Section("Skip a pair from now on") {
                 ForEach(Array(pairs.enumerated()), id: \.offset) { _, pair in
                     Button("\(pair.0.name) + \(pair.1.name.lowercasedFirst)") { skip(pair.0, pair.1, in: rack) }
                 }
             }
-        } label: { Text("Skip a pair") }
+        } label: { label() }
             .menuStyle(.button)
+            .buttonStyle(.pill)
     }
 
     /// A past day that is logged: exactly what was worn, and a way to take it back.
     @ViewBuilder
     private func diary(_ entry: Wear) -> some View {
-        let pieces = entry.itemIDs.compactMap { id in items.first { $0.id == id } }, more = logged.count - 1
+        let pieces = entry.itemIDs.compactMap { id in items.first { $0.id == id } }
         Cabinet {
             if pieces.isEmpty { Text("These clothes were deleted.").font(.dm(15)).foregroundStyle(Color.walnut).padding(14).background(Color.cream, in: .capsule) }
             else { MiniLook(pieces: pieces).padding(24).accessibilityHidden(true) }
         }
-        VStack(alignment: .leading, spacing: 2) {
-            Text(more > 0 ? "You wore this, and \(more) more." : "You wore this.").font(.dm(17, .semibold)).foregroundStyle(Color.walnut)
-            Text(names(pieces)).font(.dm(14)).foregroundStyle(Color.oak).fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        Text(names(pieces)).font(.dm(14)).foregroundStyle(Color.oak).fixedSize(horizontal: false, vertical: true)
         Button("Remove") { unlog(entry, pieces) }.buttonStyle(.outline)
     }
 
@@ -301,9 +306,12 @@ struct TodayView: View {
         let outfit = rack.outfit
         let ids = Set(outfit.values.map(\.id)), key = Plan.key(today), worn = wears.contains { $0.isFor(ids, on: key) }
         return HStack(spacing: 10) {
-            Button { shuffle(rack) } label: { Label("Shuffle", image: "icon-shuffle") }
+            Button { shuffle(rack) } label: {
+                ViewThatFits(in: .horizontal) { Label("Shuffle", image: "icon-shuffle").fixedSize(); Image("icon-shuffle") }
+            }
+                .accessibilityLabel("Shuffle")
                 .buttonStyle(.outline)
-                .containerRelativeFrame(.horizontal) { w, _ in (w - 50) * 0.4 }
+                .containerRelativeFrame(.horizontal) { w, _ in isToday ? (w - 112) * 0.43 : (w - 50) * 0.4 }
                 .disabled(!canShuffle(rack))
             if isPast {
                 Button("I wore this") { log(rack) }.buttonStyle(.filled)
@@ -314,6 +322,13 @@ struct TodayView: View {
                 .buttonStyle(.filled)
                 .disabled(worn)
                 .opacity(worn ? 0.7 : 1)
+                let saved = isSaved(outfit)
+                Button { toggleSave(rack) } label: {
+                    Image(saved ? "icon-saved-fill" : "icon-saved").resizable().scaledToFit().frame(height: 20)
+                }
+                .buttonStyle(.outline)
+                .frame(width: Height.button)
+                .accessibilityLabel(saved ? "Remove from looks" : "Save this look")
             } else if showsPlan, let plan {
                 Button("Clear plan") {
                     context.delete(plan)
@@ -667,11 +682,17 @@ struct ExtrasStrip: View {
     let onPick: (Item) -> Void
     let onLeaveOut: (Category) -> Void
 
+    /// What is on shows as its picture alone.
+    private(set) var isNarrow = false
+    var narrow: Self { var s = self; s.isNarrow = true; return s }
+    private var dress: Bool { has(.dress) && (has(.top) || has(.bottom)) }
+    private var extras: [Category] { Category.extras.filter(has) }
+    var isEmpty: Bool { !dress && extras.isEmpty }
+
     private func has(_ c: Category) -> Bool { outfit[c] != nil || choices.contains { $0.category == c } }
 
     var body: some View {
-        let dress = has(.dress) && (has(.top) || has(.bottom)), extras = Category.extras.filter(has)
-        if dress || !extras.isEmpty {
+        if !isEmpty {
             HStack(spacing: 8) {
                 if dress {
                     let on = outfit[.dress] != nil
@@ -684,7 +705,6 @@ struct ExtrasStrip: View {
                 }
                 ForEach(extras) { menu($0) }
             }
-            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         }
     }
 
@@ -699,12 +719,13 @@ struct ExtrasStrip: View {
             }
         } label: {
             HStack(spacing: 6) {
-                if let current, let ui = ItemImages.image(for: current) {
+                let ui = current.flatMap { ItemImages.image(for: $0) }
+                if let ui {
                     Image(uiImage: ui).resizable().scaledToFit().frame(width: 28, height: 32)
-                } else {
+                } else if !isNarrow {
                     Image(systemName: "plus").font(.system(size: 12, weight: .semibold))
                 }
-                Text(c.singular)
+                if !isNarrow || ui == nil { Text(c.singular) }
             }
             .modifier(StripPill(on: false))
         }
@@ -843,25 +864,16 @@ struct WeatherChip: View {
                 ForEach(WeatherStore.Mode.allCases) { Text($0.rawValue).tag($0) }
             }
         } label: {
-            HStack(spacing: 9) {
-                Image(systemName: w?.symbol ?? "cloud.sun").font(.system(size: 19, weight: .medium))
-                if let w {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(w.degrees).font(.dm(16, .semibold))
-                        Text(w.rainText ?? w.feelsText).font(.dm(12, .medium))
-                    }
-                } else {
-                    Text(weather.loading ? "…" : "Set weather")
-                }
+            HStack(spacing: 6) {
+                Image(systemName: w?.symbol ?? "cloud.sun").font(.system(size: 17, weight: .medium))
+                Text(w?.degrees ?? (weather.loading ? "…" : "Set weather"))
             }
-            .font(.dm(13, .semibold))
+            .font(.dm(16, .semibold))
             .foregroundStyle(Color.walnut)
-            .padding(.horizontal, 15)
-            .padding(.vertical, 4)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
-            .frame(minHeight: Height.tap)
-            .background(Color.beige, in: Capsule())
+            .frame(minWidth: Height.tap, minHeight: Height.tap, alignment: .trailing)
+            .contentShape(.rect)
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
         }
         .accessibilityLabel("Weather: \(w?.summary ?? "not set"). Change")

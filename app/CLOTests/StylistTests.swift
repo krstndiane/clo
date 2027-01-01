@@ -60,15 +60,15 @@ struct StylistTests {
         func why(_ top: Item, _ w: Weather, _ code: DressCode = .free, shoes: Item? = nil, from options: [Item] = [], picked: Bool = false) -> String {
             Stylist.reason([.top: top, .bottom: jeans, .shoes: shoes ?? loafers], weather: w, today: today, code: code, options: options, picked: picked, onScreen: true)
         }
-        #expect(why(tee, hot) == "Light top for the heat.")
-        #expect(why(tee, hot, .campus) == "Light top for the heat, OK for campus.")
-        #expect(why(knit, hot, from: [tee, knit], picked: true) == "This top may feel warm. Swipe for a lighter one.")
-        #expect(why(knit, hot, from: [knit, jeans]) == "Your lightest top for the heat.")
-        #expect(why(knit, hot, from: [tee, knit]) == "Here is an idea for today.")
-        #expect(why(tee, rain, .campus) == "Closed shoes for the rain, OK for campus.")
-        #expect(why(tee, rain, shoes: sandals) == "Bring an umbrella.")
-        #expect(why(item("Wool", .top, .warm), cool) == "Warm layer for a cool day.")
-        #expect(why(tee, mild, .campus) == "All OK for campus.")
+        #expect(why(tee, hot) == "Feels like 39°. This top is light enough for the heat.")
+        #expect(why(tee, hot, .campus) == "Feels like 39°. This top is light and OK for campus.")
+        #expect(why(knit, hot, from: [tee, knit], picked: true) == "Feels like 39°. This top may be too warm.")
+        #expect(why(knit, hot, from: [knit, jeans]) == "Feels like 39°. This is your lightest top.")
+        #expect(why(knit, hot, from: [tee, knit]) == "Feels like 39°. Here is an idea for you.")
+        #expect(why(tee, rain, .campus) == "Feels like 33° with rain likely, so closed shoes. OK for campus.")
+        #expect(why(tee, rain, shoes: sandals) == "Feels like 33° with rain likely. Bring an umbrella.")
+        #expect(why(item("Wool", .top, .warm), cool) == "Feels like 18°, so a warm layer.")
+        #expect(why(tee, mild, .campus) == "Feels like 27°. All OK for campus.")
         #expect(Stylist.reason([.top: tee, .shoes: loafers], weather: mild, today: today, code: .campus).hasPrefix("Campus rules today."))
     }
 
