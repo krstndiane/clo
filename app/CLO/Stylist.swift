@@ -41,7 +41,7 @@ enum Stylist {
         var s = 0.0
         if let w = weather, item.category != .bag {
             if w.isHot {
-                s += [.light: 2, .medium: 0.5, .warm: -2][item.warmth]!
+                s += [.light: 2.5, .medium: 0.5, .warm: -2][item.warmth]!
             } else if w.isCool {
                 s += [.light: -1, .medium: 0.5, .warm: 1.5][item.warmth]!
             }
@@ -176,19 +176,31 @@ enum Stylist {
         return (r.outfits[shuffle % r.outfits.count].compactMapValues { byID[$0] }, r.onlyBlocked)
     }
 
-    static func reason(_ outfit: [Category: Item], weather: Weather?, today: Date, code: DressCode = .free, onlyBlocked: Bool = false) -> String {
+    /// Why this outfit works. It never argues with CLO's own pick.
+    /// - Parameters:
+    ///   - options: what could be worn instead.
+    ///   - picked: the person chose the top or dress, not CLO.
+    ///   - onScreen: the weather is already showing next to this line. In the reminder it isn't.
+    static func reason(_ outfit: [Category: Item], weather: Weather?, today: Date, code: DressCode = .free, onlyBlocked: Bool = false,
+                       options: [Item] = [], picked: Bool = false, onScreen: Bool = false) -> String {
         if onlyBlocked { return "Only pairs you skipped are left." }
-        if code == .campus, weather?.rainText == nil { return "Campus rules today. Closed shoes, campus-OK pieces." }
         let main = outfit[.dress] ?? outfit[.top], word = outfit[.dress] != nil ? "dress" : "top"
+        let end = code == .campus ? ", OK for campus." : "."
         if let w = weather {
             if let rain = w.rainText {
-                return outfit[.shoes]?.closed == true ? "\(rain). Closed shoes may help." : "\(rain). Bring an umbrella."
+                let closed = outfit[.shoes]?.closed == true
+                if !onScreen { return closed ? "\(rain). Closed shoes may help." : "\(rain). Bring an umbrella." }
+                return (closed ? "Closed shoes for the rain" : "Bring an umbrella") + end
             }
-            if w.isHot {
-                return main?.warmth == .light ? "Light \(word) for the heat." : "Hot today. A light \(word) would help."
+            if w.isHot, let main {
+                if main.warmth == .light { return "Light \(word) for the heat" + end }
+                let lighter = options.contains { $0.category == main.category && $0.warmth < main.warmth }
+                if !lighter { return "Your lightest \(word) for the heat" + end }
+                if picked { return "This \(word) may feel warm. Swipe for a lighter one." }
             }
-            if w.isCool, outfit[.jacket] != nil || main?.warmth == .warm { return "Cooler today. A warm layer helps." }
+            if w.isCool, outfit[.jacket] != nil || main?.warmth == .warm { return "Warm layer for a cool day" + end }
         }
+        if code == .campus { return onScreen ? "All OK for campus." : "Campus rules today. Closed shoes, campus-OK pieces." }
         // In order, so the reminder and Today name the same piece.
         if let rested = Category.allCases.compactMap({ outfit[$0] }).first(where: { ($0.lastWorn.map { today.timeIntervalSince($0) > 14 * 86_400 }) ?? false }) {
             return "You haven't worn the \(rested.name.lowercasedFirst) in a while."

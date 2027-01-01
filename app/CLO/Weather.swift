@@ -23,8 +23,11 @@ nonisolated struct Weather: Codable, Equatable, Sendable {
         return rainAt <= .now ? "Rain now" : "Rain at \(rainAt.formatted(.dateTime.hour()))"
     }
 
+    var degrees: String { "\(Int(tempC.rounded()))°" }
+    var feelsText: String { "Feels like \(Int(feelsC.rounded()))°" }
+
     var summary: String {
-        var parts = ["\(Int(tempC.rounded()))°"]
+        var parts = [degrees, feelsText]
         if humidity >= 70 { parts.append("Humid") }
         if let rainText { parts.append(rainText) }
         if let place { parts.append(place) }

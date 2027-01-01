@@ -20,6 +20,8 @@ struct TodayView: View {
     @State private var draft: Choice?
     @State private var draftShuffle = 0
     @State private var history: [(ids: Stylist.Outfit, without: Set<Category>)] = []
+    /// The piece the person swiped to last. Changing the shoes holds CLO's top too, so the choice alone can't tell.
+    @State private var swiped: UUID?
     @State private var anyway = false
     @State private var planning = false
     @State private var toast: Toast?
@@ -124,6 +126,7 @@ struct TodayView: View {
         .onChange(of: selected) {
             draftShuffle = 0
             draft = nil
+            swiped = nil
             anyway = false
         }
         .task { await weather.refresh() }
@@ -146,18 +149,30 @@ struct TodayView: View {
             if !isToday {
                 RoundIcon(systemName: "chevron.left", label: "Back to today") { app.rackDay = today }
             }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(isToday ? "Today" : isYesterday ? "Yesterday" : selected.formatted(.dateTime.weekday(.wide)))
-                    .font(.dm(30, .bold, relativeTo: .largeTitle)).foregroundStyle(Color.walnut)
-                    .accessibilityAddTraits(.isHeader)
-                Text(selected.formatted(isToday || isYesterday ? .dateTime.weekday(.abbreviated).month(.abbreviated).day() : .dateTime.month(.abbreviated).day()) + (isPast ? "" : " · \(code.title)"))
+            Button { planning = true } label: {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(isYesterday ? "Yesterday" : selected.formatted(.dateTime.weekday(.wide)))
+                        .font(.dm(30, .bold, relativeTo: .largeTitle)).foregroundStyle(Color.walnut)
+                    HStack(spacing: 4) {
+                        if isToday, !typeSize.isAccessibilitySize { Image(systemName: "calendar") }
+                        Text(selected.formatted(isYesterday ? .dateTime.weekday(.abbreviated).month(.abbreviated).day() : .dateTime.month(.abbreviated).day()) + (isPast ? "" : " · \(code.title)"))
+                            .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                        if isToday { Image(systemName: "chevron.right").imageScale(.small) }
+                    }
                     .font(.dm(13, .medium)).foregroundStyle(Color.oak)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .contentShape(.rect)
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
+            .buttonStyle(.plain)
+            .allowsHitTesting(isToday)
+            .accessibilityLabel("\(isToday ? "Today, " : "")\(selected.formatted(.dateTime.weekday(.wide).month(.wide).day()))\(isPast ? "" : ", \(code.title)")")
+            .accessibilityHint(isToday ? "Opens your week" : "")
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityRemoveTraits(isToday ? [] : .isButton)
             Spacer(minLength: 0)
             if !isPast { WeatherChip(day: selected) }
-            if isToday { RoundIcon(systemName: "calendar", label: "Plan your week") { planning = true } }
         }
     }
 
@@ -197,7 +212,7 @@ struct TodayView: View {
 
     private func caption(_ rack: Rack) -> some View {
         let outfit = rack.outfit, pieces = Category.allCases.compactMap { outfit[$0] }
-        return VStack(alignment: .leading, spacing: 2) {
+        return VStack(alignment: .leading, spacing: 6) {
             if pieces.isEmpty {
                 Text("Add a top, a bottom and shoes").font(.dm(17, .semibold))
                 Text("Your first outfit is three pieces away.").font(.dm(14)).foregroundStyle(Color.oak)
@@ -206,27 +221,38 @@ struct TodayView: View {
                     .font(.dm(17, .semibold)).foregroundStyle(Color.walnut)
                     .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                     .minimumScaleFactor(0.8)
-                HStack(spacing: 8) {
-                    Text(names(pieces)).font(.dm(14)).foregroundStyle(Color.oak)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.85)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if isToday, !history.isEmpty {
-                        RoundIcon(systemName: "arrow.uturn.backward", label: "Previous outfit") { goBack() }
-                            .transition(.scale.combined(with: .opacity))
-                    }
-                    if !isPast, pieces.count(where: { $0.category != .bag }) > 1 { skipMenu(rack) }
-                    if isToday {
-                        RoundIcon(image: Image(isSaved(outfit) ? "icon-saved-fill" : "icon-saved"), label: isSaved(outfit) ? "Remove from looks" : "Save this look") {
-                            toggleSave(rack)
-                        }
-                    }
+                // Icons alone when the words don't fit.
+                ViewThatFits(in: .horizontal) {
+                    extras(rack, pieces).labelStyle(.tight)
+                    extras(rack, pieces).labelStyle(.iconOnly)
                 }
-                // Keeps the rack from resizing when a longer outfit wraps.
+                .buttonStyle(.pill)
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                // Keeps the rack from resizing between days.
                 .frame(minHeight: Height.tap)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func extras(_ rack: Rack, _ pieces: [Item]) -> some View {
+        HStack(spacing: 8) {
+            if isPast { Text("Swipe or shuffle until it matches.").font(.dm(14)).foregroundStyle(Color.oak) }
+            if !isPast, pieces.count(where: { $0.category != .bag }) > 1 { skipMenu(rack) }
+            if isToday, !history.isEmpty {
+                Button { goBack() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
+                    .accessibilityLabel("Previous outfit")
+                    .transition(.scale.combined(with: .opacity))
+            }
+            Spacer(minLength: 0)
+            if isToday {
+                let saved = isSaved(rack.outfit)
+                Button { toggleSave(rack) } label: {
+                    Label { Text(saved ? "Saved" : "Save") } icon: { Image(saved ? "icon-saved-fill" : "icon-saved").resizable().scaledToFit().frame(height: 18) }
+                }
+                .accessibilityLabel(saved ? "Remove from looks" : "Save this look")
+            }
+        }
     }
 
     private func reason(_ rack: Rack) -> String {
@@ -236,7 +262,9 @@ struct TodayView: View {
             if let off { return "Campus rules: check the \(off.name.lowercasedFirst)." }
             return "Planned for \(selected.formatted(.dateTime.weekday(.wide)))."
         }
-        return Stylist.reason(rack.outfit, weather: dayWeather, today: today, code: code, onlyBlocked: rack.onlyBlocked)
+        let picked = swiped != nil && swiped == (rack.outfit[.dress] ?? rack.outfit[.top])?.id
+        return Stylist.reason(rack.outfit, weather: dayWeather, today: today, code: code, onlyBlocked: rack.onlyBlocked,
+                              options: rack.choices, picked: picked, onScreen: true)
     }
 
     /// The pairs showing now. Bags are left out: nobody skips an outfit over a tote.
@@ -249,14 +277,8 @@ struct TodayView: View {
                     Button("\(pair.0.name) + \(pair.1.name.lowercasedFirst)") { skip(pair.0, pair.1, in: rack) }
                 }
             }
-        } label: {
-            Image(systemName: "hand.thumbsdown")
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(Color.walnut)
-                .frame(width: Height.tap, height: Height.tap)
-                .background(Color.beige.opacity(0.6), in: Circle())
-        }
-        .accessibilityLabel("Not this combo")
+        } label: { Text("Skip a pair") }
+            .menuStyle(.button)
     }
 
     /// A past day that is logged: exactly what was worn, and a way to take it back.
@@ -360,6 +382,7 @@ struct TodayView: View {
         var c = rack.choice
         if showsPlan { c = Choice() }
         c.shuffle()
+        swiped = nil
         var n = isToday ? shuffles : draftShuffle
         for _ in 0..<4 {
             n += 1
@@ -374,6 +397,7 @@ struct TodayView: View {
     private func choose(_ item: Item, in rack: Rack) {
         guard rack.outfit[item.category]?.id != item.id else { return }
         remember(rack)
+        if [.top, .dress].contains(item.category) { swiped = item.id }
         change(rack) { $0.pick(item.category, item.id) }
     }
 
@@ -819,17 +843,21 @@ struct WeatherChip: View {
                 ForEach(WeatherStore.Mode.allCases) { Text($0.rawValue).tag($0) }
             }
         } label: {
-            HStack(spacing: 5) {
-                Image(systemName: w?.symbol ?? "cloud.sun")
+            HStack(spacing: 9) {
+                Image(systemName: w?.symbol ?? "cloud.sun").font(.system(size: 19, weight: .medium))
                 if let w {
-                    Text("\(Int(w.tempC.rounded()))°" + (w.rainText.map { " · \($0.replacing("Rain at", with: "Rain"))" } ?? ""))
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(w.degrees).font(.dm(16, .semibold))
+                        Text(w.rainText ?? w.feelsText).font(.dm(12, .medium))
+                    }
                 } else {
                     Text(weather.loading ? "…" : "Set weather")
                 }
             }
             .font(.dm(13, .semibold))
             .foregroundStyle(Color.walnut)
-            .padding(.horizontal, 13)
+            .padding(.horizontal, 15)
+            .padding(.vertical, 4)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .frame(minHeight: Height.tap)

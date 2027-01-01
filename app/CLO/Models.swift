@@ -31,9 +31,10 @@ nonisolated enum Category: String, Codable, CaseIterable, Identifiable, Sendable
     }
 }
 
-nonisolated enum Warmth: String, Codable, CaseIterable, Identifiable, Sendable {
+nonisolated enum Warmth: String, Codable, CaseIterable, Identifiable, Sendable, Comparable {
     case light = "Light", medium = "Medium", warm = "Warm layer"
     var id: Self { self }
+    static func < (a: Self, b: Self) -> Bool { allCases.firstIndex(of: a)! < allCases.firstIndex(of: b)! }
 }
 
 @Model
@@ -200,14 +201,14 @@ nonisolated enum DressCode: String, CaseIterable, Identifiable, Sendable {
     case free = "F", campus = "C", uniform = "U"
     var id: Self { self }
     var title: String {
-        switch self { case .free: "Free dress"; case .campus: "Campus rules"; case .uniform: "Uniform" }
+        switch self { case .free: "Wear anything"; case .campus: "Campus rules"; case .uniform: "Uniform" }
     }
     var short: String {
         switch self { case .free: "Free"; case .campus: "Campus"; case .uniform: "Uniform" }
     }
     var detail: String {
         switch self {
-        case .free: "Anything from your closet."
+        case .free: "No dress code that day."
         case .campus: "Closed shoes, and only pieces marked OK for campus."
         case .uniform: "No outfit to pick. CLO stays quiet."
         }

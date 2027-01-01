@@ -341,7 +341,7 @@ struct DressCodeEditor: View {
                 Chip(title: "Mon–Fri campus rules", selected: false) {
                     for i in 1...5 { raw = DressCode.set(.campus, weekday: i, in: raw) }
                 }
-                Chip(title: "All free dress", selected: false) { raw = DressCode.standard }
+                Chip(title: "Wear anything all week", selected: false) { raw = DressCode.standard }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, 8)

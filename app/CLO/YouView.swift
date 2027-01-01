@@ -191,7 +191,7 @@ struct YouView: View {
                             .formatted(date: .omitted, time: .shortened) : "Off")
                     }
                     line
-                    NavigationLink(value: Page.campus) { row("Campus week", ruled == 0 ? "Free dress" : "\(ruled) \(ruled == 1 ? "day" : "days")") }
+                    NavigationLink(value: Page.campus) { row("Campus week", ruled == 0 ? "Wear anything" : "\(ruled) \(ruled == 1 ? "day" : "days")") }
                     line
                     Menu {
                         Picker("Weather", selection: Bindable(weather).mode) {

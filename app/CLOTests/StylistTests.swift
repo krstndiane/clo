@@ -54,6 +54,33 @@ struct StylistTests {
         }
     }
 
+    @Test func theReasonFitsTheDayAndNeverArguesWithCLO() {
+        let tee = item("Tee", .top, .light), knit = item("Knit", .top, .medium), jeans = item("Jeans", .bottom), loafers = item("Loafers", .shoes), sandals = item("Sandals", .shoes, closed: false)
+        let cool = Weather(tempC: 19, feelsC: 18, humidity: 60), rain = Weather(tempC: 27, feelsC: 33, humidity: 90, rainLikely: true), mild = Weather(tempC: 26, feelsC: 27, humidity: 60)
+        func why(_ top: Item, _ w: Weather, _ code: DressCode = .free, shoes: Item? = nil, from options: [Item] = [], picked: Bool = false) -> String {
+            Stylist.reason([.top: top, .bottom: jeans, .shoes: shoes ?? loafers], weather: w, today: today, code: code, options: options, picked: picked, onScreen: true)
+        }
+        #expect(why(tee, hot) == "Light top for the heat.")
+        #expect(why(tee, hot, .campus) == "Light top for the heat, OK for campus.")
+        #expect(why(knit, hot, from: [tee, knit], picked: true) == "This top may feel warm. Swipe for a lighter one.")
+        #expect(why(knit, hot, from: [knit, jeans]) == "Your lightest top for the heat.")
+        #expect(why(knit, hot, from: [tee, knit]) == "Here is an idea for today.")
+        #expect(why(tee, rain, .campus) == "Closed shoes for the rain, OK for campus.")
+        #expect(why(tee, rain, shoes: sandals) == "Bring an umbrella.")
+        #expect(why(item("Wool", .top, .warm), cool) == "Warm layer for a cool day.")
+        #expect(why(tee, mild, .campus) == "All OK for campus.")
+        #expect(Stylist.reason([.top: tee, .shoes: loafers], weather: mild, today: today, code: .campus).hasPrefix("Campus rules today."))
+    }
+
+    @Test func inTheHeatALightTopGoesFirstUntilItNeedsARest() {
+        let tee = item("Red tee", .top, .light, color: "Red"), knits = (0..<3).map { item("Knit \($0)", .top, .medium, color: "Cream") }
+        let items = [tee, item("Green jeans", .bottom, color: "Green"), item("S", .shoes)] + knits
+        func wins() -> Int { (0..<30).count { pick(items, hot, day: "day\($0)")[.top]?.name == "Red tee" } }
+        #expect(wins() >= 24)
+        tee.lastWorn = today.addingTimeInterval(-86_400)
+        #expect(wins() <= 6)
+    }
+
     @Test func heatKeepsWarmLayersOut() {
         let items = [item("Tee", .top, .light), item("Knit", .top, .warm), item("Jeans", .bottom), item("Sneakers", .shoes)]
         let hot = Weather(tempC: 33, feelsC: 39, humidity: 75)
