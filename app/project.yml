@@ -25,12 +25,12 @@ targets:
     entitlements:
       path: CLO/CLO.entitlements
       properties:
-        com.apple.security.application-groups: [group.app.geraldb.clo]
+        com.apple.security.application-groups: [group.app.diadonquixote.clo.test]
     info:
       path: CLO/Info.plist
       properties:
-        CFBundleDisplayName: CLO
-        AppGroup: group.app.geraldb.clo
+        CFBundleDisplayName: CLO Test
+        AppGroup: group.app.diadonquixote.clo.test
         UILaunchScreen:
           UIColorName: Cream
         UIAppFonts: [DMSans.ttf]
@@ -42,7 +42,7 @@ targets:
         NSLocationWhenInUseUsageDescription: Your area's weather helps CLO suggest what to wear. Only a rough location is used.
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.clo.CLO
+        PRODUCT_BUNDLE_IDENTIFIER: app.diadonquixote.CLO.test
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     scheme:
       testTargets: [CLOTests]
@@ -61,18 +61,18 @@ targets:
     entitlements:
       path: CLOWidget/CLOWidget.entitlements
       properties:
-        com.apple.security.application-groups: [group.app.geraldb.clo]
+        com.apple.security.application-groups: [group.app.diadonquixote.clo.test]
     info:
       path: CLOWidget/Info.plist
       properties:
-        CFBundleDisplayName: CLO
-        AppGroup: group.app.geraldb.clo
+        CFBundleDisplayName: CLO Test
+        AppGroup: group.app.diadonquixote.clo.test
         UIAppFonts: [DMSans.ttf]
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.clo.CLO.widget
+        PRODUCT_BUNDLE_IDENTIFIER: app.diadonquixote.CLO.test.widget
   CLOTests:
     type: bundle.unit-test
     platform: iOS
