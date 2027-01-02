@@ -218,9 +218,12 @@ final class Cloud {
     func backup(_ context: ModelContext, cellular: Bool = true) async throws {
         while let running { _ = try? await running.value }
         guard isLinked else { throw NotConnected() }
-        let task = Task { try await send(context, cellular: cellular) }
+        let task = Task {
+            // Cleared in here, before anyone waiting wakes up. Otherwise they'd loop on a finished task forever.
+            defer { running = nil }
+            try await send(context, cellular: cellular)
+        }
         running = task
-        defer { running = nil }
         try await task.value
     }
 
