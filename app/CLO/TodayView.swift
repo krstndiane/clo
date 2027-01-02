@@ -178,9 +178,9 @@ struct TodayView: View {
             .padding(.vertical, -8)
             Text(headline(rack))
                 .font(.dm(24, .bold, relativeTo: .title2)).foregroundStyle(Color.walnut)
-                // Two lines even when one is enough, so the rack doesn't resize with every shuffle.
-                .lineLimit(typeSize.isAccessibilitySize ? 4 : 2, reservesSpace: !typeSize.isAccessibilitySize)
-                .minimumScaleFactor(0.8)
+                // One line, so the rack doesn't resize with every shuffle.
+                .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                .minimumScaleFactor(0.7)
                 .accessibilityAddTraits(.isHeader)
         }
     }
@@ -188,7 +188,7 @@ struct TodayView: View {
     private var dayLine: String {
         if isYesterday { return "Yesterday, \(selected.formatted(.dateTime.month(.abbreviated).day()))" }
         let day = selected.formatted(.dateTime.weekday(isToday ? .wide : .abbreviated).month(.abbreviated).day())
-        return isPast ? day : "\(day) · \(code.title)"
+        return isPast || code == .free ? day : "\(day) · \(code.short)"
     }
 
     /// A dress takes the space of a top and a bottom, so shoes stay put.
@@ -261,14 +261,14 @@ struct TodayView: View {
             let more = logged.count - 1
             return more < 1 ? "You wore this." : "You wore this, and \(more) more."
         }
-        if code == .uniform { return isPast ? "Nothing to log." : "Nothing to pick. Enjoy the easy morning." }
-        if rack.outfit.isEmpty, code == .campus, !items.isEmpty { return "Nothing in your closet is OK for campus yet." }
-        if rack.outfit.isEmpty { return "Add a top, a bottom and shoes for your first outfit." }
-        if isPast { return "What did you wear?" + (canShuffle(rack) ? " Swipe until it matches." : "") }
+        if code == .uniform { return isPast ? "Nothing to log." : "Nothing to pick." }
+        if rack.outfit.isEmpty, code == .campus, !items.isEmpty { return "Nothing OK for campus yet." }
+        if rack.outfit.isEmpty { return "Add a top, bottom and shoes." }
+        if isPast { return "What did you wear?" }
         if showsPlan {
             let off = Category.allCases.compactMap { rack.outfit[$0] }.first { p in !rack.choices.contains { $0.id == p.id } }
-            if let off { return "Campus rules: check the \(off.name.lowercasedFirst)." }
-            return "Planned for \(selected.formatted(.dateTime.weekday(.wide)))." + (dayWeather.map { " \($0.rainText ?? $0.feelsText)." } ?? "")
+            if let off { return "Not for campus: \(off.name.lowercasedFirst)." }
+            return dayWeather?.rainText.map { "Planned. \($0)." } ?? "Planned for \(selected.formatted(.dateTime.weekday(.wide)))."
         }
         let picked = swiped != nil && swiped == (rack.outfit[.dress] ?? rack.outfit[.top])?.id
         return Stylist.reason(rack.outfit, weather: dayWeather, today: today, code: code, onlyBlocked: rack.onlyBlocked,
@@ -849,6 +849,7 @@ struct WeatherChip: View {
     var body: some View {
         let w = weather.on(day)
         Menu {
+            if let w { Text(w.feelsText) }
             Section("Next days") {
                 ForEach(1..<7, id: \.self) { i in
                     let d = Calendar.current.date(byAdding: .day, value: i, to: Date.now.startOfDay)!

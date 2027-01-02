@@ -44,15 +44,15 @@ class StylistTest {
         val rain = Weather(27.0, 33.0, 90.0, rainLikely = true); val mild = Weather(26.0, 27.0, 60.0)
         fun why(top: Item, w: Weather, code: DressCode = DressCode.Free, shoes: Item = loafers, from: List<Item> = emptyList(), picked: Boolean = false) =
             Stylist.reason(mapOf(Category.Top to top, Category.Bottom to jeans, Category.Shoes to shoes), w, today, code, options = from, picked = picked, onScreen = true)
-        assertEquals("Feels like 39°. This top is light enough for the heat.", why(tee, hot))
-        assertEquals("Feels like 39°. This top is light and OK for campus.", why(tee, hot, DressCode.Campus))
-        assertEquals("Feels like 39°. This top may be too warm.", why(knit, hot, from = listOf(tee, knit), picked = true))
-        assertEquals("Feels like 39°. This is your lightest top.", why(knit, hot, from = listOf(knit, jeans)))
-        assertEquals("Feels like 39°. Here is an idea for you.", why(knit, hot, from = listOf(tee, knit)))
-        assertEquals("Feels like 33° with rain likely, so closed shoes. OK for campus.", why(tee, rain, DressCode.Campus))
-        assertEquals("Feels like 33° with rain likely. Bring an umbrella.", why(tee, rain, shoes = sandals))
-        assertEquals("Feels like 18°, so a warm layer.", why(item("Wool", Category.Top, Warmth.Warm), cool))
-        assertEquals("Feels like 27°. All OK for campus.", why(tee, mild, DressCode.Campus))
+        assertEquals("Light top for the heat.", why(tee, hot))
+        assertEquals("Light top for the heat.", why(tee, hot, DressCode.Campus))
+        assertEquals("This top may be too warm.", why(knit, hot, from = listOf(tee, knit), picked = true))
+        assertEquals("Your lightest top.", why(knit, hot, from = listOf(knit, jeans)))
+        assertEquals("Try this one.", why(knit, hot, from = listOf(tee, knit)))
+        assertEquals("Rain likely. Closed shoes.", why(tee, rain, DressCode.Campus))
+        assertEquals("Rain likely. Umbrella day.", why(tee, rain, shoes = sandals))
+        assertEquals("Warm layer for a cool day.", why(item("Wool", Category.Top, Warmth.Warm), cool))
+        assertEquals("OK for campus.", why(tee, mild, DressCode.Campus))
         assertTrue(Stylist.reason(mapOf(Category.Top to tee, Category.Shoes to loafers), mild, today, DressCode.Campus).startsWith("Campus rules today."))
     }
 
@@ -256,7 +256,7 @@ class StylistTest {
         val items = listOf(item("A", Category.Top), item("C", Category.Bottom), item("S", Category.Shoes))
         val r = Stylist.pick(items, null, date = today, taste = Taste(blocked = setOf(Pair.of(items[0].id, items[1].id))))
         assertTrue(r.onlyBlocked && r.outfit.size == 3)
-        assertEquals("Only pairs you skipped are left.", Stylist.reason(r.outfit, null, today, onlyBlocked = true))
+        assertEquals("Only skipped pairs are left.", Stylist.reason(r.outfit, null, today, onlyBlocked = true))
     }
 
     @Test fun shuffleShowsEveryPieceSoonAndIsQuick() {

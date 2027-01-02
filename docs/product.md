@@ -28,7 +28,7 @@ Not validated. Run interviews before building for this group alone.
 | Screen | Purpose |
 |---|---|
 | Welcome | One-line promise, then starter pieces, campus week and weather. |
-| Today | The day and weather, a headline that says why this outfit, a swipeable rack, dress / jacket / bag strip, Keep / Shuffle / Wear / Save, Skip a pair, week planner. |
+| Today | The day and weather, a one-line headline that says why this outfit, a swipeable rack, dress / jacket / bag strip, Keep / Shuffle / Wear / Save, Skip a pair, week planner. |
 | Closet | Pieces by category, or not worn lately, plus saved Looks. |
 | Add (a sheet from the +) | Camera or photos, several pieces per photo, background removal, editable tags. |
 | Community | Feed of shared looks. Like, share, report. |

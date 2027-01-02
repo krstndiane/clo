@@ -256,11 +256,11 @@ fun TodayScreen(app: AppModel) {
     val headline = when {
         logged.size > 1 -> "You wore this, and ${logged.size - 1} more."
         logged.isNotEmpty() -> "You wore this."
-        code == DressCode.Uniform -> if (isPast) "Nothing to log." else "Nothing to pick. Enjoy the easy morning."
-        pieces.isEmpty() && code == DressCode.Campus && items.isNotEmpty() -> "Nothing in your closet is OK for campus yet."
-        pieces.isEmpty() -> "Add a top, a bottom and shoes for your first outfit."
-        isPast -> "What did you wear?" + if (canShuffle(rack, false)) " Swipe until it matches." else ""
-        showsPlan -> pieces.find { p -> rack.choices.none { it.id == p.id } }?.let { "Campus rules: check the ${it.name.lowerFirst}." } ?: ("Planned for ${selected.format("EEEE")}." + (weather?.let { " ${it.rainText ?: it.feelsText}." } ?: ""))
+        code == DressCode.Uniform -> if (isPast) "Nothing to log." else "Nothing to pick."
+        pieces.isEmpty() && code == DressCode.Campus && items.isNotEmpty() -> "Nothing OK for campus yet."
+        pieces.isEmpty() -> "Add a top, bottom and shoes."
+        isPast -> "What did you wear?"
+        showsPlan -> pieces.find { p -> rack.choices.none { it.id == p.id } }?.let { "Not for campus: ${it.name.lowerFirst}." } ?: weather?.rainText?.let { "Planned. $it." } ?: "Planned for ${selected.format("EEEE")}."
         else -> {
             val picked = swiped != null && swiped == (outfit[Category.Dress] ?: outfit[Category.Top])?.id
             Stylist.reason(outfit, weather, today, code, rack.onlyBlocked, rack.choices, picked, onScreen = true)
@@ -383,15 +383,15 @@ private fun Header(app: AppModel, code: DressCode, weather: Weather?, isToday: B
                 Arrangement.spacedBy(5.dp), Alignment.CenterVertically,
             ) {
                 val date = if (yesterday) "Yesterday, ${day.format("MMM d")}" else day.format(if (isToday) "EEEE, MMM d" else "EEE, MMM d")
-                CloText(date + if (isPast) "" else " · ${code.title}", CloType.Label, CloColor.Oak, Modifier.weight(1f, fill = false), lines = if (large) 2 else 1, shrink = 0.7f)
+                CloText(date + if (isPast || code == DressCode.Free) "" else " · ${code.short}", CloType.Label, CloColor.Oak, Modifier.weight(1f, fill = false), lines = if (large) 2 else 1, shrink = 0.7f)
                 if (isToday) CloIcon(R.drawable.ic_forward, CloColor.Oak, 14.dp)
             }
             if (!isPast) WeatherChip(app, day, weather)
         }
-        // Two lines tall even when one is enough, so the rack doesn't resize with every shuffle.
-        Box(Modifier.heightIn(min = with(LocalDensity.current) { if (large) 0.dp else 62.sp.toDp() })) {
+        // One line, as tall when it shrinks to fit, so the rack doesn't resize with every shuffle.
+        Box(Modifier.heightIn(min = with(LocalDensity.current) { 31.sp.toDp() }), Alignment.CenterStart) {
             AnimatedContent(headline, transitionSpec = { words() }) {
-                CloText(it, CloType.Heading.copy(fontSize = 24.sp), CloColor.Walnut, Modifier.fillMaxWidth().semantics { heading() }, lines = if (large) 4 else 2, shrink = 0.8f)
+                CloText(it, CloType.Heading.copy(fontSize = 24.sp), CloColor.Walnut, Modifier.fillMaxWidth().semantics { heading() }, lines = if (large) 3 else 1, shrink = 0.7f)
             }
         }
     }
@@ -590,7 +590,7 @@ private fun WeatherChip(app: AppModel, day: LocalDate, w: Weather?) {
         val d = app.today.plusDays(i)
         sky.days[d]?.let { MenuItem("${d.format("EEE")}  ${it.degrees}${if (it.rainLikely) " · Rain likely" else ""}", weatherIcon(it.symbol)) }
     }
-    val items = (if (next.isEmpty()) next else listOf(MenuItem("Next days")) + next) + MenuItem("Use my location", R.drawable.ic_location, onClick = locate) + weatherModes(app)
+    val items = listOfNotNull(w?.let { MenuItem(it.feelsText) }) + (if (next.isEmpty()) next else listOf(MenuItem("Next days")) + next) + MenuItem("Use my location", R.drawable.ic_location, onClick = locate) + weatherModes(app)
     Menu(items) { open ->
         CapText(1.2f) {
             Row(

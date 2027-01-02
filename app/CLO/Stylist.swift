@@ -180,37 +180,35 @@ enum Stylist {
     /// - Parameters:
     ///   - options: what could be worn instead.
     ///   - picked: the person chose the top or dress, not CLO.
-    ///   - onScreen: the weather is already showing next to this line. In the reminder it isn't.
+    ///   - onScreen: a few words that fit one line on Today, where the weather and dress code already show.
     static func reason(_ outfit: [Category: Item], weather: Weather?, today: Date, code: DressCode = .free, onlyBlocked: Bool = false,
                        options: [Item] = [], picked: Bool = false, onScreen: Bool = false) -> String {
-        if onlyBlocked { return "Only pairs you skipped are left." }
+        if onlyBlocked { return "Only skipped pairs are left." }
         let main = outfit[.dress] ?? outfit[.top], word = outfit[.dress] != nil ? "dress" : "top"
-        let campus = code == .campus, end = campus ? ", OK for campus." : ".", tail = campus ? " OK for campus." : ""
-        // Today has room for how it feels. The reminder is read without the clothes next to it.
-        let feels = onScreen ? weather.map { $0.feelsText + ". " } ?? "" : ""
+        let campus = code == .campus, end = campus ? ", OK for campus." : "."
         if let w = weather {
             if let rain = w.rainText {
                 let closed = outfit[.shoes]?.closed == true
                 if !onScreen { return closed ? "\(rain). Closed shoes may help." : "\(rain). Bring an umbrella." }
-                return "\(w.feelsText) with \(rain.lowercasedFirst)" + (closed ? ", so closed shoes." : ". Bring an umbrella.") + tail
+                return "\(rain). " + (closed ? "Closed shoes." : "Umbrella day.")
             }
             if w.isHot, let main {
-                if main.warmth == .light { return onScreen ? feels + "This \(word) is light\(campus ? " and OK for campus" : " enough for the heat")." : "Light \(word) for the heat" + end }
+                if main.warmth == .light { return onScreen ? "Light \(word) for the heat." : "Light \(word) for the heat" + end }
                 let lighter = options.contains { $0.category == main.category && $0.warmth < main.warmth }
-                if !lighter { return onScreen ? feels + "This is your lightest \(word)" + end : "Your lightest \(word) for the heat" + end }
-                if picked { return feels + "This \(word) may be too warm." }
+                if !lighter { return onScreen ? "Your lightest \(word)." : "Your lightest \(word) for the heat" + end }
+                if picked { return "This \(word) may be too warm." }
             }
-            if w.isCool, outfit[.jacket] != nil || main?.warmth == .warm { return onScreen ? "\(w.feelsText), so a warm layer." + tail : "Warm layer for a cool day" + end }
+            if w.isCool, outfit[.jacket] != nil || main?.warmth == .warm { return onScreen ? "Warm layer for a cool day." : "Warm layer for a cool day" + end }
         }
-        if code == .campus { return onScreen ? feels + "All OK for campus." : "Campus rules today. Closed shoes, campus-OK pieces." }
+        if code == .campus { return onScreen ? "OK for campus." : "Campus rules today. Closed shoes, campus-OK pieces." }
         // In order, so the reminder and Today name the same piece.
         if let rested = Category.allCases.compactMap({ outfit[$0] }).first(where: { ($0.lastWorn.map { today.timeIntervalSince($0) > 14 * 86_400 }) ?? false }) {
-            return feels + "You haven't worn the \(rested.name.lowercasedFirst) in a while."
+            return onScreen ? "Not worn lately: \(rested.name.lowercasedFirst)." : "You haven't worn the \(rested.name.lowercasedFirst) in a while."
         }
         if let a = main?.tones.first, let b = (outfit[.bottom] ?? outfit[.shoes])?.tones.first, a != b, Tone.match([a], [b]) >= 0.25 {
-            return feels + "\(a.name) and \(b.name.lowercased()) go well together."
+            return "\(a.name) and \(b.name.lowercased()) go well\(onScreen ? "" : " together")."
         }
-        return onScreen ? feels + "Here is an idea for you." : "Here is an idea for today."
+        return onScreen ? "Try this one." : "Here is an idea for today."
     }
 
     /// Small per-day tiebreak so the base outfit changes day to day.
