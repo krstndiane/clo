@@ -7,7 +7,7 @@ import Testing
 @MainActor struct DraftsTests {
     private func draft(_ category: CLO.Category?) -> Draft {
         var d = Draft(source: Data())
-        d.fill(from: Tagger.Result(original: Data([1]), cutout: nil, category: category, color: "Blue"))
+        d.fill(from: Tagger.Result(original: Data([1]), cutout: nil, category: category, color: "Blue", people: .clear))
         return d
     }
     private let container = {

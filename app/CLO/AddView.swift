@@ -29,10 +29,14 @@ struct Draft: Identifiable {
         guard let result else { return nil }
         return useCutout ? (result.cutout ?? result.original) : result.original
     }
-    var ready: Bool { result != nil && category != nil }
+    /// Every way into the closet goes through this: Add, Add all, split pieces and one piece.
+    var ready: Bool { result?.people.canSave() == true && category != nil }
+    /// Someone is in the photo, so nothing from it can be added.
+    var refused: Bool { result?.people == .person }
 
     mutating func fill(from result: Tagger.Result) {
         self.result = result
+        guard result.people != .person else { return }
         category = category ?? result.category
         color = result.color ?? color
         closed = result.closed ?? closed
@@ -122,6 +126,15 @@ final class Drafts {
         Task { await run(id) }
     }
 
+    /// A new photo in place of one that was refused. It keeps the kind that was asked for.
+    func retake(_ id: Draft.ID, with data: Data) {
+        guard let i = list.firstIndex(where: { $0.id == id }) else { return }
+        var d = Draft(source: data)
+        d.category = list[i].category
+        list[i] = d
+        Task { await run(d.id) }
+    }
+
     private func run(_ id: Draft.ID) async {
         guard let source = list.first(where: { $0.id == id })?.source else { return }
         let photo = await Task.detached(priority: .userInitiated) { Tagger.analyze(source) }.value
@@ -200,6 +213,10 @@ struct AddView: View {
     @Query private var items: [Item]
     @State private var picks: [PhotosPickerItem] = []
     @State private var showCamera = false
+    /// The refused photo being taken again. It stays until there is a new one.
+    @State private var retaking: Draft.ID?
+    @State private var showPhotos = false
+    @State private var again: PhotosPickerItem?
     @State private var editing: Draft.ID?
     @State private var paywall = false
 
@@ -214,8 +231,19 @@ struct AddView: View {
                 picks = []
                 work.read(new)
             }
-            .fullScreenCover(isPresented: $showCamera) {
-                CameraPicker { data in Task { await work.analyze(data) } }.ignoresSafeArea()
+            .fullScreenCover(isPresented: $showCamera, onDismiss: { retaking = nil }) {
+                CameraPicker { data in
+                    if let retaking { work.retake(retaking, with: data) } else { Task { await work.analyze(data) } }
+                }
+                .ignoresSafeArea()
+            }
+            .photosPicker(isPresented: $showPhotos, selection: $again, matching: .images)
+            .onChange(of: again) { _, new in
+                guard let new, let old = retaking else { return }
+                (again, retaking) = (nil, nil)
+                // Read first, so the sheet never looks finished in between.
+                work.read([new])
+                work.remove(old)
             }
             .sheet(item: Binding { editing.flatMap { id in work.list.first { $0.id == id } } } set: { editing = $0?.id }) { d in
                 if let i = work.list.firstIndex(where: { $0.id == d.id }) {
@@ -327,6 +355,7 @@ struct AddView: View {
                         DraftRow(draft: $d,
                                  onOpen: { editing = d.id },
                                  onRetry: { work.retry(d.id) },
+                                 onRetake: { retake(d.id) },
                                  onRemove: { work.remove(d.id) },
                                  onAdd: { add([d.id]) })
                     }
@@ -351,6 +380,11 @@ struct AddView: View {
 
     private func add(_ ids: [Draft.ID]) { if !work.add(ids, to: context, store: store) { paywall = true } }
 
+    private func retake(_ id: Draft.ID) {
+        retaking = id
+        if UIImagePickerController.isSourceTypeAvailable(.camera) { showCamera = true } else { showPhotos = true }
+    }
+
     /// Above the first piece of a photo that was split.
     private func splitNote(_ d: Draft) -> some View {
         let count = work.list.count { $0.photo == d.photo }
@@ -368,9 +402,11 @@ struct AddView: View {
 }
 
 struct DraftRow: View {
+    private static let someone = "Someone's in this photo. Lay the clothes flat and take it again."
     @Binding var draft: Draft
     let onOpen: () -> Void
     let onRetry: () -> Void
+    let onRetake: () -> Void
     let onRemove: () -> Void
     let onAdd: () -> Void
 
@@ -391,55 +427,72 @@ struct DraftRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Edit details")
+            .disabled(draft.refused)
+            .accessibilityHidden(draft.refused)
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    TextField("Name", text: $draft.name).font(.dm(16, .semibold))
+                    if draft.refused {
+                        Text(Self.someone).font(.dm(14, .medium)).foregroundStyle(Color.walnut)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        TextField("Name", text: $draft.name).font(.dm(16, .semibold))
+                    }
                     Button(role: .destructive, action: onRemove) { Image(systemName: "trash").frame(width: 36, height: 36) }
                         .foregroundStyle(Color.oak)
                         .accessibilityLabel("Remove")
                 }
-                Menu {
-                    Picker("Category", selection: $draft.category) {
-                        ForEach(Category.allCases) { Text($0.singular).tag(Optional($0)) }
+                if !draft.refused {
+                    Menu {
+                        Picker("Category", selection: $draft.category) {
+                            ForEach(Category.allCases) { Text($0.singular).tag(Optional($0)) }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(draft.category?.singular ?? "Select category")
+                            Image(systemName: "chevron.up.chevron.down").font(.system(size: 10))
+                        }
+                        .font(.dm(14, .medium))
+                        .foregroundStyle(draft.category == nil ? Color.danger : Color.walnut)
+                        .padding(.horizontal, 10).frame(minHeight: 32)
+                        .background(Color.beige.opacity(0.7), in: Capsule())
                     }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(draft.category?.singular ?? "Select category")
-                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 10))
-                    }
-                    .font(.dm(14, .medium))
-                    .foregroundStyle(draft.category == nil ? Color.danger : Color.walnut)
-                    .padding(.horizontal, 10).frame(minHeight: 32)
-                    .background(Color.beige.opacity(0.7), in: Capsule())
                 }
                 if draft.failed {
                     Text("Couldn't read this photo.").font(.dm(13)).foregroundStyle(Color.danger)
-                } else if draft.result?.worn == true {
-                    Text("Someone's wearing this. Lay the clothes flat so CLO can split them.").font(.dm(12)).foregroundStyle(Color.oak)
-                } else if draft.result != nil, draft.result?.cutout == nil {
+                } else if draft.result?.people == .unchecked {
+                    Text(draft.result?.people.canSave() == true ? "Not checked for people. That needs an iPhone." : "Couldn't check this photo. Tap Retry.")
+                        .font(.dm(13)).foregroundStyle(Color.danger)
+                } else if !draft.refused, draft.result != nil, draft.result?.cutout == nil {
                     Text("Background kept. Tap Retry or use a plainer photo.").font(.dm(12)).foregroundStyle(Color.oak)
                 }
                 HStack(spacing: 8) {
-                    if draft.whole == nil {
+                    if draft.refused {
+                        Button(action: onRetake) { Label("Retake", image: "icon-camera") }.buttonStyle(.pillDark)
+                    } else if draft.whole == nil {
                         Button(action: onRetry) { Label("Retry", systemImage: "arrow.clockwise") }
                             .font(.dm(14, .medium))
                             .padding(.horizontal, 10).frame(minHeight: 34)
                             .overlay(Capsule().strokeBorder(Color.tan))
                             .disabled(draft.result == nil && !draft.failed)
                     }
-                    Button(action: onAdd) { Label("Add", systemImage: "checkmark") }
-                        .font(.dm(14, .semibold))
-                        .padding(.horizontal, 12).frame(minHeight: 34)
-                        .foregroundStyle(Color.cream)
-                        .background(draft.ready ? Color.walnut : Color.tan, in: Capsule())
-                        .disabled(!draft.ready)
+                    if !draft.refused {
+                        Button(action: onAdd) { Label("Add", systemImage: "checkmark") }
+                            .font(.dm(14, .semibold))
+                            .padding(.horizontal, 12).frame(minHeight: 34)
+                            .foregroundStyle(Color.cream)
+                            .background(draft.ready ? Color.walnut : Color.tan, in: Capsule())
+                            .disabled(!draft.ready)
+                    }
                 }
             }
         }
         .padding(10)
         .background(Color.beige.opacity(0.35), in: RoundedRectangle(cornerRadius: 14))
         .onChange(of: draft.category) { draft.nameIt() }
+        .onChange(of: draft.refused) { _, refused in
+            if refused { AccessibilityNotification.Announcement(Self.someone).post() }
+        }
     }
 }
 

@@ -11,6 +11,8 @@ nonisolated enum Splitter {
         var box: CGRect
         var kind: Kind?
         var worn = false
+        /// The classifier ran. If not, nobody knows whether it's worn.
+        var read = true
     }
 
     private struct Found {
@@ -44,7 +46,7 @@ nonisolated enum Splitter {
             taken += [window] + more.map(\.shape.box)
         }
         return found.map { f in
-            Piece(image: f.image, box: f.shape.box, kind: kind(labels: f.labels, outline: Outline(f.image)), worn: isWorn(f.labels))
+            Piece(image: f.image, box: f.shape.box, kind: kind(labels: f.labels, outline: Outline(f.image)), worn: isWorn(f.labels), read: !f.labels.contains(unread))
         }
         // Reading order, in rough rows.
         .sorted { a, b in abs(a.box.midY - b.box.midY) > 0.15 ? a.box.midY < b.box.midY : a.box.midX < b.box.midX }
@@ -103,26 +105,31 @@ nonisolated enum Splitter {
 
     // MARK: What is it?
 
+    /// Its words for a person. A child can score low as "adult".
+    static let people = ["people", "adult", "teen", "child", "baby"]
+    /// Stands in for the labels when the classifier fails.
+    private static let unread = "unread"
+
     /// It calls shirts "jacket" at up to 0.7, and boots "sandal" at 0.15. Real ones score about 0.9 and 0.6.
-    private static let sure: [String: Float] = ["jacket": 0.8, "hoodie": 0.4, "suit": 0.6, "sandal": 0.4, "flipper": 0.4, "adult": 0.6]
+    private static let sure: [String: Float] = ["jacket": 0.8, "hoodie": 0.4, "suit": 0.6, "sandal": 0.4, "flipper": 0.4].merging(people.map { ($0, 0.6) }) { $1 }
 
     /// Classified on white: the network does badly on transparent black.
     static func labels(of image: CGImage) -> [String] {
         let space = CGColorSpaceCreateDeviceRGB()
         guard let c = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
-                                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return [] }
+                                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return [unread] }
         let all = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         c.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
         c.fill(all)
         c.draw(image, in: all)
-        guard let flat = c.makeImage() else { return [] }
+        guard let flat = c.makeImage() else { return [unread] }
         let request = VNClassifyImageRequest()
-        try? VNImageRequestHandler(cgImage: flat).perform([request])
+        do { try VNImageRequestHandler(cgImage: flat).perform([request]) } catch { return [unread] }
         return (request.results ?? []).filter { $0.confidence > (sure[$0.identifier] ?? 0.1) }.sorted { $0.confidence > $1.confidence }.map(\.identifier)
     }
 
     /// Someone wearing the clothes. They come out as one piece, person and all.
-    static func isWorn(_ labels: [String]) -> Bool { labels.contains("adult") }
+    static func isWorn(_ labels: [String]) -> Bool { labels.contains(where: people.contains) }
     static func isOpen(_ labels: [String]) -> Bool { labels.contains { ["sandal", "flipper"].contains($0) } }
     static func isShoe(_ labels: [String]) -> Bool {
         labels.contains { ["shoes", "sneaker", "boot", "high_heel", "footwear", "sandal", "flipper", "ski_boot"].contains($0) }
@@ -143,6 +150,79 @@ nonisolated enum Splitter {
         if labels.contains(where: ["gown", "wedding_dress"].contains) { return .dress }
         return outline?.kind
     }
+}
+
+/// Whether someone is in a photo. One answer covers every piece cut from it. On-device only.
+nonisolated enum PersonGuard {
+    enum Verdict: Sendable {
+        case clear, person
+        /// Vision couldn't look. That is not the same as nobody there.
+        case unchecked
+
+        /// Vision can fail in the Simulator, which has no Neural Engine, so an unchecked photo is let through there. Never on a phone.
+        static let inSimulator: Bool = {
+            #if targetEnvironment(simulator)
+            true
+            #else
+            false
+            #endif
+        }()
+
+        func canSave(inSimulator: Bool = Self.inSimulator) -> Bool { self == .clear || self == .unchecked && inSimulator }
+    }
+
+    /// What Vision saw. Boxes are 0 to 1 from the top left.
+    struct Signs: Sendable {
+        var faces = 0
+        /// Whole or cropped bodies, without needing a face.
+        var bodies: [(box: CGRect, confidence: Float)] = []
+        /// Nose, eyes and ears on one body, at most. Laid-out clothes can show every joint, but rarely three of these.
+        var headJoints = 0
+        var hands = 0
+        /// The classifier's surest word for a person, from 0 to 1.
+        var people: Float = 0
+        /// A cutout that looks worn by itself.
+        var worn = false
+        /// Every piece cut from the photo.
+        var pieces: [CGRect] = []
+        /// Every request ran.
+        var complete = true
+    }
+
+    static func look(at photo: CGImage, pieces: [Splitter.Piece]) -> Verdict {
+        let face = VNDetectFaceRectanglesRequest(), body = VNDetectHumanRectanglesRequest()
+        let pose = VNDetectHumanBodyPoseRequest(), hand = VNDetectHumanHandPoseRequest(), label = VNClassifyImageRequest()
+        body.upperBodyOnly = false
+        let handler = VNImageRequestHandler(cgImage: photo)
+        var signs = Signs(worn: pieces.contains(where: \.worn), pieces: pieces.map(\.box), complete: pieces.allSatisfy(\.read))
+        // One at a time, so a request that fails doesn't hide what the others saw.
+        for request in [face, body, pose, hand, label] {
+            do { try handler.perform([request]) } catch { signs.complete = false }
+            if request.results == nil { signs.complete = false }
+        }
+        func fromTop(_ b: CGRect) -> CGRect { CGRect(x: b.minX, y: 1 - b.maxY, width: b.width, height: b.height) }
+        signs.faces = face.results?.count ?? 0
+        signs.bodies = (body.results ?? []).map { (fromTop($0.boundingBox), $0.confidence) }
+        for someone in pose.results ?? [] {
+            do { signs.headJoints = max(signs.headJoints, try someone.recognizedPoints(.face).values.count { $0.confidence > 0.3 }) } catch { signs.complete = false }
+        }
+        signs.hands = hand.results?.count ?? 0
+        signs.people = (label.results ?? []).filter { Splitter.people.contains($0.identifier) }.map(\.confidence).max() ?? 0
+        return verdict(signs)
+    }
+
+    /// Tuned on AI-generated photos only. Legs or feet with no hands showing can still pass, and so can small figures far from the camera.
+    /// Some flat lays are refused, mainly sideways or upside down ones, and there is no override.
+    static func verdict(_ s: Signs) -> Verdict {
+        // A face printed on a shirt counts too: it looks the same as a baby wrapped in a blanket.
+        if s.faces > 0 || s.headJoints >= 3 || s.worn || s.people > 0.6 { return .person }
+        // An outfit laid out like a body can pass for one, at up to 0.67. Skin, or a body that runs off the photo, settles it.
+        let runsOff = { (body: CGRect) in s.pieces.isEmpty || s.pieces.contains { $0.intersects(body) && touchesEdge($0) } }
+        if s.bodies.contains(where: { $0.confidence > 0.75 || s.hands > 0 || s.people > 0.25 || runsOff($0.box) }) { return .person }
+        return s.complete ? .clear : .unchecked
+    }
+
+    private static func touchesEdge(_ b: CGRect) -> Bool { min(b.minX, b.minY, 1 - b.maxX, 1 - b.maxY) < 0.006 }
 }
 
 nonisolated private extension CGRect {
