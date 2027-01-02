@@ -33,7 +33,7 @@ Filipino students deciding what to wear around heat, rain, commuting and campus 
 | `app/` | SwiftUI iOS app (XcodeGen). See `app/README.md` |
 | `android/` | Compose Android app. See `android/README.md` |
 | `server/` | The Neon function between the apps and Neon, and its database. See `server/README.md` |
-| `website/` | Static marketing site. Run `make website` to build `dist/`, `make deploy` to publish it to Cloudflare |
+| `website/` | Static marketing site. Run `make website` to build `dist/`, `make deploy` to publish it to Cloudflare. GitHub Actions does that when a website change reaches `main` |
 | `prototypes/` | Interactive HTML prototypes, QA reports, screenshots |
 | `design/` | Branding plan PDF and the superseded v1 board |
 

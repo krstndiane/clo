@@ -42,4 +42,4 @@ website: check ## Build the static landing page in dist/
 
 .PHONY: deploy
 deploy: website ## Publish dist/ to Cloudflare
-	npx wrangler deploy --config website/wrangler.jsonc
+	CLOUDFLARE_ACCOUNT_ID=2aff44e4abd1d46d64985579f6c65776 npx --yes wrangler@4.167.0 pages deploy dist --project-name clo-website --branch main
