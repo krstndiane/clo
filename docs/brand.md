@@ -27,9 +27,9 @@ Contrast on cream: dark text 12.9:1, Oak 5.0:1, Sage 3.5:1 (not for small text).
 ## Type and logo
 
 - Logo: "CLO" in widely spaced capitals, paired with the 2C aparador: a rounded walnut wardrobe with its right door open to warm light. It is the iOS app icon and the website favicon, and sits beside the wordmark on the welcome screen and the website header.
-- The sample closet on the website is a wide light oak aparador with three rails. Swipe a rail to change a piece and Keep to hold it. Show each piece once per rail on wide screens. With reduced motion, rails jump to the new piece.
-- The website opens in the morning and ends at night. The footer shows the aparador in a dark room with one door ajar and warm light spilling out, then the upper half of the full-width CLO wordmark in cream. The strokes widen slightly as the page ends. With reduced motion, use the final weight throughout. Dark backgrounds are for this footer and the monthly recap's picture only.
-- The lookbook cover opens with the headline, one line and a "Try the sample closet" button, then uses the three portraits as the letters C, L and O. Scrolling opens the letters into full photos. With reduced motion, switch directly between the two layouts.
+- The sample closet on the website is one light oak cabinet with a walnut frame, showing one outfit. Swipe a piece to change it and Keep to hold it. With reduced motion, pieces jump to the new one.
+- The footer shows the aparador in a dark room with one door ajar and warm light spilling out, then the upper half of the full-width CLO wordmark in cream. Dark backgrounds are for this footer, one photo of the day and the monthly recap's picture only.
+- The website opens with the headline and a capiz window. Three friends stand in it, dressed for the weather you pick, and the shutters open wider on better days. People look straight at the camera in plain, muted clothes: cream, sand, sage, washed denim and charcoal.
 - Type: DM Sans for headings; DM Sans or Inter in the app. Sentence case.
 
 ## Lighting, wood, photos

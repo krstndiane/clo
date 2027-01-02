@@ -5,174 +5,154 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CLO: Open your closet. Know what to wear.</title>
   <meta name="description" content="Find new outfits in the clothes you already own. Keep a favourite piece, shuffle the rest and save a look for tomorrow.">
+  <link rel="canonical" href="https://clo.pdyntech.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="CLO">
+  <meta property="og:url" content="https://clo.pdyntech.com/">
+  <meta property="og:title" content="Open your closet. Know what to wear.">
+  <meta property="og:description" content="Find new outfits in the clothes you already own.">
+  <meta property="og:image" content="https://clo.pdyntech.com/og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Three friends in light linen clothes, standing in a capiz window. Open your closet. Know what to wear.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="touch-icon.png">
   <link rel="stylesheet" href="../kit/tokens.css">
-  <link rel="stylesheet" href="site.css?v=aparador">
-  <link rel="preload" href="mornings.webp" as="image">
-  <script defer src="lookbook.js?v=aparador"></script>
+  <link rel="stylesheet" href="site.css?v=window">
+  <link rel="preload" href="crew-sun.webp" as="image">
+  <script defer src="closet.js?v=window"></script>
+  <script src="clo-intro.js?v=window" data-once></script>
 </head>
 <body id="top">
   <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
     <symbol id="heart" viewBox="0 0 24 24"><path d="M12 21 3.7 13A5.9 5.9 0 0 1 12 4.7 5.9 5.9 0 0 1 20.3 13Z"/></symbol>
-    <symbol id="hook" viewBox="0 0 90 34" overflow="visible"><path d="M45 14V9c0-3 5-3 5-6a4 4 0 0 0-8-1" fill="none" stroke="#A87A45" stroke-width="2.5" stroke-linecap="round"/><path d="M45 12C38 12.500 0 27 0 33H90C90 27 52 12.500 45 12Z" fill="#5E3B26" stroke="none"/></symbol>
+    <symbol id="hook" viewBox="0 0 90 34" overflow="visible"><path class="wire" d="M45 14V9c0-3 5-3 5-6a4 4 0 0 0-8-1"/><path class="wood" d="M45 12C38 12.500 0 27 0 33H90C90 27 52 12.500 45 12Z"/></symbol>
+    <symbol id="sun-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.200"/><path d="M12 2.500v2.300M12 19.200v2.300M2.500 12h2.300M19.200 12h2.300M5.300 5.300l1.600 1.600M17.100 17.100l1.600 1.600M5.300 18.700l1.600-1.600M17.100 6.900l1.600-1.600"/></symbol>
+    <symbol id="rain-icon" viewBox="0 0 24 24"><path d="M7 15a4 4 0 0 1 .3-8 5.300 5.300 0 0 1 10 1.200A3.500 3.500 0 0 1 17 15ZM8.500 18l-1 3M12.500 18l-1 3M16.500 18l-1 3"/></symbol>
+    <symbol id="wind-icon" viewBox="0 0 24 24"><path d="M3 9h11a2.600 2.600 0 1 0-2.500-3.400M3 13h15.500a2.600 2.600 0 1 1-2.500 3.400M3 17h7a2.200 2.200 0 1 1-2.100 2.900"/></symbol>
+    <symbol id="cool-icon" viewBox="0 0 24 24"><path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.500 4.500 12 7l2.500-2.500M9.500 19.500 12 17l2.500 2.500"/></symbol>
   </svg>
   <header>
     <a class="brand" href="#top" aria-label="CLO home"><img src="mark.webp" width="133" height="200" alt="">CLO</a>
-    <nav aria-label="Main">
-      <a href="#studio">Closet</a><a href="#outfits">Outfits</a><a href="#app">App</a><a href="#pricing">Pricing</a>
-      <span class="tag" aria-hidden="true"><b></b></span>
-    </nav>
-    <button class="saved"><svg aria-hidden="true"><use href="#heart"/></svg>Saved <span id="count">0</span></button>
+    <nav aria-label="Main"><a href="#closet">Closet</a><a href="#day">Weather</a><a href="#app">App</a><a href="#pricing">Pricing</a></nav>
+    <button id="open-saved"><svg aria-hidden="true"><use href="#heart"/></svg>Saved <span id="count">0</span></button>
   </header>
   <main>
-    <section id="looks">
-      <div class="spread">
-        <div class="intro">
-          <h1>Open your closet. <br>Know what to wear.</h1>
-          <p><span>Find new outfits in the clothes you already own.</span><span aria-hidden="true">Same jeans. Three mornings.</span></p>
-          <a class="primary" href="#studio">Try the sample closet</a>
+    <section id="window">
+      <h1>Open your closet. <br>Know what to wear.</h1>
+      <div class="picker" role="radiogroup" aria-label="Sample weather">
+        <label><input type="radio" name="weather" id="sun" checked><svg aria-hidden="true"><use href="#sun-icon"/></svg>Sunny</label>
+        <label><input type="radio" name="weather" id="rain"><svg aria-hidden="true"><use href="#rain-icon"/></svg>Rainy</label>
+        <label><input type="radio" name="weather" id="wind"><svg aria-hidden="true"><use href="#wind-icon"/></svg>Breezy</label>
+        <label><input type="radio" name="weather" id="cool"><svg aria-hidden="true"><use href="#cool-icon"/></svg>Aircon</label>
+      </div>
+      <div class="frame">
+        <div class="view" aria-hidden="true">
+          <div class="sky on-sun"></div><div class="sky on-rain"></div><div class="sky on-wind"></div><div class="sky on-cool"></div>
+          <div class="big on-sun">33°</div><div class="big on-rain">4 <br>PM</div><div class="big on-wind">28°</div><div class="big on-cool">21°</div>
+          <div class="drops"></div>
+          <div class="capiz left"></div><div class="capiz right"></div>
         </div>
-        <div class="triptych" id="portraits">
-          <svg class="masks" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <clipPath id="cut0" clipPathUnits="objectBoundingBox"><path/></clipPath>
-              <clipPath id="cut1" clipPathUnits="objectBoundingBox"><path/></clipPath>
-              <clipPath id="cut2" clipPathUnits="objectBoundingBox"><path clip-rule="evenodd"/></clipPath>
-            </defs>
-          </svg>
-          <button data-look="036" aria-label="Monday, blue Oxford and loafers. See the pieces"><span class="portrait"></span><span class="day">Monday<small>See the pieces</small></span></button>
-          <button data-look="137" aria-label="Tuesday, striped knit and sneakers. See the pieces"><span class="portrait"></span><span class="day">Tuesday<small>See the pieces</small></span></button>
-          <button data-look="236" aria-label="Wednesday, red cardigan and loafers. See the pieces"><span class="portrait"></span><span class="day">Wednesday<small>See the pieces</small></span></button>
+        <div class="sill"></div>
+        <img class="crew on-sun" src="crew-sun.webp" alt="Three friends in a capiz window: a cream linen shirt over a white tank, an oatmeal linen vest, and a sage short-sleeve shirt.">
+        <img class="crew on-rain" src="crew-rain.webp" alt="The same three friends in a taupe jacket, a sand raincoat and a sage jacket, with a taupe umbrella.">
+        <img class="crew on-wind" src="crew-wind.webp" alt="The same three friends in a denim overshirt, a sand overshirt and a sage knit vest.">
+        <img class="crew on-cool" src="crew-cool.webp" alt="The same three friends in a taupe cardigan, a beige cardigan and a charcoal blazer.">
+      </div>
+      <div class="why">
+        <div aria-live="polite">
+          <p class="on-sun"><b>33° and humid. Loose linen, open necks.</b><span>Cream linen shirt, oatmeal linen vest, sage shirt</span></p>
+          <p class="on-rain"><b>Rain at 4 PM. Light jackets, closed shoes.</b><span>Taupe jacket, sand raincoat, sage jacket</span></p>
+          <p class="on-wind"><b>28° and breezy. One light layer.</b><span>Denim overshirt, sand overshirt, sage knit vest</span></p>
+          <p class="on-cool"><b>Cold aircon, warm outside. Bring a layer.</b><span>Taupe cardigan, beige cardigan, charcoal blazer</span></p>
         </div>
+        <a class="primary" href="#closet">Try the sample closet</a>
       </div>
     </section>
-    <section id="studio" tabindex="-1">
-      <div class="lead">
-        <h2>Go on, open it.</h2>
-        <p>Swipe the rails. Keep the piece you love and shuffle the rest.</p>
+    <section id="day">
+      <h2>One closet. Every Manila day.</h2>
+      <div class="tiles" tabindex="0" role="group" aria-label="A sample day">
+        <figure><img src="day-wind.webp" loading="lazy" alt="A man in silver sunglasses holding his denim overshirt in the wind."><figcaption><b>7 AM</b>Walk to class, 28° and breezy</figcaption></figure>
+        <figure><img src="day-sun.webp" loading="lazy" alt="A woman with big curls in an oatmeal linen vest."><figcaption><b>11 AM</b>Lunch outside, 33°</figcaption></figure>
+        <figure class="dark"><img src="day-cool.webp" loading="lazy" alt="A woman with big curls in a beige cardigan."><figcaption><b>1 PM</b>Classroom, freezing aircon</figcaption></figure>
+        <figure><img src="day-rain.webp" loading="lazy" alt="Someone with long braids in a sage jacket under a taupe umbrella."><figcaption><b>4 PM</b>Walk home, light rain</figcaption></figure>
       </div>
-      <div class="plans" id="plans" role="group" aria-label="Start from a plan"></div>
-      <div class="closet" id="closet"></div>
-      <div class="verdict">
-        <p aria-live="polite"><strong id="note"></strong><span id="names"></span></p>
-        <button class="outline" id="shuffle">Shuffle</button>
-        <button class="primary" id="save" aria-pressed="false"><svg aria-hidden="true"><use href="#heart"/></svg><span>Save look</span></button>
-        <small id="status" role="status"></small>
-      </div>
-      <noscript>Turn on JavaScript to open the closet.</noscript>
     </section>
-    <section id="outfits">
-      <div class="lead">
-        <h2>Nine pieces.<br>Twenty-seven outfits.</h2>
-        <p>Every top here works with every bottom and every pair of shoes. Pick one to see it in the closet.</p>
+    <section id="closet" tabindex="-1">
+      <div>
+        <h2>Keep the jeans. Swap the top.</h2>
+        <p>Hold on to the piece you love. CLO finds what goes with it, from clothes you already own.</p>
+        <div id="tops" role="group" aria-label="Choose a top"></div>
+        <p id="names" aria-live="polite"></p>
+        <div class="actions">
+          <button class="outline" id="shuffle">Shuffle</button>
+          <button class="primary" id="save" aria-pressed="false"><svg aria-hidden="true"><use href="#heart"/></svg><span>Save look</span></button>
+          <small id="status" role="status"></small>
+        </div>
+        <noscript>Turn on JavaScript to open the closet.</noscript>
       </div>
-      <div id="wall" role="group" aria-label="All 27 outfits"></div>
+      <div id="rails"></div>
     </section>
     <section id="app">
-      <div class="lead"><h2>Your own closet,<br>on your iPhone.</h2><p>We’re building CLO for iPhone now, with Android next. Here’s how it works with your clothes.</p></div>
-      <div class="steps" id="steps">
-        <button aria-expanded="true" data-shot="0"><strong>Snap a few at once</strong><span>Lay your clothes flat with a little space between them. CLO cuts out each piece and hangs it up.</span></button>
-        <button aria-expanded="false" data-shot="1"><strong>Swipe, keep, shuffle</strong><span>Start with a dress, or a top and bottom that go together. Keep what you love, change the rest, and turn down a pair for good.</span></button>
-        <button aria-expanded="false" data-shot="2"><strong>Wake up to your outfit</strong><span>A morning reminder and a widget show what to wear before you open CLO.</span></button>
-        <button aria-expanded="false" data-shot="3"><strong>Plan the days that matter</strong><span>Set an outfit for your presentation. CLO picks for the other days.</span></button>
+      <div>
+        <h2>Wake up to your outfit.</h2>
+        <ol>
+          <li>Snap a few pieces at once<span>CLO cuts out each one and hangs it up.</span></li>
+          <li>Get an outfit each morning<span>It checks the weather and your dress code first.</span></li>
+          <li>See it before you open CLO<span>A reminder and a widget show what to wear.</span></li>
+        </ol>
       </div>
-      <div class="phone" id="phone">
-        <img src="app-add.webp" width="720" height="1565" loading="lazy" alt="Add pieces in CLO. One photo has become five cutouts: a white top, jeans, a yellow dress, a grey jacket and shoes." class="on">
-        <img src="app-today.webp" width="720" height="1565" loading="lazy" alt="Today in CLO, with a sage dress, sneakers and a canvas tote, and buttons to switch to a top and bottom or add a jacket.">
-        <img src="app-morning.webp" width="720" height="1565" loading="lazy" alt="An iPhone Home Screen with the CLO widget. It shows today’s outfit, the weather and the names of the pieces.">
-        <img src="app-week.webp" width="720" height="1565" loading="lazy" alt="The week planner in CLO, with outfits planned for some days.">
+      <div class="shots">
+        <img src="flat-lay.webp" width="900" height="1125" loading="lazy" alt="A woman with big curls photographing five pieces of clothing laid out on her bed.">
+        <div class="phone"><img src="app-morning.webp" width="720" height="1565" loading="lazy" alt="An iPhone Home Screen with the CLO widget. It shows today’s outfit, the weather and the names of the pieces."></div>
       </div>
-    </section>
-    <section id="week">
-      <div class="lead">
-        <h2>Ready for rain<br>and campus rules.</h2>
-        <p>CLO checks the forecast and your dress code, then picks from clothes you own. Here’s a sample week.</p>
-      </div>
-      <ol id="days" tabindex="0" aria-label="Sample week"></ol>
     </section>
     <section id="promise">
-      <img src="campaign.webp" alt="A blue Oxford worn open over a white tank with jeans on campus." loading="lazy" width="1122" height="1402">
-      <div>
-        <h2>Wear what<br>you have.</h2>
-        <p>CLO doesn’t sell clothes or score your style. When people share looks, like counts stay hidden.</p>
-        <p>Photos stay on your phone unless you sign in to back them up.</p>
-      </div>
+      <h2>No shopping. No style scores.</h2>
+      <p>Only clothes you own. Photos stay on your phone unless you sign in to back them up.</p>
+      <img src="friends.webp" loading="lazy" alt="Five friends shoulder to shoulder in plain cream, sand, sage, denim and charcoal clothes.">
     </section>
     <section id="pricing">
-      <div class="aparador">
-        <div class="closets">
-          <img src="wardrobe.webp" width="1536" height="1024" loading="lazy" alt="An open walnut wardrobe with a tote bag on the door.">
-          <img src="wardrobe-free.webp" width="1536" height="1024" loading="lazy" alt="" class="few" data-for="plan-free">
-          <img src="wardrobe-yearly.webp" width="1536" height="1024" loading="lazy" alt="" class="many" data-for="plan-year">
-        </div>
-        <div class="wall">
-          <h2>Free, until your closet outgrows it.</h2>
-          <fieldset id="plan">
-            <legend>Plan</legend>
-            <label><input type="radio" name="plan" id="plan-free" value="Yours for as long as you like."><span><b>Free</b><i>Up to 30 pieces</i><em>$0</em></span></label>
-            <label><input type="radio" name="plan" id="plan-month" value="No limit on pieces. Starts at launch." checked><span><b>Premium</b><i>Every piece you own</i><em>$5 <small>/ month</small></em></span></label>
-            <label><input type="radio" name="plan" id="plan-year" value="No limit here too. That’s $4.58 a month."><span><b>Premium, yearly</b><i>12 months for the price of 11</i><em>$55 <small>/ year</small></em></span></label>
-          </fieldset>
-          <p id="plan-note" aria-live="polite">No limit on pieces. Starts at launch.</p>
-          <a class="primary" href="#studio">Try the sample closet</a>
-        </div>
+      <div class="closets">
+        <img src="wardrobe.webp" width="1536" height="1024" loading="lazy" alt="An open walnut wardrobe that holds more clothes on the bigger plans.">
+        <img class="few" src="wardrobe-free.webp" width="1536" height="1024" loading="lazy" alt="">
+        <img class="many" src="wardrobe-yearly.webp" width="1536" height="1024" loading="lazy" alt="">
       </div>
-      <div class="perks">
-        <div><h3>Always free</h3><p>A daily outfit from your own clothes, weather, campus rules and your week.</p></div>
-        <div><h3>Premium: no limit</h3><p>Shirts, shoes, every ukay-ukay find. They all get a hanger.</p></div>
-        <div><h3>Soon: share your looks</h3><p>Show other CLO users what you put together. Free for everyone.</p></div>
+      <div class="wall">
+        <h2>Free, until your closet outgrows it.</h2>
+        <div class="plans" role="radiogroup" aria-label="Plans">
+          <label><input type="radio" name="plan" id="plan-free"><b>Free</b><i>Up to 30 pieces</i><em>$0</em></label>
+          <label><input type="radio" name="plan" id="plan-month" checked><b>Premium</b><i>Every piece you own</i><em>$5<small>/ month</small></em></label>
+          <label><input type="radio" name="plan" id="plan-year"><b>Premium, yearly</b><i>12 months for the price of 11</i><em>$55<small>/ year</small></em></label>
+        </div>
+        <p class="note" aria-live="polite"><span>Daily outfits and a week planner included.</span><span>No limit on pieces. Starts at launch.</span><span>No limit here too. That’s $4.58 a month.</span></p>
+        <a class="primary" href="#closet">Try the sample closet</a>
       </div>
     </section>
     <section id="faq">
       <h2>Good to know</h2>
       <div>
-        <details name="faq" open><summary>Can I add my own clothes?</summary><p>The website uses nine sample pieces. Adding your own photos is part of the app we’re building.</p></details>
-        <details name="faq"><summary>Where do my saved outfits go?</summary><p>Open Saved at the top of the page. Looks stay in this browser on this device. Clearing site data removes them. If your browser blocks storage, they last for this visit only.</p></details>
-        <details name="faq"><summary>How do I pack from my saved looks?</summary><p>Save an outfit, open Saved and expand the packing list. A piece that appears in several looks only needs to go in your bag once.</p></details>
-        <details name="faq"><summary>Do I need an account?</summary><p>Not for the sample closet. The app will work without one too. You only sign in to back up your closet or share looks.</p></details>
+        <details name="faq" open><summary>When can I get the app?</summary><p>CLO is in development for iPhone, and Android is next. We haven’t set a release date yet.</p></details>
+        <details name="faq"><summary>Can I add my own clothes?</summary><p>Yes, in the app. This page uses sample pieces.</p></details>
+        <details name="faq"><summary>Where do my saved outfits go?</summary><p>Open Saved at the top of the page. Looks stay in this browser on this device, with one packing list for all of them. Clearing site data removes them.</p></details>
+        <details name="faq"><summary>Do I need an account?</summary><p>No. You only sign in to back up your closet or share looks.</p></details>
         <details name="faq"><summary>What happens to my photos?</summary><p>Photos stay on your phone unless you sign in to back them up. You can delete them, or your account, anytime.</p></details>
-        <details name="faq"><summary>When can I get the app?</summary><p>CLO is in development for iPhone, and Android is next. We haven’t set a release date yet.</p></details>
       </div>
     </section>
   </main>
-  <footer id="footer">
+  <footer>
     <picture class="night">
-      <source media="(max-width: 760px)" srcset="night-tall.webp" width="900" height="1350">
+      <source media="(max-width: 800px)" srcset="night-tall.webp" width="900" height="1350">
       <img src="night-wide.webp" width="1536" height="1024" loading="lazy" alt="The wardrobe at night, one door ajar, with warm light spilling across the floor.">
     </picture>
+    <p class="credit">Photos on this page are AI-generated samples.</p>
     <div class="goodnight">
       <h2>Sleep in.<br>Your outfit’s ready.</h2>
-      <p>CLO is coming to iPhone. Until then, the sample closet is open.</p>
-      <a class="primary" href="#studio">Try the sample closet</a>
+      <p>CLO is coming to iPhone first.</p>
+      <a class="primary" href="#closet">Try the sample closet</a>
     </div>
-    <nav aria-label="Footer">
-      <div>
-        <h3>Wardrobe</h3>
-        <a href="#studio">Sample closet</a>
-        <a href="#outfits">All 27 outfits</a>
-        <button class="saved">Saved looks</button>
-        <button class="saved" id="pack-link" hidden>Packing list</button>
-      </div>
-      <div>
-        <h3>About CLO</h3>
-        <a href="#app">CLO for iPhone</a>
-        <a href="#week">Weather and campus</a>
-        <a href="#pricing">Pricing</a>
-        <a href="#faq">FAQ</a>
-      </div>
-    </nav>
-    <div class="credit">
-      <span>Made for mornings in Manila.</span>
-      <a href="#top">Back to top</a>
-    </div>
-    <a class="endmark" href="#top" aria-label="CLO, back to the top">
-      <svg viewBox="0 0 1000 180" aria-hidden="true">
-        <path d="M342 110C322 52 268 17 190 17C90 17 22 89 22 180S90 343 190 343C268 343 322 308 342 250"/>
-        <path d="M417 1V342H620"/>
-        <ellipse cx="807" cy="180" rx="169" ry="163"/>
-      </svg>
-    </a>
+    <svg class="endmark" viewBox="0 0 1000 180" aria-hidden="true"><path d="M342 110C322 52 268 17 190 17C90 17 22 89 22 180S90 343 190 343C268 343 322 308 342 250"/><path d="M417 1V342H620"/><ellipse cx="807" cy="180" rx="169" ry="163"/></svg>
   </footer>
   <dialog id="saved" aria-labelledby="saved-title">
     <form method="dialog"><h2 id="saved-title">Saved looks</h2><button aria-label="Close">×</button></form>

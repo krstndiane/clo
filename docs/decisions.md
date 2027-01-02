@@ -2,6 +2,7 @@
 
 Newest first. One line each, with the date.
 
+- 2027-01-02 The website is rebuilt around a capiz window: three friends dressed for the weather you pick, in muted colours so the page feels calm (supersedes the C, L, O lookbook cover, 2026-12-26). Diane's closet intro plays first, once per session, with the clothes now landing one by one. The sample closet has 14 quiet pieces. The wall of 27 outfits and the sample week are gone; four photos of one day replace them. Pricing keeps the filling aparador, recoloured to match. Gerald and Diane approved it.
 - 2027-01-02 The website tries a subdomain before CLO buys a domain: https://clo.pdyntech.com. It is hosted on Cloudflare Pages for free, because Pages takes a subdomain whose DNS stays in Route 53 and Workers doesn't (supersedes the workers.dev address, 2026-12-26). Route 53 holds one CNAME, `clo` to `clo-website-5h2.pages.dev`. GitHub Actions publishes website changes that reach `main`.
 - 2027-01-02 CLO's Neon project has its own free organization, `CLO`, so its people and billing are separate from other projects. Addresses, logins and data stayed the same, so the apps didn't change.
 - 2027-01-02 Today's headline is a few words on one line, like "Rain likely. Closed shoes." (supersedes the two-line headline from earlier the same day). Gerald found it too wordy. What it feels like moves into the weather menu, "Wear anything" no longer shows because it is the normal day, and the wardrobe takes the line that frees.
