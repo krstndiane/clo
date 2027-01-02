@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import ImageIO
 
 /// Where a hanger goes in a cutout, worked out from its transparency alone.
 /// Points are 0 to 1 from the top left of the whole image, so they fit any drawn size.
@@ -26,7 +27,7 @@ nonisolated struct HangGeometry: Sendable, Equatable {
         var isSure: Bool { confidence >= HangGeometry.sure }
     }
 
-    static let sure = 0.6
+    static let sure = 0.7
 
     /// Where the arms of a hanger end. Meant for tops, dresses and jackets.
     var shoulders: Pair
@@ -56,10 +57,11 @@ nonisolated struct HangGeometry: Sendable, Equatable {
         guard r - l > 4 else { return nil }
         let span = Double(r - l), middle = (l + r) / 2
         let level = Self.ramp(Double(abs(top[l] - top[r])) / span, 0.25, 0.1)
-        let centred = Self.ramp(abs(Double(middle) - m.centreX) / span, 0.3, 0.1)
         // Turned, or lying unevenly. A tall piece shows the same turn more.
         let straight = Self.ramp((1 - m.symmetry) * width / Double(m.height), 0.095, 0.045)
-        var trust = min(level, centred, straight, Self.ramp(span / width, 0.15, 0.3), Self.ramp(m.share, 0.8, 0.95))
+        var trust = min(level, straight, Self.ramp(span / width, 0.15, 0.3), Self.ramp(m.share, 0.8, 0.95))
+        // A wide hood hides the shoulders from above, so the corners found are its own.
+        if m.overhangs(at: l, step: -1, above: reach) || m.overhangs(at: r, step: 1, above: reach) { guessed = true }
         if guessed { trust = min(trust, 0.4) }
         // A straight top edge is a waistband, a strapless piece, or a photo cut off at the shoulders.
         let between = top[l...r]
@@ -93,8 +95,10 @@ nonisolated struct HangGeometry: Sendable, Equatable {
         let deep = Double(depth(low)) / span, open = Double(x1 - x0) / span
         guard deep > 0.03 else { return }
         let inTheMiddle = Self.ramp(abs(Double(x0 + x1) / 2 - Double(middle)) / span, 0.25, 0.1)
+        // An open front dips too, all the way down, with fabric curving into the triangle.
+        let clear = min(Self.ramp(m.fabric(left: x0, right: x1, rim: rim, bottom: bottom), 0.1, 0.02), Self.ramp(deep, 1.1, 0.8))
         neck = Neck(left: m.point(x0, rim), right: m.point(x1, rim), bottom: m.point(bottom, top[bottom]),
-                    confidence: min(trust, inTheMiddle, Self.ramp(deep, 0.03, 0.12), Self.ramp(open, 0.15, 0.3)))
+                    confidence: min(trust, inTheMiddle, clear, Self.ramp(deep, 0.03, 0.12), Self.ramp(open, 0.15, 0.3)))
     }
 
     /// 0 at `none`, 1 at `full`, straight in between.
@@ -192,6 +196,38 @@ nonisolated private struct Mask {
         return (corner, ripple < width * 0.02)
     }
 
+    /// Below this corner the side pulls in, then runs out again about as flat as a shoulder.
+    /// A sleeve's cuff pulls in but stays in, and a waist widens more steeply.
+    func overhangs(at corner: Int, step: Int, above limit: Int) -> Bool {
+        let sides = (top[corner]...max(top[corner], limit)).map { y -> Int in
+            let row = columns.filter { on[y * w + $0] }
+            return ((step > 0 ? row.last : row.first) ?? corner) * step
+        }
+        let run = max(3, columns.count / 25)
+        var widest = Int.min, pulledIn = false
+        for (i, side) in sides.enumerated() {
+            widest = max(widest, side)
+            if Double(widest - side) > Double(columns.count) * 0.025 { pulledIn = true }
+            if pulledIn, i + run < sides.count, Double(sides[i + run] - side) > Double(run) * 0.8 { return true }
+        }
+        return false
+    }
+
+    /// Share of the triangle under a neckline that is solid.
+    func fabric(left: Int, right: Int, rim: Int, bottom: Int) -> Double {
+        var solid = 0, all = 0
+        let depth = Double(top[bottom] - rim)
+        for y in rim..<top[bottom] {
+            let down = (Double(y - rim) + 0.5) / depth
+            let a = Double(left) + Double(bottom - left) * down, b = Double(right) + Double(bottom - right) * down
+            for x in left...right where Double(x) > a && Double(x) < b {
+                all += 1
+                if on[y * w + x] { solid += 1 }
+            }
+        }
+        return all == 0 ? 1 : Double(solid) / Double(all)
+    }
+
     /// How much of it lands on itself when flipped left to right. Falls quickly when a piece lies at an angle.
     var symmetry: Double {
         var same = 0, all = 0
@@ -220,20 +256,33 @@ nonisolated private struct Mask {
     }
 }
 
-/// Each piece is measured once, not on every redraw.
+/// Each picture is measured once, away from the main thread.
 enum HangGeometries {
     private final class Entry {
-        weak var image: CGImage?
-        let geometry: HangGeometry?
-        init(_ image: CGImage) { (self.image, geometry) = (image, HangGeometry(image)) }
+        let work: Task<HangGeometry?, Never>
+        var geometry: HangGeometry?
+        init(_ work: Task<HangGeometry?, Never>) { self.work = work }
     }
-    private static let cache = NSCache<NSUUID, Entry>()
+    private static let cache = NSCache<NSString, Entry>()
+    /// How many pictures were measured, for tests.
+    private(set) static var measured = 0
 
-    /// Pass the picture `ItemImages` holds. A new photo is a new picture, so it is measured again.
-    static func geometry(for id: UUID, image: CGImage) -> HangGeometry? {
-        if let hit = cache.object(forKey: id as NSUUID), hit.image === image { return hit.geometry }
-        let entry = Entry(image)
-        cache.setObject(entry, forKey: id as NSUUID)
+    /// The same key as `ItemImages`, so the two change together.
+    private static func key(_ id: UUID, _ data: Data) -> NSString { "\(id)-\(data.count)" as NSString }
+
+    /// What is known now, for a view's first frame. Nil until measured, and when there is nothing to go by.
+    static func ready(for id: UUID, data: Data) -> HangGeometry? { cache.object(forKey: key(id, data))?.geometry }
+
+    static func measure(_ id: UUID, data: Data) async -> HangGeometry? {
+        let key = key(id, data)
+        if let hit = cache.object(forKey: key) { return await hit.work.value }
+        measured += 1
+        let entry = Entry(Task.detached(priority: .userInitiated) {
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+            return HangGeometry(image)
+        })
+        cache.setObject(entry, forKey: key)
+        entry.geometry = await entry.work.value
         return entry.geometry
     }
 }

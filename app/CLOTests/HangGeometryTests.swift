@@ -4,7 +4,8 @@ import Testing
 import UIKit
 @testable import CLO
 
-@MainActor
+/// One at a time: some count how often a picture is measured.
+@MainActor @Suite(.serialized)
 struct HangGeometryTests {
     /// Shapes drawn in points from the top left, on a clear picture.
     func cutout(_ shapes: [[(Double, Double)]], _ w: Int = 400, _ h: Int = 500, turned degrees: Double = 0) -> CGImage {
@@ -125,11 +126,58 @@ struct HangGeometryTests {
         for name in ["jeans", "trousers", "skirt"] { #expect(try measure(name).waist.isSure, "\(name)") }
     }
 
-    @Test func aNewPhotoIsMeasuredAgain() {
-        let id = UUID(), a = cutout([tee]), b = cutout([straps])
-        #expect(HangGeometries.geometry(for: id, image: a) == HangGeometry(a))
-        #expect(HangGeometries.geometry(for: id, image: a) == HangGeometry(a))
-        #expect(HangGeometries.geometry(for: id, image: b) == HangGeometry(b))
-        #expect(HangGeometry(a) != HangGeometry(b))
+    @Test func aWideHoodIsNotShoulders() throws {
+        // Hangs out over the neck, so from above the shoulders start below its edge.
+        let wide: [(Double, Double)] = [(200, 20), (270, 45), (322, 125), (250, 140), (315, 175), (360, 400), (310, 410), (300, 460), (100, 460), (90, 410), (40, 400), (85, 175), (150, 140), (78, 125), (130, 45)]
+        #expect(try #require(HangGeometry(cutout([wide]))).shoulders.isSure == false)
+    }
+
+    @Test func aHoodSeenOnOneSideOnlyIsNotShoulders() throws {
+        // The left notch is filled in, so one corner is on the hood and one on the shoulder.
+        let uneven: [(Double, Double)] = [(200, 20), (260, 60), (275, 130), (260, 140), (310, 165), (360, 400), (310, 410), (300, 460), (100, 460), (90, 410), (40, 400), (90, 165), (105, 150), (140, 60)]
+        #expect(try #require(HangGeometry(cutout([uneven]))).shoulders.isSure == false)
+    }
+
+    @Test func aWaistUnderShortSleevesIsStillSure() throws {
+        let dress: [(Double, Double)] = [(165, 40), (235, 40), (280, 60), (325, 120), (290, 140), (272, 125), (260, 200), (330, 480), (70, 480), (140, 200), (128, 125), (110, 140), (75, 120), (120, 60)]
+        let g = try #require(HangGeometry(cutout([dress])))
+        #expect(near(g.shoulders.left, 120, 60) && near(g.shoulders.right, 280, 60) && g.shoulders.isSure)
+    }
+
+    @Test func anOpenFrontIsNotANeck() throws {
+        // Curving in from the collar to the hem, or to the first closed button, and straight down.
+        for front: [(Double, Double)] in [[(160, 60), (190, 180), (194, 430), (206, 430), (210, 180), (240, 60)], [(160, 60), (185, 100), (195, 190), (205, 190), (215, 100), (240, 60)], [(165, 60), (165, 430), (235, 430), (235, 60)]] {
+            let open: [(Double, Double)] = [(100, 90), (30, 190), (80, 220), (105, 170), (105, 450), (295, 450), (295, 170), (320, 220), (370, 190), (300, 90)]
+            let g = try #require(HangGeometry(cutout([open + front.reversed()])))
+            #expect(g.shoulders.isSure && g.neck?.isSure != true)
+        }
+    }
+
+    @Test func aDipNearOneShoulderIsNotANeck() throws {
+        let nick: [(Double, Double)] = [(100, 90), (110, 85), (130, 145), (145, 145), (180, 75), (240, 60), (300, 90), (370, 190), (320, 220), (295, 170), (295, 450), (105, 450), (105, 170), (80, 220), (30, 190)]
+        let g = try #require(HangGeometry(cutout([nick])))
+        #expect(g.shoulders.isSure && g.neck != nil && g.neck?.isSure == false)
+    }
+
+    @Test func eachPhotoIsMeasuredOnce() async throws {
+        let id = UUID(), a = try #require(UIImage(cgImage: cutout([tee])).pngData()), b = try #require(UIImage(cgImage: cutout([straps])).pngData())
+        let before = HangGeometries.measured
+        #expect(HangGeometries.ready(for: id, data: a) == nil)
+        // Two views asking at once share the work.
+        async let one = HangGeometries.measure(id, data: a), two = HangGeometries.measure(id, data: a)
+        let (first, second) = await (one, two)
+        #expect(first != nil && first == second && first == HangGeometry(cutout([tee])))
+        #expect(await HangGeometries.measure(id, data: a) == first && HangGeometries.ready(for: id, data: a) == first)
+        #expect(HangGeometries.measured == before + 1)
+        // A new photo is measured, and never borrows the old one's points.
+        #expect(HangGeometries.ready(for: id, data: b) == nil)
+        #expect(await HangGeometries.measure(id, data: b) == HangGeometry(cutout([straps])))
+        #expect(HangGeometries.measured == before + 2)
+    }
+
+    @Test func aPictureThatCannotBeMeasuredIsNotTriedAgain() async {
+        let id = UUID(), before = HangGeometries.measured
+        for _ in 0..<2 { #expect(await HangGeometries.measure(id, data: Data([1, 2, 3])) == nil) }
+        #expect(HangGeometries.measured == before + 1)
     }
 }
