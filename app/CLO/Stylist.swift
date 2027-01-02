@@ -41,7 +41,7 @@ enum Stylist {
         var s = 0.0
         if let w = weather, item.category != .bag {
             if w.isHot {
-                s += [.light: 2, .medium: 0.5, .warm: -2][item.warmth]!
+                s += [.light: 2.5, .medium: 0.5, .warm: -2][item.warmth]!
             } else if w.isCool {
                 s += [.light: -1, .medium: 0.5, .warm: 1.5][item.warmth]!
             }
@@ -176,27 +176,39 @@ enum Stylist {
         return (r.outfits[shuffle % r.outfits.count].compactMapValues { byID[$0] }, r.onlyBlocked)
     }
 
-    static func reason(_ outfit: [Category: Item], weather: Weather?, today: Date, code: DressCode = .free, onlyBlocked: Bool = false) -> String {
-        if onlyBlocked { return "Only pairs you skipped are left." }
-        if code == .campus, weather?.rainText == nil { return "Campus rules today. Closed shoes, campus-OK pieces." }
+    /// Why this outfit works. It never argues with CLO's own pick.
+    /// - Parameters:
+    ///   - options: what could be worn instead.
+    ///   - picked: the person chose the top or dress, not CLO.
+    ///   - onScreen: a few words that fit one line on Today, where the weather and dress code already show.
+    static func reason(_ outfit: [Category: Item], weather: Weather?, today: Date, code: DressCode = .free, onlyBlocked: Bool = false,
+                       options: [Item] = [], picked: Bool = false, onScreen: Bool = false) -> String {
+        if onlyBlocked { return "Only skipped pairs are left." }
         let main = outfit[.dress] ?? outfit[.top], word = outfit[.dress] != nil ? "dress" : "top"
+        let campus = code == .campus, end = campus ? ", OK for campus." : "."
         if let w = weather {
             if let rain = w.rainText {
-                return outfit[.shoes]?.closed == true ? "\(rain). Closed shoes may help." : "\(rain). Bring an umbrella."
+                let closed = outfit[.shoes]?.closed == true
+                if !onScreen { return closed ? "\(rain). Closed shoes may help." : "\(rain). Bring an umbrella." }
+                return "\(rain). " + (closed ? "Closed shoes." : "Umbrella day.")
             }
-            if w.isHot {
-                return main?.warmth == .light ? "Light \(word) for the heat." : "Hot today. A light \(word) would help."
+            if w.isHot, let main {
+                if main.warmth == .light { return onScreen ? "Light \(word) for the heat." : "Light \(word) for the heat" + end }
+                let lighter = options.contains { $0.category == main.category && $0.warmth < main.warmth }
+                if !lighter { return onScreen ? "Your lightest \(word)." : "Your lightest \(word) for the heat" + end }
+                if picked { return "This \(word) may be too warm." }
             }
-            if w.isCool, outfit[.jacket] != nil || main?.warmth == .warm { return "Cooler today. A warm layer helps." }
+            if w.isCool, outfit[.jacket] != nil || main?.warmth == .warm { return onScreen ? "Warm layer for a cool day." : "Warm layer for a cool day" + end }
         }
+        if code == .campus { return onScreen ? "OK for campus." : "Campus rules today. Closed shoes, campus-OK pieces." }
         // In order, so the reminder and Today name the same piece.
         if let rested = Category.allCases.compactMap({ outfit[$0] }).first(where: { ($0.lastWorn.map { today.timeIntervalSince($0) > 14 * 86_400 }) ?? false }) {
-            return "You haven't worn the \(rested.name.lowercasedFirst) in a while."
+            return onScreen ? "Not worn lately: \(rested.name.lowercasedFirst)." : "You haven't worn the \(rested.name.lowercasedFirst) in a while."
         }
         if let a = main?.tones.first, let b = (outfit[.bottom] ?? outfit[.shoes])?.tones.first, a != b, Tone.match([a], [b]) >= 0.25 {
-            return "\(a.name) and \(b.name.lowercased()) go well together."
+            return "\(a.name) and \(b.name.lowercased()) go well\(onScreen ? "" : " together")."
         }
-        return "Here is an idea for today."
+        return onScreen ? "Try this one." : "Here is an idea for today."
     }
 
     /// Small per-day tiebreak so the base outfit changes day to day.

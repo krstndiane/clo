@@ -54,6 +54,33 @@ struct StylistTests {
         }
     }
 
+    @Test func theReasonFitsTheDayAndNeverArguesWithCLO() {
+        let tee = item("Tee", .top, .light), knit = item("Knit", .top, .medium), jeans = item("Jeans", .bottom), loafers = item("Loafers", .shoes), sandals = item("Sandals", .shoes, closed: false)
+        let cool = Weather(tempC: 19, feelsC: 18, humidity: 60), rain = Weather(tempC: 27, feelsC: 33, humidity: 90, rainLikely: true), mild = Weather(tempC: 26, feelsC: 27, humidity: 60)
+        func why(_ top: Item, _ w: Weather, _ code: DressCode = .free, shoes: Item? = nil, from options: [Item] = [], picked: Bool = false) -> String {
+            Stylist.reason([.top: top, .bottom: jeans, .shoes: shoes ?? loafers], weather: w, today: today, code: code, options: options, picked: picked, onScreen: true)
+        }
+        #expect(why(tee, hot) == "Light top for the heat.")
+        #expect(why(tee, hot, .campus) == "Light top for the heat.")
+        #expect(why(knit, hot, from: [tee, knit], picked: true) == "This top may be too warm.")
+        #expect(why(knit, hot, from: [knit, jeans]) == "Your lightest top.")
+        #expect(why(knit, hot, from: [tee, knit]) == "Try this one.")
+        #expect(why(tee, rain, .campus) == "Rain likely. Closed shoes.")
+        #expect(why(tee, rain, shoes: sandals) == "Rain likely. Umbrella day.")
+        #expect(why(item("Wool", .top, .warm), cool) == "Warm layer for a cool day.")
+        #expect(why(tee, mild, .campus) == "OK for campus.")
+        #expect(Stylist.reason([.top: tee, .shoes: loafers], weather: mild, today: today, code: .campus).hasPrefix("Campus rules today."))
+    }
+
+    @Test func inTheHeatALightTopGoesFirstUntilItNeedsARest() {
+        let tee = item("Red tee", .top, .light, color: "Red"), knits = (0..<3).map { item("Knit \($0)", .top, .medium, color: "Cream") }
+        let items = [tee, item("Green jeans", .bottom, color: "Green"), item("S", .shoes)] + knits
+        func wins() -> Int { (0..<30).count { pick(items, hot, day: "day\($0)")[.top]?.name == "Red tee" } }
+        #expect(wins() >= 24)
+        tee.lastWorn = today.addingTimeInterval(-86_400)
+        #expect(wins() <= 6)
+    }
+
     @Test func heatKeepsWarmLayersOut() {
         let items = [item("Tee", .top, .light), item("Knit", .top, .warm), item("Jeans", .bottom), item("Sneakers", .shoes)]
         let hot = Weather(tempC: 33, feelsC: 39, humidity: 75)
@@ -307,7 +334,7 @@ struct StylistTests {
         let items = [item("A", .top), item("C", .bottom), item("S", .shoes)]
         let r = Stylist.pick(items, weather: nil, day: "d", today: today, taste: Taste(blocked: [Pair(items[0].id, items[1].id)]))
         #expect(r.onlyBlocked && r.outfit.count == 3)
-        #expect(Stylist.reason(r.outfit, weather: nil, today: today, onlyBlocked: true) == "Only pairs you skipped are left.")
+        #expect(Stylist.reason(r.outfit, weather: nil, today: today, onlyBlocked: true) == "Only skipped pairs are left.")
     }
 
     @Test func shuffleShowsEveryPieceSoonAndIsQuick() {

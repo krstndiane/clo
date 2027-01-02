@@ -220,7 +220,7 @@ private fun SettingsPage(app: AppModel, onOpen: (Page) -> Unit) {
         SettingRow("Morning outfit", if (data.morning.on) clock(data.morning.minutes) else "Off") { onOpen(Page.Morning) }
         Line()
         val ruled = week.count { (i, _) -> DressCode.at(i, data.codes) != DressCode.Free }
-        SettingRow("Campus week", if (ruled == 0) "Free dress" else count(ruled, "day")) { onOpen(Page.Campus) }
+        SettingRow("Campus week", if (ruled == 0) "Wear anything" else count(ruled, "day")) { onOpen(Page.Campus) }
         Line()
         val locate = rememberLocate(app)
         Menu(weatherModes(app) + MenuItem("Use my location", R.drawable.ic_location, onClick = locate), Modifier.fillMaxWidth()) { tap ->
@@ -276,7 +276,7 @@ fun DressCodeEditor(closet: Closet) = Column {
     fun set(edit: String.() -> String) = closet.change { copy(codes = this.codes.edit()) }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = Space.S), Arrangement.spacedBy(Space.S)) {
         Chip("Mon–Fri campus rules", false, { set { (1..5).fold(this) { raw, i -> DressCode.set(DressCode.Campus, i, raw) } } })
-        Chip("All free dress", false, { set { DressCode.STANDARD } })
+        Chip("Wear anything all week", false, { set { DressCode.STANDARD } })
     }
     for ((i, name) in week) {
         val code = DressCode.at(i, codes)

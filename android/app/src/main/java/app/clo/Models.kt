@@ -96,7 +96,7 @@ data class Pair private constructor(val a: String, val b: String) {
 
 /** Campus dress code for each weekday, stored as 7 letters starting Sunday: F free, C campus rules, U uniform. */
 enum class DressCode(val raw: Char, val title: String, val short: String) {
-    Free('F', "Free dress", "Free"), Campus('C', "Campus rules", "Campus"), Uniform('U', "Uniform", "Uniform");
+    Free('F', "Wear anything", "Free"), Campus('C', "Campus rules", "Campus"), Uniform('U', "Uniform", "Uniform");
 
     companion object {
         const val STANDARD = "FFFFFFF"

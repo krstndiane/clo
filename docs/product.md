@@ -28,7 +28,7 @@ Not validated. Run interviews before building for this group alone.
 | Screen | Purpose |
 |---|---|
 | Welcome | One-line promise, then starter pieces, campus week and weather. |
-| Today | Weather + day context, a swipeable rack with the suggested outfit, dress / jacket / bag strip, Keep / Shuffle / Wear, Not this combo, week planner. |
+| Today | The day and weather, a one-line headline that says why this outfit, a swipeable rack, dress / jacket / bag strip, Keep / Shuffle / Wear / Save, Skip a pair, week planner. |
 | Closet | Pieces by category, or not worn lately, plus saved Looks. |
 | Add (a sheet from the +) | Camera or photos, several pieces per photo, background removal, editable tags. |
 | Community | Feed of shared looks. Like, share, report. |
@@ -79,7 +79,7 @@ The landing page in `website/` opens with a photographic CLO wordmark that unfol
 
 - `app/`: SwiftUI iOS app, 5 tabs.
   - Onboarding: pick starter pieces, campus week, weather permission with Manila fallback. Sign in to restore.
-  - Today: swipeable tops and bottoms or dresses, and shoes, a jacket and bag strip, colour matching, Not this combo, Keep per row, shuffle and swipe with undo, save, wear with undo (kept in a wear diary for the coming monthly recap), live weather and 7-day forecast, dress-code line, uniform days, week planner sheet, which also logs the last 2 days.
+  - Today: swipeable tops and bottoms or dresses, and shoes, a jacket and bag strip, colour matching, Skip a pair, Keep per row, shuffle and swipe with undo, save, wear with undo (kept in a wear diary for the coming monthly recap), live weather and 7-day forecast, dress-code line, uniform days, week planner sheet, which also logs the last 2 days.
   - Closet: Pieces (lit shelves, a named grid per category, edit, "OK for campus", looks that use a piece, progress card under 9 pieces, a "Not worn lately" filter) and Looks (planned or worn status, share as image, plan for a day, post).
   - Add: a sheet from the + in the tab bar. Camera or up to 20 photos, each split into its pieces ("Use as one piece" undoes it), reviewed on one list with Retry, category check and "Add all". On-device background removal and tag guesses. Unfinished photos wait in Closet, and new pieces light up there.
   - Community: feed, like (no counts), share, report, block, delete own post, composer from a saved look. Works, with rules, a word filter, first posts and reports checked in the app, and a blocked list. Switched off for the public.

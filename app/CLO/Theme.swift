@@ -210,6 +210,14 @@ extension ButtonStyle where Self == PillButton {
     static var pillDark: PillButton { PillButton(dark: true) }
 }
 
+/// An icon close to its word, for small pills.
+struct TightLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 6) { configuration.icon; configuration.title }
+    }
+}
+extension LabelStyle where Self == TightLabel { static var tight: TightLabel { TightLabel() } }
+
 /// Dashed "add" slot. Fills the space it is given.
 struct AddSlot: View {
     let title: String

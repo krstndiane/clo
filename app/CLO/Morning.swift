@@ -43,7 +43,7 @@ enum Morning {
             if !r.outfits.isEmpty { outfit = r.outfits[(isToday ? input.shuffles : 0) % r.outfits.count].compactMapValues { byID[$0] } }
             onlyBlocked = r.onlyBlocked
             let worn = Category.allCases.compactMap { outfit[$0] }
-            day.reason = Stylist.reason(outfit, weather: weather, today: date, code: code, onlyBlocked: onlyBlocked)
+            day.reason = Stylist.reason(outfit, weather: weather, today: date, code: code, onlyBlocked: onlyBlocked, options: input.items.filter { allowed.contains($0.id) })
             day.names = names(worn)
             day.ids = Dictionary(uniqueKeysWithValues: outfit.map { ($0.key.rawValue, $0.value.id) })
             day.worn = isToday && !worn.isEmpty && worn.allSatisfy { ($0.lastWorn ?? .distantPast) >= date }

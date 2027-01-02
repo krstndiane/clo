@@ -38,6 +38,31 @@ class StylistTest {
         }
     }
 
+    @Test fun theReasonFitsTheDayAndNeverArguesWithCLO() {
+        val tee = item("Tee", Category.Top, Warmth.Light); val knit = item("Knit", Category.Top); val jeans = item("Jeans", Category.Bottom)
+        val loafers = item("Loafers", Category.Shoes); val sandals = item("Sandals", Category.Shoes, closed = false)
+        val rain = Weather(27.0, 33.0, 90.0, rainLikely = true); val mild = Weather(26.0, 27.0, 60.0)
+        fun why(top: Item, w: Weather, code: DressCode = DressCode.Free, shoes: Item = loafers, from: List<Item> = emptyList(), picked: Boolean = false) =
+            Stylist.reason(mapOf(Category.Top to top, Category.Bottom to jeans, Category.Shoes to shoes), w, today, code, options = from, picked = picked, onScreen = true)
+        assertEquals("Light top for the heat.", why(tee, hot))
+        assertEquals("Light top for the heat.", why(tee, hot, DressCode.Campus))
+        assertEquals("This top may be too warm.", why(knit, hot, from = listOf(tee, knit), picked = true))
+        assertEquals("Your lightest top.", why(knit, hot, from = listOf(knit, jeans)))
+        assertEquals("Try this one.", why(knit, hot, from = listOf(tee, knit)))
+        assertEquals("Rain likely. Closed shoes.", why(tee, rain, DressCode.Campus))
+        assertEquals("Rain likely. Umbrella day.", why(tee, rain, shoes = sandals))
+        assertEquals("Warm layer for a cool day.", why(item("Wool", Category.Top, Warmth.Warm), cool))
+        assertEquals("OK for campus.", why(tee, mild, DressCode.Campus))
+        assertTrue(Stylist.reason(mapOf(Category.Top to tee, Category.Shoes to loafers), mild, today, DressCode.Campus).startsWith("Campus rules today."))
+    }
+
+    @Test fun inTheHeatALightTopGoesFirstUntilItNeedsARest() {
+        val tee = item("Red tee", Category.Top, Warmth.Light, color = "Red"); val rest = listOf(item("Green jeans", Category.Bottom, color = "Green"), item("S", Category.Shoes)) + (0 until 3).map { item("Knit $it", Category.Top, color = "Cream") }
+        fun wins(t: Item) = (1L..30L).count { Stylist.pick(rest + t, hot, none, 0, today.plusDays(it), today, DressCode.Free, Taste()).outfit.name(Category.Top) == "Red tee" }
+        assertTrue(wins(tee) >= 24)
+        assertTrue(wins(tee.copy(lastWorn = today.minusDays(1).millis)) <= 6)
+    }
+
     @Test fun heatKeepsWarmLayersOut() {
         val items = listOf(item("Tee", Category.Top, Warmth.Light), item("Knit", Category.Top, Warmth.Warm), item("Jeans", Category.Bottom), item("Sneakers", Category.Shoes))
         for (s in 0 until 4) assertEquals("Tee", pick(items, hot, shuffle = s).name(Category.Top))
@@ -231,7 +256,7 @@ class StylistTest {
         val items = listOf(item("A", Category.Top), item("C", Category.Bottom), item("S", Category.Shoes))
         val r = Stylist.pick(items, null, date = today, taste = Taste(blocked = setOf(Pair.of(items[0].id, items[1].id))))
         assertTrue(r.onlyBlocked && r.outfit.size == 3)
-        assertEquals("Only pairs you skipped are left.", Stylist.reason(r.outfit, null, today, onlyBlocked = true))
+        assertEquals("Only skipped pairs are left.", Stylist.reason(r.outfit, null, today, onlyBlocked = true))
     }
 
     @Test fun shuffleShowsEveryPieceSoonAndIsQuick() {

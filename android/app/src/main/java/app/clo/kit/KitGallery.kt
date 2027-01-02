@@ -26,7 +26,7 @@ import app.clo.R
 @Preview(widthDp = 390, heightDp = 844)
 @Composable
 fun KitGallery() {
-    var code by remember { mutableStateOf("Free dress") }
+    var code by remember { mutableStateOf("Wear anything") }
     var toast by remember { mutableStateOf<Toast?>(null) }
     CloScreen {
         Column(
@@ -42,7 +42,7 @@ fun KitGallery() {
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Space.S)) {
-                listOf("Free dress", "Campus rules", "Uniform").forEach { Chip(it, it == code, onClick = { code = it }) }
+                listOf("Wear anything", "Campus rules", "Uniform").forEach { Chip(it, it == code, onClick = { code = it }) }
             }
             Cabinet(Modifier.fillMaxWidth().height(260.dp)) {
                 Column(Modifier.padding(top = 40.dp), verticalArrangement = Arrangement.spacedBy(60.dp), horizontalAlignment = Alignment.CenterHorizontally) {

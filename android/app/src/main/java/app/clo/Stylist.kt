@@ -36,7 +36,7 @@ object Stylist {
     fun score(item: Piece, weather: Weather?, today: Long): Double {
         var s = 0.0
         if (weather != null && item.category != Category.Bag) {
-            if (weather.isHot) s += when (item.warmth) { Warmth.Light -> 2.0; Warmth.Medium -> 0.5; Warmth.Warm -> -2.0 }
+            if (weather.isHot) s += when (item.warmth) { Warmth.Light -> 2.5; Warmth.Medium -> 0.5; Warmth.Warm -> -2.0 }
             else if (weather.isCool) s += when (item.warmth) { Warmth.Light -> -1.0; Warmth.Medium -> 0.5; Warmth.Warm -> 1.5 }
             if (weather.rainText != null && item.category == Category.Shoes) s += if (item.closed) 2.0 else -3.0
         }
@@ -148,22 +148,41 @@ object Stylist {
         return Picked(r.outfits[shuffle % r.outfits.size].mapValues { mine.getValue(it.value) }, r.onlyBlocked)
     }
 
-    fun reason(outfit: Worn, weather: Weather?, today: LocalDate, code: DressCode = DressCode.Free, onlyBlocked: Boolean = false): String {
-        if (onlyBlocked) return "Only pairs you skipped are left."
-        if (code == DressCode.Campus && weather?.rainText == null) return "Campus rules today. Closed shoes, campus-OK pieces."
+    /**
+     * Why this outfit works. It never argues with CLO's own pick.
+     * @param options what could be worn instead
+     * @param picked the person chose the top or dress, not CLO
+     * @param onScreen a few words that fit one line on Today, where the weather and dress code already show
+     */
+    fun reason(
+        outfit: Worn, weather: Weather?, today: LocalDate, code: DressCode = DressCode.Free, onlyBlocked: Boolean = false,
+        options: List<Item> = emptyList(), picked: Boolean = false, onScreen: Boolean = false,
+    ): String {
+        if (onlyBlocked) return "Only skipped pairs are left."
+        val campus = code == DressCode.Campus
+        val end = if (campus) ", OK for campus." else "."
         val main = outfit[Category.Dress] ?: outfit[Category.Top]
         val word = if (Category.Dress in outfit) "dress" else "top"
         if (weather != null) {
-            weather.rainText?.let { return if (outfit[Category.Shoes]?.closed == true) "$it. Closed shoes may help." else "$it. Bring an umbrella." }
-            if (weather.isHot) return if (main?.warmth == Warmth.Light) "Light $word for the heat." else "Hot today. A light $word would help."
-            if (weather.isCool && (Category.Jacket in outfit || main?.warmth == Warmth.Warm)) return "Cooler today. A warm layer helps."
+            weather.rainText?.let {
+                val closed = outfit[Category.Shoes]?.closed == true
+                if (!onScreen) return if (closed) "$it. Closed shoes may help." else "$it. Bring an umbrella."
+                return "$it. " + if (closed) "Closed shoes." else "Umbrella day."
+            }
+            if (weather.isHot && main != null) {
+                if (main.warmth == Warmth.Light) return if (onScreen) "Light $word for the heat." else "Light $word for the heat$end"
+                if (options.none { it.category == main.category && it.warmth < main.warmth }) return if (onScreen) "Your lightest $word." else "Your lightest $word for the heat$end"
+                if (picked) return "This $word may be too warm."
+            }
+            if (weather.isCool && (Category.Jacket in outfit || main?.warmth == Warmth.Warm)) return if (onScreen) "Warm layer for a cool day." else "Warm layer for a cool day$end"
         }
+        if (code == DressCode.Campus) return if (onScreen) "OK for campus." else "Campus rules today. Closed shoes, campus-OK pieces."
         // In order, so the reminder and Today name the same piece.
         Category.entries.mapNotNull { outfit[it] }.find { p -> p.lastWorn?.let { today.millis - it > 14 * DAY } ?: false }
-            ?.let { return "You haven't worn the ${it.name.lowerFirst} in a while." }
+            ?.let { return if (onScreen) "Not worn lately: ${it.name.lowerFirst}." else "You haven't worn the ${it.name.lowerFirst} in a while." }
         val a = main?.tones?.firstOrNull(); val b = (outfit[Category.Bottom] ?: outfit[Category.Shoes])?.tones?.firstOrNull()
-        if (a != null && b != null && a != b && Tone.match(listOf(a), listOf(b)) >= 0.25) return "${a.name} and ${b.name.lowercase()} go well together."
-        return "Here is an idea for today."
+        if (a != null && b != null && a != b && Tone.match(listOf(a), listOf(b)) >= 0.25) return "${a.name} and ${b.name.lowercase()} go well${if (onScreen) "" else " together"}."
+        return if (onScreen) "Try this one." else "Here is an idea for today."
     }
 
     /** Small per-day tiebreak so the base outfit changes day to day. */

@@ -104,7 +104,7 @@ object Morning {
             val ids = worn.map { it.id }
             items = items.map { if (it.id in ids) it.copy(lastWorn = date.millis) else it }
             day.copy(
-                reason = Stylist.reason(r.outfit, w, date, code, r.onlyBlocked), names = names(worn), outfit = r.outfit.mapValues { it.value.id },
+                reason = Stylist.reason(r.outfit, w, date, code, r.onlyBlocked, Stylist.allowed(items, code)), names = names(worn), outfit = r.outfit.mapValues { it.value.id },
                 worn = isToday && worn.isNotEmpty() && worn.all { (it.lastWorn ?: 0) >= date.millis },
             )
         }

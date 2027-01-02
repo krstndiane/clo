@@ -229,7 +229,7 @@ private fun ButtonFace(text: String, icon: Int?, color: Color) = Row(
     Modifier.padding(horizontal = Space.M, vertical = Space.S), Arrangement.spacedBy(Space.S, Alignment.CenterHorizontally), Alignment.CenterVertically,
 ) {
     if (icon != null) CloIcon(icon, color, 22.dp)
-    CloText(text, CloType.Button.copy(textAlign = TextAlign.Center), color, Modifier.weight(1f, fill = false), lines = if (' ' in text) 3 else 1, shrink = 0.7f)
+    if (text.isNotEmpty()) CloText(text, CloType.Button.copy(textAlign = TextAlign.Center), color, Modifier.weight(1f, fill = false), lines = if (' ' in text) 3 else 1, shrink = 0.7f)
 }
 
 @Composable
@@ -256,15 +256,18 @@ fun OutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 
 /** Small header action: Sign in, Done, Post a look. */
 @Composable
-fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, dark: Boolean = false, label: String = text) =
+fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, dark: Boolean = false, label: String = text, icon: (@Composable () -> Unit)? = null) =
     Pressable(onClick) { press ->
-        Box(
+        Row(
             modifier.then(press).defaultMinSize(minHeight = Height.Tap)
                 .background(if (dark) CloColor.Walnut else CloColor.Beige, CircleShape)
                 .semantics { if (label != text) contentDescription = label }
                 .padding(horizontal = 15.dp),
-            contentAlignment = Alignment.Center,
-        ) { CloText(text, CloType.Label.semibold, if (dark) CloColor.Cream else CloColor.Walnut) }
+            Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
+        ) {
+            icon?.invoke()
+            if (text.isNotEmpty()) CloText(text, CloType.Label.semibold, if (dark) CloColor.Cream else CloColor.Walnut)
+        }
     }
 
 fun Modifier.dashed(color: Color, radius: Dp) = drawBehind {

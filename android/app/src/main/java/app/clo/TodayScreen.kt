@@ -12,6 +12,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,6 +56,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -95,6 +98,8 @@ fun TodayScreen(app: AppModel) {
     // Changes to a later day that aren't planned yet. Null shows the plan, or CLO's idea.
     var draft by remember(selected) { mutableStateOf<Choice?>(null) }
     var draftShuffle by remember(selected) { mutableIntStateOf(0) }
+    /** The piece the person swiped to last. Changing the shoes holds CLO's top too, so the choice alone can't tell. */
+    var swiped by remember(selected) { mutableStateOf<String?>(null) }
     var anyway by remember(selected) { mutableStateOf(false) }
     var planning by remember { mutableStateOf(false) }
     var ask by remember { mutableStateOf(false) }
@@ -142,6 +147,7 @@ fun TodayScreen(app: AppModel) {
 
     fun shuffle() {
         val c = (if (showsPlan) Choice() else rack.choice).shuffle()
+        swiped = null
         var n = shuffles
         // Skips shuffles that would land on the outfit already showing.
         for (i in 0 until 4) { n++; if (rackFor(c, n).ids != rack.ids) break }
@@ -153,6 +159,7 @@ fun TodayScreen(app: AppModel) {
     fun choose(item: Item) {
         if (rack.ids[item.category] == item.id) return
         remember()
+        if (item.category == Category.Top || item.category == Category.Dress) swiped = item.id
         change { pick(item.category, item.id) }
     }
 
@@ -245,10 +252,25 @@ fun TodayScreen(app: AppModel) {
         }
     }
 
+    val pieces = Category.entries.mapNotNull { outfit[it] }
+    val headline = when {
+        logged.size > 1 -> "You wore this, and ${logged.size - 1} more."
+        logged.isNotEmpty() -> "You wore this."
+        code == DressCode.Uniform -> if (isPast) "Nothing to log." else "Nothing to pick."
+        pieces.isEmpty() && code == DressCode.Campus && items.isNotEmpty() -> "Nothing OK for campus yet."
+        pieces.isEmpty() -> "Add a top, bottom and shoes."
+        isPast -> "What did you wear?"
+        showsPlan -> pieces.find { p -> rack.choices.none { it.id == p.id } }?.let { "Not for campus: ${it.name.lowerFirst}." } ?: weather?.rainText?.let { "Planned. $it." } ?: "Planned for ${selected.format("EEEE")}."
+        else -> {
+            val picked = swiped != null && swiped == (outfit[Category.Dress] ?: outfit[Category.Top])?.id
+            Stylist.reason(outfit, weather, today, code, rack.onlyBlocked, rack.choices, picked, onScreen = true)
+        }
+    }
+
     RackColumn(
         top = {
             Column(verticalArrangement = Arrangement.spacedBy(Space.M)) {
-                Header(app, code, weather, isToday) { planning = true }
+                Header(app, code, weather, isToday, headline) { planning = true }
                 news?.takeIf { isToday }?.let { n -> RecapNews(n, { recap = n.month }) { closet.change { copy(recapSeen = n.month.toString()) } } }
             }
         },
@@ -264,55 +286,21 @@ fun TodayScreen(app: AppModel) {
         bottom = {
             if (logged.isNotEmpty()) Column(Modifier.padding(top = Space.M), Arrangement.spacedBy(Space.M)) {
                 val entry = logged.last()
-                Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.Xxs)) {
-                    CloText(if (logged.size > 1) "You wore this, and ${logged.size - 1} more." else "You wore this.", CloType.Subheading, CloColor.Walnut)
-                    CloText(names(items.pick(entry.itemIDs)), CloType.Label.normal, CloColor.Oak)
-                }
+                CloText(names(items.pick(entry.itemIDs)), CloType.Label.normal, CloColor.Oak)
                 OutlineButton("Remove", { unlog(entry) })
             } else if (code != DressCode.Uniform) Column(Modifier.padding(top = Space.M), Arrangement.spacedBy(Space.M)) {
-                ExtrasStrip(outfit, rack.choices, ::switchDress, ::choose, ::leaveOut)
-                val pieces = Category.entries.mapNotNull { outfit[it] }
-                Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.Xxs)) {
-                    if (pieces.isEmpty()) {
-                        CloText("Add a top, a bottom and shoes", CloType.Subheading, CloColor.Walnut)
-                        CloText("Your first outfit is three pieces away.", CloType.Label.normal, CloColor.Oak)
-                    } else {
-                        val off = pieces.find { p -> rack.choices.none { it.id == p.id } }
-                        val line = when {
-                            isPast -> "What did you wear?"
-                            showsPlan && off != null -> "Campus rules: check the ${off.name.lowerFirst}."
-                            showsPlan -> "Planned for ${selected.format("EEEE")}."
-                            else -> Stylist.reason(outfit, weather, today, code, rack.onlyBlocked)
-                        }
-                        AnimatedContent(line, transitionSpec = { words() }) { CloText(it, CloType.Subheading, CloColor.Walnut, lines = 2, shrink = 0.8f) }
-                        // As tall as two lines, so the rack doesn't resize when a longer outfit wraps.
-                        Row(Modifier.heightIn(min = 48.dp), Arrangement.spacedBy(Space.S), Alignment.CenterVertically) {
-                            AnimatedContent(names(pieces), Modifier.weight(1f), { words() }) { CloText(it, CloType.Label.normal, CloColor.Oak, lines = 3) }
-                            AnimatedVisibility(isToday && app.history.isNotEmpty(), enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
-                                RoundIcon(R.drawable.ic_undo, "Previous outfit", { app.history.removeLastOrNull()?.let { (ids, without) -> settle(data.choice.restore(ids, without)) } })
-                            }
-                            // Bags are left out: nobody skips an outfit over a tote.
-                            val worn = pieces.filter { it.category != Category.Bag }
-                            if (!isPast && worn.size > 1) {
-                                val pairs = worn.flatMapIndexed { i, a -> worn.drop(i + 1).map { a to it } }
-                                Menu(listOf(MenuItem("Stop suggesting together")) + pairs.map { (a, b) -> MenuItem("${a.name} + ${b.name.lowerFirst}") { skip(a, b) } }) { open ->
-                                    RoundIcon(R.drawable.ic_thumb_down, "Not this combo", open)
-                                }
-                            }
-                            if (isToday) {
-                                val saved = data.looks.any { it.itemIDs.toSet() == rack.ids.values.toSet() }
-                                RoundIcon(if (saved) "Remove from looks" else "Save this look", ::toggleSave) {
-                                    AnimatedContent(saved, transitionSpec = { scaleIn(spring(0.4f, 600f), 0.4f) + fadeIn() togetherWith fadeOut(tween(80)) }) {
-                                        CloIcon(if (it) R.drawable.ic_saved_fill else R.drawable.ic_saved, CloColor.Walnut, 22.dp)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                if (pieces.isEmpty()) FilledButton("Add your first piece", { app.add() })
+                // Bags are left out: nobody skips an outfit over a tote.
+                val worn = if (isPast) emptyList() else pieces.filter { it.category != Category.Bag }
+                val pairs = worn.flatMapIndexed { i, a -> worn.drop(i + 1).map { a to it } }
+                val skips = listOf(MenuItem("Skip a pair from now on")) + pairs.map { (a, b) -> MenuItem("${a.name} + ${b.name.lowerFirst}") { skip(a, b) } }
+                Strip(
+                    outfit, rack.choices, ::switchDress, ::choose, ::leaveOut, if (pairs.isEmpty()) emptyList() else skips, isToday && app.history.isNotEmpty(),
+                ) { app.history.removeLastOrNull()?.let { (ids, without) -> settle(data.choice.restore(ids, without)) } }
+                if (pieces.isEmpty()) FilledButton(if (items.isEmpty()) "Add your first piece" else "Add pieces", { app.add() })
                 else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlineButton("Shuffle", ::shuffle, Modifier.weight(0.4f), icon = R.drawable.ic_shuffle, enabled = canShuffle(rack, isToday))
+                    // The icon alone when the word doesn't fit.
+                    val narrow = (LocalConfiguration.current.screenWidthDp - if (isToday) 112 else 50) * 0.4f < 54 + 39 * LocalDensity.current.fontScale
+                    OutlineButton(if (narrow) "" else "Shuffle", ::shuffle, Modifier.weight(0.4f).semantics { if (narrow) contentDescription = "Shuffle" }, icon = R.drawable.ic_shuffle, enabled = canShuffle(rack, isToday))
                     val main = Modifier.weight(0.6f)
                     when {
                         isPast -> FilledButton("I wore this", ::log, main)
@@ -328,6 +316,7 @@ fun TodayScreen(app: AppModel) {
                             app.toast = Toast("Planned for ${selected.format("EEEE")}.")
                         }, main)
                     }
+                    if (isToday) SaveButton(data.looks.any { it.itemIDs.toSet() == rack.ids.values.toSet() }, ::toggleSave)
                 }
             }
         },
@@ -373,18 +362,52 @@ private fun RackColumn(top: @Composable () -> Unit, rack: @Composable () -> Unit
 }
 
 @Composable
-private fun Header(app: AppModel, code: DressCode, weather: Weather?, isToday: Boolean, onPlan: () -> Unit) =
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.S), Alignment.CenterVertically) {
-        if (!isToday) RoundIcon(R.drawable.ic_back, "Back to today", { app.rackDay = app.today })
-        val day = app.rackDay
-        Column(Modifier.weight(1f)) {
-            val isPast = day < app.today; val near = isToday || day == app.today.minusDays(1)
-            CloText(if (isToday) "Today" else if (near) "Yesterday" else day.format("EEEE"), CloType.Title.copy(fontSize = 30.sp), CloColor.Walnut, Modifier.semantics { heading() }, lines = 1, shrink = 0.6f)
-            CloText(day.format(if (near) "EEE, MMM d" else "MMM d") + if (isPast) "" else " · ${code.title}", CloType.Caption.medium, CloColor.Oak, lines = if (LocalDensity.current.fontScale > 1.2f) 2 else 1, shrink = 0.7f)
+private fun Header(app: AppModel, code: DressCode, weather: Weather?, isToday: Boolean, headline: String, onPlan: () -> Unit) {
+    val day = app.rackDay
+    val isPast = day < app.today; val yesterday = day == app.today.minusDays(1); val large = LocalDensity.current.fontScale > 1.2f
+    Column(verticalArrangement = Arrangement.spacedBy(Space.Xxs)) {
+        // Short, but a tap just outside still counts.
+        Row(Modifier.fillMaxWidth().heightIn(min = 28.dp), Arrangement.spacedBy(Space.S), Alignment.CenterVertically) {
+            if (!isToday) Row(
+                Modifier.press { app.rackDay = app.today }.background(CloColor.Beige, CircleShape).clearAndSetSemantics { contentDescription = "Back to today" }
+                    .heightIn(min = 28.dp).padding(start = Space.S, end = Space.M),
+                Arrangement.spacedBy(Space.Xs), Alignment.CenterVertically,
+            ) {
+                CloIcon(R.drawable.ic_back, CloColor.Walnut, 14.dp)
+                CloText("Today", CloType.Caption.semibold, CloColor.Walnut, lines = 1)
+            }
+            Row(
+                (if (isToday) Modifier.weight(1f).press(label = "Open your week", sink = ROW, onClick = onPlan) else Modifier.weight(1f)).clearAndSetSemantics {
+                    contentDescription = (if (isToday) "Today, " else "") + day.format("EEEE, MMMM d") + if (isPast) "" else ", ${code.title}"
+                }.heightIn(min = 28.dp),
+                Arrangement.spacedBy(5.dp), Alignment.CenterVertically,
+            ) {
+                val date = if (yesterday) "Yesterday, ${day.format("MMM d")}" else day.format(if (isToday) "EEEE, MMM d" else "EEE, MMM d")
+                CloText(date + if (isPast || code == DressCode.Free) "" else " · ${code.short}", CloType.Label, CloColor.Oak, Modifier.weight(1f, fill = false), lines = if (large) 2 else 1, shrink = 0.7f)
+                if (isToday) CloIcon(R.drawable.ic_forward, CloColor.Oak, 14.dp)
+            }
+            if (!isPast) WeatherChip(app, day, weather)
         }
-        if (day >= app.today) WeatherChip(app, day, weather)
-        if (isToday) RoundIcon(R.drawable.ic_calendar, "Plan your week", onPlan)
+        // One line, as tall when it shrinks to fit, so the rack doesn't resize with every shuffle.
+        Box(Modifier.heightIn(min = with(LocalDensity.current) { 31.sp.toDp() }), Alignment.CenterStart) {
+            AnimatedContent(headline, transitionSpec = { words() }) {
+                CloText(it, CloType.Heading.copy(fontSize = 24.sp), CloColor.Walnut, Modifier.fillMaxWidth().semantics { heading() }, lines = if (large) 3 else 1, shrink = 0.7f)
+            }
+        }
     }
+}
+
+/** Alone beside "Wear this", so the bookmark has to say it all. */
+@Composable
+private fun SaveButton(saved: Boolean, onClick: () -> Unit) = Box(
+    Modifier.size(Height.Button).press(onClick = onClick).border(1.5.dp, CloColor.Tan, RoundedCornerShape(Radius.Button))
+        .semantics { contentDescription = if (saved) "Remove from looks" else "Save this look" },
+    Alignment.Center,
+) {
+    AnimatedContent(saved, transitionSpec = { scaleIn(spring(0.4f, 600f), 0.4f) + fadeIn() togetherWith fadeOut(tween(80)) }) {
+        CloIcon(if (it) R.drawable.ic_saved_fill else R.drawable.ic_saved, CloColor.Walnut, 22.dp)
+    }
+}
 
 @Composable
 private fun UniformDay(isPast: Boolean, onAnyway: () -> Unit) = Box(Modifier.fillMaxSize().padding(Space.Xl), Alignment.Center) {
@@ -393,7 +416,6 @@ private fun UniformDay(isPast: Boolean, onAnyway: () -> Unit) = Box(Modifier.fil
         Arrangement.spacedBy(Space.S), Alignment.CenterHorizontally,
     ) {
         CloText("Uniform day", CloType.Heading, CloColor.Walnut)
-        CloText(if (isPast) "Nothing to log." else "Nothing to pick. Enjoy the easy morning.", CloType.Body.copy(textAlign = TextAlign.Center))
         PillButton(if (isPast) "I wore something else" else "Pick an outfit anyway", onAnyway, Modifier.padding(top = Space.Xs))
     }
 }
@@ -500,13 +522,24 @@ private fun Carousel(category: Category, options: List<Item>, current: Item?, sl
     }
 }
 
-/** Under the rack: switch to a dress, or add a jacket and a bag. Only shows what the person owns. */
+/** Under the rack: switch to a dress, or add a jacket and a bag, if the person owns them. Then Undo and the pairs to skip. */
 @Composable
-private fun ExtrasStrip(outfit: Worn, choices: List<Item>, onDress: () -> Unit, onPick: (Item) -> Unit, onLeaveOut: (Category) -> Unit) {
+private fun Strip(
+    outfit: Worn, choices: List<Item>, onDress: () -> Unit, onPick: (Item) -> Unit, onLeaveOut: (Category) -> Unit,
+    skips: List<MenuItem>, undo: Boolean, onUndo: () -> Unit,
+) {
     fun has(c: Category) = c in outfit || choices.any { it.category == c }
     val dress = has(Category.Dress) && (has(Category.Top) || has(Category.Bottom)); val extras = Category.extras.filter(::has)
-    if (dress || extras.isNotEmpty()) CapText(1.4f) {
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.S)) {
+    val pills = extras.size + if (dress) 1 else 0
+    if (pills > 0 || skips.isNotEmpty() || undo) CapText(1.2f) {
+        // A full closet gives up Undo's word, then the names of pieces that have a picture.
+        val scale = LocalDensity.current.fontScale
+        val room = LocalConfiguration.current.screenWidthDp - 40 - if (skips.isEmpty()) 0 else 58
+        fun each(undoWidth: Float) = if (pills == 0) 999f else (room - undoWidth) / pills - 8
+        // The same with Undo gone, so its word doesn't pop in as it leaves.
+        val words = each(50 + 48 * scale) >= 62 + 44 * scale
+        val left = each(if (!undo) 0f else if (words) 50 + 48 * scale else 56f); val names = left >= 62 + 44 * scale; val plus = left >= 45 + 44 * scale
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.S), Alignment.CenterVertically) {
             if (dress) {
                 val on = Category.Dress in outfit
                 StripPill("Dress", on, onDress, if (on) "Switches to a top and bottom" else "Switches to a dress", Modifier.weight(1f))
@@ -518,11 +551,22 @@ private fun ExtrasStrip(outfit: Worn, choices: List<Item>, onDress: () -> Unit, 
                     listOf(MenuItem("No ${c.singular.lowercase()}", selected = current == null) { onLeaveOut(c) }) + mine.map { MenuItem(it.name, selected = it.id == current?.id) { onPick(it) } },
                     Modifier.weight(1f),
                 ) { open ->
-                    StripPill(c.singular, false, open, "Changes it", Modifier.fillMaxWidth().semantics { stateDescription = current?.name ?: "None" }) {
-                        if (current != null) Garment(current, Modifier.size(28.dp, 34.dp), small = true) else CloIcon(R.drawable.ic_plus, CloColor.Walnut, 15.dp)
+                    StripPill(
+                        if (current == null || names) c.singular else "", false, open, "Changes it",
+                        Modifier.fillMaxWidth().semantics { stateDescription = current?.name ?: "None"; if (current != null && !names) contentDescription = c.singular },
+                    ) {
+                        if (current != null) Garment(current, Modifier.size(28.dp, 34.dp), small = true) else if (plus) CloIcon(R.drawable.ic_plus, CloColor.Walnut, 15.dp)
                     }
                 }
             }
+            if (pills == 0) {
+                if (skips.isNotEmpty()) Menu(skips) { open -> PillButton("Skip a pair", open) }
+                Spacer(Modifier.weight(1f))
+            }
+            AnimatedVisibility(undo, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+                PillButton(if (words) "Undo" else "", onUndo, label = "Previous outfit") { CloIcon(R.drawable.ic_undo, CloColor.Walnut, 18.dp) }
+            }
+            if (pills > 0 && skips.isNotEmpty()) Menu(skips) { open -> PillButton("", open, label = "Skip a pair") { CloIcon(R.drawable.ic_more, CloColor.Walnut, 20.dp) } }
         }
     }
 }
@@ -535,7 +579,7 @@ private fun StripPill(title: String, on: Boolean, onClick: () -> Unit, hint: Str
     Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
 ) {
     icon()
-    CloText(title, CloType.Label.semibold, if (on) CloColor.Cream else CloColor.Walnut, lines = 1, shrink = 0.7f)
+    if (title.isNotEmpty()) CloText(title, CloType.Label.semibold, if (on) CloColor.Cream else CloColor.Walnut, lines = 1, shrink = 0.7f)
 }
 
 @Composable
@@ -546,18 +590,15 @@ private fun WeatherChip(app: AppModel, day: LocalDate, w: Weather?) {
         val d = app.today.plusDays(i)
         sky.days[d]?.let { MenuItem("${d.format("EEE")}  ${it.degrees}${if (it.rainLikely) " · Rain likely" else ""}", weatherIcon(it.symbol)) }
     }
-    val items = (if (next.isEmpty()) next else listOf(MenuItem("Next days")) + next) + MenuItem("Use my location", R.drawable.ic_location, onClick = locate) + weatherModes(app)
+    val items = listOfNotNull(w?.let { MenuItem(it.feelsText) }) + (if (next.isEmpty()) next else listOf(MenuItem("Next days")) + next) + MenuItem("Use my location", R.drawable.ic_location, onClick = locate) + weatherModes(app)
     Menu(items) { open ->
         CapText(1.2f) {
             Row(
-                Modifier.press(onClick = open).background(CloColor.Beige, CircleShape)
-                    .clearAndSetSemantics { contentDescription = "Weather: ${w?.summary ?: "not set"}. Change" }
-                    .heightIn(min = Height.Tap).padding(horizontal = 13.dp),
-                Arrangement.spacedBy(5.dp), Alignment.CenterVertically,
+                Modifier.press(onClick = open).clearAndSetSemantics { contentDescription = "Weather: ${w?.summary ?: "not set"}. Change" }.heightIn(min = 28.dp),
+                Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
             ) {
-                CloIcon(weatherIcon(w?.symbol), CloColor.Walnut, 18.dp)
-                val text = if (w == null) { if (Forecast.loading) "…" else "Set weather" } else w.degrees + (w.rainText?.let { " · ${it.replace("Rain at", "Rain")}" } ?: "")
-                CloText(text, CloType.Caption.semibold, CloColor.Walnut, lines = 1)
+                CloIcon(weatherIcon(w?.symbol), CloColor.Walnut, 20.dp)
+                CloText(w?.degrees ?: if (Forecast.loading) "…" else "Set weather", CloType.Button, CloColor.Walnut, lines = 1)
             }
         }
     }

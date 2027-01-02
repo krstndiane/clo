@@ -52,7 +52,8 @@ data class Weather(
         }
 
     val degrees get() = "${tempC.roundToInt()}°"
-    val summary get() = listOfNotNull(degrees, "Humid".takeIf { humidity >= 70 }, rainText, place).joinToString(" · ")
+    val feelsText get() = "Feels like ${feelsC.roundToInt()}°"
+    val summary get() = listOfNotNull(degrees, feelsText, "Humid".takeIf { humidity >= 70 }, rainText, place).joinToString(" · ")
     val symbol get() = when { rainText != null -> "rain"; isHot -> "sun"; isCool -> "cloud"; else -> "cloud_sun" }
 
     fun json(): JSONObject = JSONObject().put("tempC", tempC).put("feelsC", feelsC).put("humidity", humidity)
