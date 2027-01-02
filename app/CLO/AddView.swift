@@ -319,15 +319,11 @@ struct AddView: View {
                         Rail().padding(.top, 18)
                         HStack(spacing: 4) {
                             ForEach(["sample-knit", "sample-jeans"], id: \.self) { name in
-                                VStack(spacing: -8) {
-                                    Hanger().frame(width: 50, height: 22)
-                                    Image(name).resizable().scaledToFit().shadow(color: .black.opacity(0.3), radius: 4, y: 4)
-                                }
-                                .frame(maxHeight: .infinity, alignment: .top)
+                                if let ui = UIImage(named: name) { Hung(image: ui, category: name == "sample-jeans" ? .bottom : .top, shadow: 4) }
                             }
                         }
                         .padding(.horizontal, 10)
-                        .padding(.top, 14)
+                        .padding(.top, 18)
                     }
                     Image("sample-sneakers").resizable().scaledToFit().frame(height: 48)
                         .shadow(color: .black.opacity(0.3), radius: 4, y: 4)

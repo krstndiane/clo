@@ -84,7 +84,7 @@ struct Rail: View {
     var body: some View {
         Capsule()
             .fill(LinearGradient(colors: WoodTone.rail, startPoint: .top, endPoint: .bottom))
-            .frame(height: 7)
+            .frame(height: Height.rail)
             .shadow(color: .black.opacity(0.35), radius: 3, y: 3)
     }
 }
@@ -98,24 +98,177 @@ struct Shelf: View {
     }
 }
 
-/// Wooden shoulders on a brass hook.
+/// Where a hanger and its garment go, in points. The top of the view is the top of the rail.
+nonisolated struct HangerFit: Equatable {
+    enum Style { case behind, inside, clips }
+    /// The whole fitted picture, clear margins too.
+    let garment: CGRect
+    /// Where the hook meets the wood.
+    let hook: CGPoint
+    /// The ends of the arms, or where the clips hold on.
+    let left: CGPoint, right: CGPoint
+    let style: Style
+    /// The open neck, where the hanger shows in front of the garment. Only with `inside`.
+    let neck: [CGPoint]
+    let rail: CGFloat
+
+    /// The garment stays put when `geometry` arrives: only the hanger depends on it.
+    init(_ image: CGSize, in size: CGSize, category: Category, geometry g: HangGeometry?, rail: CGFloat) {
+        let drop = max(rail * 2, size.width * 0.11), loop = rail * 1.75
+        let scale = max(0, min(size.width / image.width, (size.height - drop) / image.height))
+        let box = CGRect(x: (size.width - image.width * scale) / 2, y: drop, width: image.width * scale, height: image.height * scale)
+        func at(_ p: CGPoint) -> CGPoint { CGPoint(x: box.minX + p.x * box.width, y: box.minY + p.y * box.height) }
+        (garment, self.rail) = (box, rail)
+
+        let edge = category == .bottom ? g?.waist : g?.shoulders, top = at(g?.top ?? CGPoint(x: 0.5, y: 0))
+        let sure = edge.flatMap { $0.isSure ? (at($0.left), at($0.right)) : nil }
+        // Half the picture's width lands close to most waists and inside most shoulders.
+        let (l, r) = sure ?? (CGPoint(x: top.x - box.width / 4, y: top.y), CGPoint(x: top.x + box.width / 4, y: top.y))
+        let span = r.x - l.x
+        if category == .bottom {
+            left = CGPoint(x: l.x + span * 0.12, y: l.y)
+            right = CGPoint(x: r.x - span * 0.12, y: r.y)
+            hook = CGPoint(x: (l.x + r.x) / 2, y: max(loop, min(l.y, r.y) - span * 0.05))
+            (style, neck) = (.clips, [])
+            return
+        }
+        // A guess starts at the top edge, so its arms go further down to stay behind the fabric.
+        let rise = span * 0.24, down = sure == nil ? rise + rail / 2 : span * 0.06
+        left = CGPoint(x: l.x + span * 0.05, y: l.y + down)
+        right = CGPoint(x: r.x - span * 0.05, y: r.y + down)
+        let natural = (left.y + right.y) / 2 - rise
+        if sure != nil, let n = g?.neck, n.isSure {
+            hook = CGPoint(x: (l.x + r.x) / 2, y: max(loop, natural))
+            (style, neck) = (.inside, [at(n.left), at(n.right), at(n.bottom)])
+        } else {
+            hook = CGPoint(x: top.x, y: max(top.y + rail / 2, natural))
+            (style, neck) = (.behind, [])
+        }
+    }
+}
+
+/// Wooden shoulders, or a bar with two clips, on a hook that sits over the rail. Dark, so the hook shows on brass.
 struct Hanger: View {
+    let fit: HangerFit
+    private var line: CGFloat { fit.rail * 0.36 }
+
     var body: some View {
-        Canvas { ctx, size in
-            let cx = size.width / 2, h = size.height, neck = h * 0.42
-            var hook = Path()
-            hook.move(to: CGPoint(x: cx, y: neck))
-            hook.addCurve(to: CGPoint(x: cx + h * 0.15, y: h * 0.12), control1: CGPoint(x: cx, y: h * 0.26), control2: CGPoint(x: cx + h * 0.15, y: h * 0.26))
-            hook.addCurve(to: CGPoint(x: cx - h * 0.12, y: h * 0.1), control1: CGPoint(x: cx + h * 0.15, y: -h * 0.01), control2: CGPoint(x: cx - h * 0.08, y: -h * 0.01))
-            ctx.stroke(hook, with: .color(WoodTone.rail[2]), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-            var wood = Path()
-            wood.move(to: CGPoint(x: cx, y: h * 0.36))
-            wood.addCurve(to: CGPoint(x: 0, y: h), control1: CGPoint(x: cx - h * 0.2, y: h * 0.38), control2: CGPoint(x: 0, y: h * 0.82))
-            wood.addLine(to: CGPoint(x: size.width, y: h))
-            wood.addCurve(to: CGPoint(x: cx, y: h * 0.36), control1: CGPoint(x: size.width, y: h * 0.82), control2: CGPoint(x: cx + h * 0.2, y: h * 0.38))
-            ctx.fill(wood, with: .linearGradient(Gradient(colors: WoodTone.hanger), startPoint: CGPoint(x: 0, y: neck), endPoint: CGPoint(x: 0, y: h)))
+        ZStack {
+            hook.stroke(WoodTone.hanger[0], style: StrokeStyle(lineWidth: line, lineCap: .round))
+            if fit.style == .clips {
+                bar.stroke(wood, style: StrokeStyle(lineWidth: line * 1.4, lineCap: .round))
+                clips.fill(LinearGradient(colors: WoodTone.rail, startPoint: .top, endPoint: .bottom))
+                clips.stroke(WoodTone.hanger[1], lineWidth: line * 0.25)
+            } else {
+                arms.fill(wood)
+            }
         }
         .shadow(color: .black.opacity(0.25), radius: 2, y: 2)
+    }
+
+    private var wood: LinearGradient { LinearGradient(colors: WoodTone.hanger, startPoint: .top, endPoint: .bottom) }
+
+    private var hook: Path {
+        let x = fit.hook.x, r = fit.rail * 0.6, y = r + line / 2
+        return Path { p in
+            p.move(to: fit.hook)
+            p.addLine(to: CGPoint(x: x, y: y + r * 1.5))
+            p.addCurve(to: CGPoint(x: x + r, y: y), control1: CGPoint(x: x, y: y + r * 0.8), control2: CGPoint(x: x + r, y: y + r * 0.8))
+            p.addArc(center: CGPoint(x: x, y: y), radius: r, startAngle: .zero, endAngle: .degrees(170), clockwise: true)
+        }
+    }
+
+    private var arms: Path {
+        let (top, l, r) = (fit.hook, fit.left, fit.right), span = r.x - l.x, thick = span * 0.06
+        return Path { p in
+            p.move(to: top)
+            for (tip, side) in [(l, -1.0), (r, 1.0)] {
+                let rise = tip.y - top.y
+                p.move(to: top)
+                p.addCurve(to: tip, control1: CGPoint(x: top.x + side * span * 0.1, y: top.y + rise * 0.1), control2: CGPoint(x: tip.x - side * span * 0.12, y: tip.y - rise * 0.5))
+                p.addQuadCurve(to: CGPoint(x: tip.x - side * thick, y: tip.y + thick), control: CGPoint(x: tip.x, y: tip.y + thick))
+                p.addCurve(to: CGPoint(x: top.x, y: top.y + thick * 1.8), control1: CGPoint(x: tip.x - side * span * 0.16, y: tip.y - rise * 0.3 + thick), control2: CGPoint(x: top.x + side * span * 0.1, y: top.y + thick * 1.8))
+                p.closeSubpath()
+            }
+        }
+    }
+
+    private var bar: Path {
+        Path { p in
+            p.move(to: CGPoint(x: fit.left.x, y: fit.hook.y))
+            p.addLine(to: CGPoint(x: fit.right.x, y: fit.hook.y))
+        }
+    }
+
+    private var clips: Path {
+        let wide = max(fit.rail * 0.6, (fit.right.x - fit.left.x) * 0.1)
+        return Path { p in
+            for c in [fit.left, fit.right] {
+                let top = fit.hook.y - line / 2
+                p.addRoundedRect(in: CGRect(x: c.x - wide / 2, y: top, width: wide, height: c.y + wide * 0.9 - top), cornerSize: CGSize(width: wide / 4, height: wide / 4))
+            }
+        }
+    }
+}
+
+/// A garment with its hanger inside it. Put the top of this view on the top of a rail.
+/// Back to front: garment, hanger, then the garment again without its open neck.
+struct Hung: View {
+    let image: UIImage
+    let category: Category
+    /// Nil hangs it on a default hanger.
+    var geometry: HangGeometry?
+    var rail = Height.rail
+    var shadow: CGFloat = 8
+
+    var body: some View {
+        GeometryReader { g in
+            let fit = HangerFit(image.size, in: g.size, category: category, geometry: geometry, rail: rail)
+            ZStack(alignment: .topLeading) {
+                if fit.style == .behind { hanger(fit) }
+                picture(fit).shadow(color: .black.opacity(0.35), radius: shadow, y: shadow)
+                if fit.style != .behind { hanger(fit) }
+                if fit.style == .inside { picture(fit).clipShape(Without(points: fit.neck, garment: fit.garment), style: FillStyle(eoFill: true)) }
+            }
+        }
+    }
+
+    private func hanger(_ fit: HangerFit) -> some View {
+        Hanger(fit: fit).id(geometry == nil).transition(.opacity)
+    }
+
+    private func picture(_ fit: HangerFit) -> some View {
+        Image(uiImage: image).resizable()
+            .frame(width: fit.garment.width, height: fit.garment.height)
+            .offset(x: fit.garment.minX, y: fit.garment.minY)
+    }
+
+    nonisolated private struct Without: SwiftUI.Shape {
+        let points: [CGPoint], garment: CGRect
+        func path(in _: CGRect) -> Path {
+            Path { p in
+                p.addRect(garment)
+                p.addLines(points)
+                p.closeSubpath()
+            }
+        }
+    }
+}
+
+/// A piece from the closet, hung. It hangs on a default hanger until it has been measured.
+struct HungItem: View {
+    let item: Item
+    /// Kept here too: the cache can let go of it.
+    @State private var geometry: HangGeometry?
+
+    var body: some View {
+        if let ui = ItemImages.image(for: item) {
+            Hung(image: ui, category: item.category, geometry: HangGeometries.ready(for: item.id, data: item.imageData) ?? geometry)
+                .task(id: item.imageData.count) {
+                    let found = await HangGeometries.measure(item.id, data: item.imageData)
+                    withAnimation(.easeOut(duration: 0.2)) { geometry = found }
+                }
+        }
     }
 }
 
@@ -504,7 +657,17 @@ extension String {
             ScreenHeader(title: "Today", subtitle: "Rain later. Closed shoes may help.")
             HStack { ForEach([Color.walnut, .ink, .oak, .tan, .beige, .sage, .warmLight], id: \.self) { Circle().fill($0).frame(width: 32) } }
             Cabinet {
-                VStack(spacing: 60) { Rail(); Hanger().frame(width: 60, height: 40); Shelf() }.padding(.top, 40)
+                ZStack(alignment: .top) {
+                    Rail()
+                    HStack {
+                        ForEach(Sample.pieces.filter { ["sample-knit", "sample-dress", "sample-jeans"].contains($0.asset) }, id: \.asset) { p in
+                            if let ui = UIImage(named: p.asset) { Hung(image: ui, category: p.category, geometry: ui.cgImage.flatMap(HangGeometry.init)) }
+                        }
+                    }
+                    .padding(.horizontal, Space.m)
+                }
+                .padding(.top, 30)
+                .overlay(alignment: .bottom) { Shelf() }
             }
             .frame(height: 260)
             Button("Wear this") {}.buttonStyle(.filled)

@@ -44,7 +44,8 @@ Swift lives in `app/CLO/Theme.swift`. Kotlin lives in `android/app/src/main/java
 | Cabinet | `Cabinet { }` | `Cabinet { }` | `.cabinet` |
 | Rail | `Rail()` | `Rail()` | `.rail` |
 | Shelf | `Shelf()` | `Shelf()` | `.shelf` |
-| Hanger | `Hanger()` | `Hanger()` | `#hanger` symbol |
+| Hanger | `Hanger(fit:)` | `Hanger()` | `#hanger` symbol |
+| Hung garment | `Hung`, or `HungItem` for a closet piece | Not yet: it comes with the Android wave, an agreed exception to changing all three | `#hung-top`, `#hung-bottom` |
 | Filled button | `.buttonStyle(.filled)` | `FilledButton` | `.btn.filled` |
 | Outline button | `.buttonStyle(.outline)` | `OutlineButton` | `.btn.outline` |
 | Round icon | `RoundIcon` | `RoundIcon` | `.round` |

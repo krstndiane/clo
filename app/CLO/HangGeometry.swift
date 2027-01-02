@@ -275,14 +275,22 @@ enum HangGeometries {
 
     static func measure(_ id: UUID, data: Data) async -> HangGeometry? {
         let key = key(id, data)
-        if let hit = cache.object(forKey: key) { return await hit.work.value }
+        if let hit = cache.object(forKey: key) {
+            hit.geometry = await hit.work.value
+            return hit.geometry
+        }
         measured += 1
-        let entry = Entry(Task.detached(priority: .userInitiated) {
-            guard let source = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
-            return HangGeometry(image)
-        })
+        // Utility, or a closet full of new pictures makes scrolling stutter.
+        let entry = Entry(Task.detached(priority: .utility) { read(data) })
         cache.setObject(entry, forKey: key)
         entry.geometry = await entry.work.value
         return entry.geometry
+    }
+
+    nonisolated private static func read(_ data: Data) -> HangGeometry? {
+        // Every test that measures stops here if this moves to the main thread.
+        assert(!Thread.isMainThread)
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        return HangGeometry(image)
     }
 }

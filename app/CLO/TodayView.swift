@@ -635,11 +635,10 @@ struct RackRow: View {
     }
 
     private func piece(_ item: Item) -> some View {
-        VStack(spacing: hangs ? -13 : 0) {
-            if hangs { Hanger().frame(width: 92, height: 36) }
-            Garment(item: item, alignment: hangs ? .top : .bottom)
+        Group {
+            if hangs { HungItem(item: item) } else { Garment(item: item, alignment: .bottom) }
         }
-        .padding(.top, hangs ? railTop - 3 : 20)
+        .padding(.top, hangs ? railTop : 20)
         .padding(.bottom, 8)
         .padding(.horizontal, 6)
     }

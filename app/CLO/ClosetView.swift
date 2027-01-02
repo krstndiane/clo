@@ -244,11 +244,12 @@ struct ShelfRow: View {
         HStack(alignment: hangs ? .top : .bottom, spacing: 6) {
             ForEach(items) { item in
                 Button { onTap(item) } label: {
-                    VStack(spacing: hangs ? -9 : 0) {
-                        if hangs { Hanger().frame(width: 58, height: 25) }
-                        Garment(item: item, alignment: hangs ? .top : .bottom)
-                            .frame(width: 94, height: hangs ? 112 : 74)
+                    Group {
+                        // The rail is 4 below the top of the row.
+                        if hangs { HungItem(item: item).padding(.top, 4) } else { Garment(item: item, alignment: .bottom) }
                     }
+                    .frame(width: 94, height: hangs ? 128 : 74)
+                    .contentShape(.rect)
                     .background {
                         if glowing.contains(item.id) {
                             RoundedRectangle(cornerRadius: Radius.card).fill(Color.warmLight.opacity(0.35))

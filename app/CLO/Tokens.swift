@@ -64,4 +64,5 @@ enum Height {
     static let toast: CGFloat = 52
     static let tap: CGFloat = 44
     static let chip: CGFloat = 36
+    static let rail: CGFloat = 7
 }

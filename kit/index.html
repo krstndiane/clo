@@ -52,13 +52,13 @@ section { padding-block: 88px; border-top: 1px solid color-mix(in srgb, var(--ta
   background: var(--wood-light-core); box-shadow: 0 0 4px var(--warm-light), 0 0 12px color-mix(in srgb, var(--warm-light) 80%, transparent);
 }
 .cabinet { border-radius: var(--radius-cabinet); box-shadow: inset 0 0 0 5px var(--walnut), 0 6px 20px color-mix(in srgb, var(--walnut) 22%, transparent); }
-.rail { height: 7px; border-radius: 7px; background: linear-gradient(var(--wood-rail)); box-shadow: 0 3px 3px rgb(0 0 0 / .35); }
+.rail { height: var(--height-rail); border-radius: var(--height-rail); background: linear-gradient(var(--wood-rail)); box-shadow: 0 3px 3px rgb(0 0 0 / .35); }
 .shelf { height: 12px; background: linear-gradient(var(--wood-shelf)); box-shadow: 0 3px 4px rgb(0 0 0 / .4); }
-.hanger { width: 84px; height: 33px; display: block; filter: drop-shadow(0 2px 1.5px rgb(0 0 0 / .3)); }
+.hanger { width: 84px; height: 42px; display: block; filter: drop-shadow(0 2px 1.5px rgb(0 0 0 / .3)); }
 .hero-cab { aspect-ratio: 1 / 1.02; padding: 44px 26px 0; display: grid; grid-template-rows: auto 1fr auto; }
-.hero-cab .hangers { display: flex; justify-content: space-around; margin-top: -4px; }
+.hero-cab .hangers { display: flex; justify-content: space-around; margin-top: calc(-1 * var(--height-rail)); position: relative; }
 .hero-cab .hung { display: grid; justify-items: center; width: 28%; }
-.hero-cab .hung .g { width: 100%; aspect-ratio: 1; margin-top: -6px; }
+.hero-cab .hung .g { width: 100%; aspect-ratio: 100 / 112; }
 .hero-cab .folded { display: flex; justify-content: center; gap: 12%; align-items: end; }
 .hero-cab .folded .g { width: 26%; aspect-ratio: 5 / 2; }
 .hero-cab .shelf { margin-inline: -26px; margin-bottom: 30px; }
@@ -197,7 +197,9 @@ footer { padding-block: 40px 56px; border-top: 1px solid color-mix(in srgb, var(
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7A4F31"/><stop offset="1" stop-color="#5A3A25"/></linearGradient>
-    <symbol id="hanger" viewBox="0 0 84 33"><path d="M42 14C42 8.6 47 8.6 47 4C47 0 39.400 0 38 3.300" fill="none" stroke="#A87A45" stroke-width="2.500" stroke-linecap="round"/><path d="M42 12C35.400 12.500 0 27 0 33H84C84 27 48.600 12.500 42 12Z" fill="url(#hg)"/></symbol>
+    <symbol id="hanger" viewBox="0 0 84 42"><path d="M42 18V11.75C42 8.8 46.2 8.8 46.2 5.45A4.2 4.2 0 1 0 37.85 4.7" fill="none" stroke="#7A4F31" stroke-width="2.5" stroke-linecap="round"/><path d="M42 16C33.600 18 10 26 0 36Q0 41 5 41C13.500 35 33.600 25 42 25ZM42 16C50.400 18 74 26 84 36Q84 41 79 41C70.500 35 50.400 25 42 25Z" fill="url(#hg)"/></symbol>
+    <symbol id="hung-top" viewBox="0 0 100 112"><path d="M50 16V11.75C50 8.8 54.2 8.8 54.2 5.45A4.2 4.2 0 1 0 45.85 4.7" fill="none" stroke="#7A4F31" stroke-width="2.5" stroke-linecap="round"/><path d="M50 14C46 15 36 18 32 23Q32 25.400 34.400 25.400C38 22 46 18.300 50 18.300ZM50 14C54 15 64 18 68 23Q68 25.400 65.600 25.400C62 22 54 18.300 50 18.300Z" fill="url(#hg)"/><use href="#g-top" y="12" width="100" height="100"/></symbol>
+    <symbol id="hung-bottom" viewBox="0 0 100 112"><path d="M50 13V11.75C50 8.8 54.2 8.8 54.2 5.45A4.2 4.2 0 1 0 45.85 4.7" fill="none" stroke="#7A4F31" stroke-width="2.5" stroke-linecap="round"/><use href="#bottom" y="12" width="100" height="100"/><path d="M32 13H68" stroke="#7A4F31" stroke-width="3.500" stroke-linecap="round"/><g fill="#F0D4A0" stroke="#5A3A25" stroke-width=".7"><rect x="30" y="11.500" width="4.500" height="8" rx="1"/><rect x="65.500" y="11.500" width="4.500" height="8" rx="1"/></g></symbol>
     <symbol id="g-top" viewBox="0 0 100 100"><path d="M30 8L42 4Q50 13 58 4L70 8L93 28L82 42L72 34V96H28V34L18 42L7 28Z" fill="currentColor"/></symbol>
     <symbol id="bottom" viewBox="0 0 100 100"><path d="M26 3H74L82 97H58L50 32L42 97H18Z" fill="currentColor"/></symbol>
     <symbol id="shoe" viewBox="0 0 100 40"><path d="M5 31Q5 15 22 13L44 10Q58 22 84 24Q97 26 95 34L8 36Z" fill="currentColor"/></symbol>
@@ -220,12 +222,12 @@ footer { padding-block: 40px 56px; border-top: 1px solid color-mix(in srgb, var(
       <h1>Design system</h1>
       <p>The tokens, wardrobe pieces and controls that make CLO look and feel the same on iPhone, Android and web.</p>
       <div class="facts">
-        <span><b>10</b> colours</span><span><b>9</b> type styles</span><span><b>6</b> wardrobe pieces</span><span><b>9</b> controls</span>
+        <span><b>10</b> colours</span><span><b>9</b> type styles</span><span><b>7</b> wardrobe pieces</span><span><b>9</b> controls</span>
       </div>
     </div>
     <div class="wood light cabinet hero-cab" role="img" aria-label="Lit wooden cabinet with three tops on hangers and two pairs of shoes on a shelf">
       <div class="rail"></div>
-      <div class="hangers"><div class="hung"><svg class="hanger"><use href="#hanger"/></svg><svg class="g" viewBox="0 0 100 100" style="color:#AFC4DE"><use href="#g-top"/></svg></div><div class="hung"><svg class="hanger"><use href="#hanger"/></svg><svg class="g" viewBox="0 0 100 100" style="color:#E9E1D0"><use href="#g-top"/></svg></div><div class="hung"><svg class="hanger"><use href="#hanger"/></svg><svg class="g" viewBox="0 0 100 100" style="color:#A8322D"><use href="#g-top"/></svg></div></div>
+      <div class="hangers"><div class="hung"><svg class="g" viewBox="0 0 100 112" style="color:#AFC4DE"><use href="#hung-top"/></svg></div><div class="hung"><svg class="g" viewBox="0 0 100 112" style="color:#E9E1D0"><use href="#hung-top"/></svg></div><div class="hung"><svg class="g" viewBox="0 0 100 112" style="color:#A8322D"><use href="#hung-top"/></svg></div></div>
       <div><div class="folded"><svg class="g" viewBox="0 0 100 40" style="color:#1E1410"><use href="#shoe"/></svg><svg class="g" viewBox="0 0 100 40" style="color:#F2EFE8"><use href="#shoe"/></svg></div><div class="shelf"></div></div>
     </div>
   </div>
@@ -289,7 +291,8 @@ footer { padding-block: 40px 56px; border-top: 1px solid color-mix(in srgb, var(
         <div class="piece"><div class="stage wood light cabinet" aria-hidden="true"></div><h3>Cabinet</h3><p>Lit wooden frame that holds clothes.</p><div class="names"><code>Cabinet {}</code><code>Cabinet {}</code><code>.cabinet</code></div></div>
         <div class="piece"><div class="stage plain" aria-hidden="true"><div class="rail" style="width:100%"></div></div><h3>Rail</h3><p>Brass rail for hung pieces.</p><div class="names"><code>Rail()</code><code>Rail()</code><code>.rail</code></div></div>
         <div class="piece"><div class="stage plain" aria-hidden="true"><div class="shelf" style="width:100%"></div></div><h3>Shelf</h3><p>Plank for shoes and folded pieces.</p><div class="names"><code>Shelf()</code><code>Shelf()</code><code>.shelf</code></div></div>
-        <div class="piece"><div class="stage plain" aria-hidden="true"><svg class="hanger" style="width:112px;height:44px"><use href="#hanger"/></svg></div><h3>Hanger</h3><p>Wooden shoulders on a brass hook.</p><div class="names"><code>Hanger()</code><code>Hanger()</code><code>#hanger</code></div></div>
+        <div class="piece"><div class="stage plain" aria-hidden="true"><svg class="hanger" style="width:112px;height:56px"><use href="#hanger"/></svg></div><h3>Hanger</h3><p>Wooden shoulders, or a bar with clips, on a dark hook.</p><div class="names"><code>Hanger(fit:)</code><code>Hanger()</code><code>#hanger</code></div></div>
+        <div class="piece"><div class="stage wood" aria-hidden="true"><div style="position:relative;width:100%"><div class="rail"></div><div style="display:flex;justify-content:center;gap:var(--space-l);margin-top:calc(-1 * var(--height-rail));position:relative"><svg class="g" viewBox="0 0 100 112" width="88" height="98" style="color:#AFC4DE"><use href="#hung-top"/></svg><svg class="g" viewBox="0 0 100 112" width="88" height="98" style="color:#2B3242"><use href="#hung-bottom"/></svg></div></div></div><h3>Hung garment</h3><p>The hanger sits inside the shoulders, or clips onto the waistband. Its top edge goes on the top of the rail.</p><div class="names"><code>Hung</code><code>Later</code><code>#hung-top</code></div></div>
       </div>
     </div>
   </section>

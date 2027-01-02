@@ -114,6 +114,7 @@ struct Recap {
 /// Where things are on the 360 x 640 picture. The same numbers as Recap.kt.
 enum RecapLayout {
     static let size = CGSize(width: 360, height: 640)
+    static let rail: CGFloat = 5
 
     static func cabinet(_ n: Int) -> CGRect { CGRect(x: 25, y: n > 3 ? 196 : 238, width: 310, height: n > 3 ? 306 : 213) }
 
@@ -132,6 +133,8 @@ enum RecapLayout {
 struct RecapCard: View {
     let recap: Recap
     let night: Bool
+    /// Measured before drawing: a picture can't wait for them.
+    var hangs: [UUID: HangGeometry] = [:]
 
     private var ink: Color { night ? .cream : .walnut }
 
@@ -159,12 +162,12 @@ struct RecapCard: View {
                 .position(x: box.midX, y: box.midY)
             ForEach(Array(Set(cells.map(\.minY))), id: \.self) { y in
                 Rectangle().fill(LinearGradient(colors: WoodTone.rail, startPoint: .top, endPoint: .bottom))
-                    .frame(width: box.width - 10, height: 5)
+                    .frame(width: box.width - 10, height: RecapLayout.rail)
                     .shadow(color: .black.opacity(0.35), radius: 2, y: 2)
                     .position(x: box.midX, y: y + 24.5)
             }
             ForEach(Array(zip(shown, cells)), id: \.0.id) { outfit, cell in
-                RecapFit(pieces: outfit.pieces, size: CGSize(width: cell.width - 8, height: cell.height - 24))
+                RecapFit(pieces: outfit.pieces, hangs: hangs, size: CGSize(width: cell.width - 8, height: cell.height - 24))
                     .frame(width: cell.width - 8, height: cell.height - 24)
                     .position(x: cell.midX, y: cell.midY + 10)
             }
@@ -208,9 +211,17 @@ struct RecapCard: View {
         return o
     }
 
+    static func measure(_ recap: Recap) async -> [UUID: HangGeometry] {
+        var found: [UUID: HangGeometry] = [:]
+        for item in recap.shown.flatMap(\.pieces) where item.category.hangs && found[item.id] == nil {
+            found[item.id] = await HangGeometries.measure(item.id, data: item.imageData)
+        }
+        return found
+    }
+
     @MainActor
-    static func render(_ recap: Recap, night: Bool) -> UIImage? {
-        let r = ImageRenderer(content: RecapCard(recap: recap, night: night))
+    static func render(_ recap: Recap, night: Bool, hangs: [UUID: HangGeometry] = [:]) -> UIImage? {
+        let r = ImageRenderer(content: RecapCard(recap: recap, night: night, hangs: hangs))
         r.scale = 3
         r.isOpaque = true
         return r.uiImage
@@ -220,20 +231,38 @@ struct RecapCard: View {
 /// One outfit on a hanger, shoes at its feet.
 private struct RecapFit: View {
     let pieces: [Item]
+    let hangs: [UUID: HangGeometry]
     let size: CGSize
+    private static let topWide: CGFloat = 0.74, topTall: CGFloat = 0.52
+
+    /// Where the top ends, as a part of the height. A wide top is shorter than its space.
+    private var hem: CGFloat {
+        guard let top = pieces.first(where: { $0.category == .top }), let ui = ItemImages.image(for: top) else { return 1 }
+        let space = CGSize(width: size.width * Self.topWide, height: size.height * Self.topTall)
+        return HangerFit(ui.size, in: space, category: .top, geometry: nil, rail: RecapLayout.rail).garment.maxY / size.height
+    }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            place(.jacket, 0, 0.07, 0.5, 0.46)
-            place(.bottom, 0.16, 0.46, 0.68, 0.53)
-            let w = min(size.width * 0.44, 46)
-            Hanger().frame(width: w, height: w * 0.38).offset(x: (size.width - w) / 2)
-            place(.dress, 0.12, 0.08, 0.76, 0.91)
-            place(.top, 0.13, 0.07, 0.74, 0.45)
+            hang(.jacket, 0, 0.5, 0.53)
+            // Tucked under the top, on the same hanger.
+            place(.bottom, 0.16, min(0.46, hem - 0.05), 0.68, 0.53)
+            hang(.dress, 0.12, 0.76, 0.99)
+            hang(.top, 0.13, Self.topWide, Self.topTall)
             place(.shoes, 0.69, 0.79, 0.31, 0.21, .bottomTrailing)
             place(.bag, 0, 0.73, 0.25, 0.27, .bottomLeading)
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
+    }
+
+    /// From the rail, which is at the top.
+    @ViewBuilder
+    private func hang(_ c: Category, _ x: CGFloat, _ w: CGFloat, _ h: CGFloat) -> some View {
+        if let item = pieces.first(where: { $0.category == c }), let ui = ItemImages.image(for: item) {
+            Hung(image: ui, category: c, geometry: hangs[item.id], rail: RecapLayout.rail, shadow: 3)
+                .frame(width: size.width * w, height: size.height * h)
+                .offset(x: size.width * x)
+        }
     }
 
     @ViewBuilder
@@ -295,7 +324,12 @@ struct RecapSheet: View {
         .padding(20)
         .background(Color.cream)
         .presentationDragIndicator(.visible)
-        .task(id: look) { drawn = RecapCard.render(recap, night: !day).map { ($0, look) } }
+        .task(id: look) {
+            let hangs = await RecapCard.measure(recap)
+            // Another outfit was left out meanwhile, and that picture is on its way.
+            guard !Task.isCancelled else { return }
+            drawn = RecapCard.render(recap, night: !day, hangs: hangs).map { ($0, look) }
+        }
         // Only a finished month counts as seen, and never an older one over a newer.
         .onAppear { if month < Recap.month(.now), month > seen { seen = month } }
     }

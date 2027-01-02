@@ -159,6 +159,39 @@ struct HangGeometryTests {
         #expect(g.shoulders.isSure && g.neck != nil && g.neck?.isSure == false)
     }
 
+    /// Each of these is held back by one rule alone.
+    @Test func oneDoubtIsEnough() throws {
+        let trousers: [(Double, Double)] = [(120, 20), (280, 20), (330, 480), (220, 480), (200, 200), (180, 480), (70, 480)]
+        // Two pieces in one picture.
+        #expect(try #require(HangGeometry(cutout([tee, [(450, 100), (540, 100), (540, 450), (450, 450)]], 600, 500))).shoulders.isSure == false)
+        #expect(try #require(HangGeometry(cutout([trousers, trousers.map { ($0.0 + 400, $0.1) }], 800, 500))).waist.isSure == false)
+        // A halter's tie is too narrow for a hanger, and its top edge too narrow for clips.
+        let halter = try #require(HangGeometry(cutout([[(200, 30), (215, 40), (225, 90), (380, 460), (20, 460), (175, 90), (185, 40)]])))
+        #expect(!halter.shoulders.isSure && !halter.waist.isSure)
+        // A fold sticks up from each sleeve, like a shoulder under a hood.
+        let folds: [(Double, Double)] = [(160, 60), (240, 60), (300, 90), (334, 150), (336, 140), (370, 190), (320, 220), (295, 170), (295, 450), (105, 450), (105, 170), (80, 220), (30, 190), (64, 140), (66, 150), (100, 90)]
+        #expect(try #require(HangGeometry(cutout([folds]))).shoulders.isSure == false)
+        // Two straps are not a waistband, and neither is an edge far to one side.
+        #expect(try #require(HangGeometry(cutout([straps]))).waist.isSure == false)
+        #expect(try #require(HangGeometry(cutout([[(60, 40), (200, 40), (200, 150), (360, 150), (360, 460), (60, 460)]]))).waist.isSure == false)
+        // A keyhole is too narrow to be the neck.
+        let slit: [(Double, Double)] = [(100, 90), (160, 60), (188, 60), (192, 120), (208, 120), (212, 60), (240, 60), (300, 90), (370, 190), (320, 220), (295, 170), (295, 450), (105, 450), (105, 170), (80, 220), (30, 190)]
+        let g = try #require(HangGeometry(cutout([slit])))
+        #expect(g.shoulders.isSure && g.neck != nil && g.neck?.isSure == false)
+    }
+
+    @Test(arguments: [-16.0, -14]) func aTurnedShirtIsNotSure(degrees: Double) throws {
+        let shirt = try #require(UIImage(named: "sample-oxford")?.cgImage), side = 800.0
+        let c = try #require(CGContext(data: nil, width: Int(side), height: Int(side), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        c.translateBy(x: side / 2, y: side / 2)
+        c.rotate(by: degrees * .pi / 180)
+        c.draw(shirt, in: CGRect(x: -shirt.width / 2, y: -shirt.height / 2, width: shirt.width, height: shirt.height))
+        let turned = try #require(c.makeImage()), g = try #require(HangGeometry(turned))
+        // Close to the line, so a lower `sure` shows here first.
+        #expect(!g.shoulders.isSure && g.shoulders.confidence > 0.45)
+    }
+
     @Test func eachPhotoIsMeasuredOnce() async throws {
         let id = UUID(), a = try #require(UIImage(cgImage: cutout([tee])).pngData()), b = try #require(UIImage(cgImage: cutout([straps])).pngData())
         let before = HangGeometries.measured

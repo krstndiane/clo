@@ -70,4 +70,5 @@ object Height {
     val Toast = 52.dp
     val Tap = 44.dp
     val Chip = 36.dp
+    val Rail = 7.dp
 }
