@@ -64,7 +64,7 @@ Can wait: social sharing, shopping, cross-device sync, outfit calendar.
 
 ## Website
 
-The landing page in `website/` opens with a photographic CLO wordmark that unfolds into three looks as you scroll. The sample closet is a light oak aparador: swipe tops, bottoms and shoes, keep a piece, shuffle the rest or start from a plan. A wall shows all 27 outfits from the nine pieces, and any of them opens in the closet. Four steps show the iPhone app, a sample week covers weather and campus rules, then come pricing and an FAQ. Visitors can save outfits in this browser and pack from one shared checklist. The campaign and clothing images are AI-generated. The iPhone app is in development.
+The landing page in `website/` starts with an intro: clothes pile up, hang themselves in a closet and are swept aside. It plays once per browser session, and a tap skips it. The page opens on a capiz window with three friends dressed for the weather you pick. Four photos show one day, then comes the sample closet: swipe tops, bottoms and shoes, keep a piece, shuffle the rest and save a look. The app, privacy, pricing and an FAQ follow. Saved looks stay in the browser with one shared packing list. The people and clothes are AI-generated, and the footer says so. The iPhone app is in development.
 
 ## Prototype status (2026-12-19)
 

@@ -36,7 +36,8 @@ verify: check ios-test android  ## Everything an agent must pass before done
 website: check ## Build the static landing page in dist/
 	mkdir -p dist/kit
 	cp kit/tokens.css kit/DMSans.ttf kit/DMSans-OFL.txt dist/kit/
-	cp website/lookbook.js website/*.webp website/*.png dist/
+	cp website/*.js website/*.webp website/*.png website/*.jpg dist/
+	cp -R website/wardrobe dist/
 	sed 's|\.\./kit/|kit/|g' website/site.css > dist/site.css
 	sed 's|\.\./kit/|kit/|g' website/index.html > dist/index.html
 
