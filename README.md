@@ -18,7 +18,7 @@ A phone app that helps you get more outfits from the clothes you already own. Yo
 | `kit/` | Design system: tokens, generator, visual reference |
 | `docs/` | Product, brand, plans, decision log |
 | `server/` | The server between the apps and Neon, and its database |
-| `website/` | Static landing page. Run `make website` and serve `dist/`. `make deploy` publishes it to https://clo-closet.geraldberongoy04.workers.dev |
+| `website/` | Static landing page. Run `make website` and serve `dist/`. A merge to `main` publishes it to https://clo.pdyntech.com; `make deploy` does it by hand |
 | `prototypes/` | HTML prototypes and QA reports |
 | `design/` | Branding plan PDF |
 

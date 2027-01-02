@@ -39,7 +39,7 @@ Two sessions run at once, each in its own worktree and branch. Never both in one
 
 ## Decided (2026-12-31)
 
-1. The Neon project goes in the `gerald-proj` organization, region Singapore. Other projects there are not touched.
+1. The Neon project is in its own `CLO` organization, region Singapore (moved from `gerald-proj` on 2027-01-02).
 2. Everyone with an account can post at first, so the feed isn't empty. Premium keeps unlimited pieces. This replaces "posting is Premium" (2026-12-17). The website must stop saying posting is Premium before Community goes live.
 3. A post hides itself after 3 reports, until someone checks it. Gerald reviews reports from the review page. A new report sends an email.
 4. Community stays switched off for the public until step 5 is done and Gerald says go. Sign-in and backup can ship without it.
