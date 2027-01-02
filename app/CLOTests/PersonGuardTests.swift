@@ -2,6 +2,8 @@ import CoreGraphics
 import Foundation
 import SwiftData
 import Testing
+import UIKit
+import Vision
 @testable import CLO
 
 /// Nobody's photo goes in the closet. The numbers are what Vision gave for AI-generated photos.
@@ -14,17 +16,20 @@ import Testing
     // MARK: The rule
 
     @Test func peopleAreRefused() {
-        let face = CGRect(x: 0.42, y: 0.13, width: 0.14, height: 0.07), body = CGRect(x: 0.25, y: 0.1, width: 0.48, height: 0.82)
-        #expect(PersonGuard.verdict(Signs(faces: [face], bodies: [(body, 0.83)], upperBodies: 1, hands: 2, adult: 0.9, pieces: [body])) == .person)
-        #expect(PersonGuard.verdict(Signs(faces: [face])) == .person, "A face with no cutout can't be a print")
-        #expect(PersonGuard.verdict(Signs(adult: 0.61)) == .person)
+        let body = CGRect(x: 0.25, y: 0.1, width: 0.48, height: 0.82)
+        #expect(PersonGuard.verdict(Signs(faces: 1, bodies: [(body, 0.83)], hands: 2, people: 0.9, pieces: [body])) == .person)
+        #expect(PersonGuard.verdict(Signs(faces: 1)) == .person, "A face is enough")
+        #expect(PersonGuard.verdict(Signs(people: 0.61)) == .person)
+        #expect(PersonGuard.verdict(Signs(people: 0.59)) == .clear)
         #expect(PersonGuard.verdict(Signs(worn: true, pieces: [shirt])) == .person, "One worn piece is enough for the whole photo")
     }
 
     @Test func noFaceIsNeeded() {
         let body = CGRect(x: 0.24, y: 0.07, width: 0.49, height: 0.86)
         #expect(PersonGuard.verdict(Signs(bodies: [(body, 0.79)], pieces: [body])) == .person, "Sure by itself")
-        #expect(PersonGuard.verdict(Signs(bodies: [(body, 0.57)], adult: 0.51, pieces: [body])) == .person, "Phone over the face")
+        #expect(PersonGuard.verdict(Signs(bodies: [(body, 0.57)], people: 0.51, pieces: [body])) == .person, "Phone over the face")
+        #expect(PersonGuard.verdict(Signs(bodies: [(body, 0.57)], people: 0.26, pieces: [body])) == .person)
+        #expect(PersonGuard.verdict(Signs(bodies: [(body, 0.57)], people: 0.24, pieces: [body])) == .clear)
         #expect(PersonGuard.verdict(Signs(bodies: [(body, 0.57)], hands: 1, pieces: [body])) == .person)
         #expect(PersonGuard.verdict(Signs(bodies: [(cropped, 0.56)], pieces: [cropped])) == .person, "Legs only, cut off at the waist")
         #expect(PersonGuard.verdict(Signs(bodies: [(body, 0.56)])) == .person, "No cutout to judge by")
@@ -33,25 +38,41 @@ import Testing
     @Test func clothesAreFine() {
         let outfit = CGRect(x: 0.29, y: 0.03, width: 0.42, height: 0.95)
         #expect(PersonGuard.verdict(Signs(pieces: [shirt])) == .clear)
-        #expect(PersonGuard.verdict(Signs(bodies: [(outfit, 0.67)], upperBodies: 1, adult: 0.15, pieces: [outfit])) == .clear, "An outfit laid out like a body")
-        #expect(PersonGuard.verdict(Signs(upperBodies: 1, adult: 0.16, pieces: [shirt])) == .clear)
-        #expect(PersonGuard.verdict(Signs(hands: 1, adult: 0.38, pieces: [shirt])) == .clear, "A hand on the hanger")
+        #expect(PersonGuard.verdict(Signs(bodies: [(outfit, 0.67)], people: 0.15, pieces: [outfit])) == .clear, "An outfit laid out like a body")
+        #expect(PersonGuard.verdict(Signs(people: 0.16, pieces: [shirt])) == .clear)
+        #expect(PersonGuard.verdict(Signs(hands: 1, people: 0.38, pieces: [shirt])) == .clear, "A hand on the hanger")
         #expect(PersonGuard.verdict(Signs(pieces: [cropped])) == .clear, "A shirt that runs off the photo")
     }
 
-    @Test func printedFaces() {
-        let print = CGRect(x: 0.4, y: 0.44, width: 0.13, height: 0.09)
-        #expect(PersonGuard.verdict(Signs(faces: [print], adult: 0.73, worn: true, pieces: [shirt])) == .clear)
-        #expect(PersonGuard.verdict(Signs(faces: [print], bodies: [(print, 0.56)], adult: 0.67, pieces: [shirt])) == .person, "A printed body can't be told apart")
-        #expect(PersonGuard.verdict(Signs(faces: [print], hands: 1, pieces: [shirt])) == .person)
-        #expect(PersonGuard.verdict(Signs(faces: [print, CGRect(x: 0.45, y: 0.05, width: 0.1, height: 0.08)], pieces: [shirt])) == .person, "One print, one real")
-        #expect(PersonGuard.verdict(Signs(faces: [CGRect(x: 0.3, y: 0.3, width: 0.4, height: 0.3)], pieces: [shirt])) == .person, "Too big for a print")
-        #expect(PersonGuard.verdict(Signs(faces: [CGRect(x: 0.4, y: 0.21, width: 0.13, height: 0.09)], pieces: [shirt])) == .person, "At the collar")
+    @Test func printedFacesAreRefused() {
+        // They can't be told from a baby wrapped in a blanket.
+        #expect(PersonGuard.verdict(Signs(faces: 1, pieces: [shirt])) == .person)
+    }
+
+    @Test func childrenCount() throws {
+        for word in ["people", "adult", "teen", "child", "baby"] {
+            #expect(Splitter.isWorn(["clothing", word]), "\(word)")
+            #expect(try VNClassifyImageRequest().supportedIdentifiers().contains(word), "\(word) is a word Vision uses")
+        }
+        #expect(!Splitter.isWorn(["clothing", "jeans"]))
+    }
+
+    /// Vision may not run in the Simulator. On a phone it has to.
+    @Test func photosAreLookedAt() throws {
+        let knit = try #require(UIImage(named: "sample-knit", in: Bundle(for: Drafts.self), with: nil))
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 900, height: 1200)).image { c in
+            UIColor.brown.setFill()
+            c.fill(CGRect(x: 0, y: 0, width: 900, height: 1200))
+            knit.draw(in: CGRect(x: 150, y: 300, width: 600, height: 597))
+        }
+        let seen = PersonGuard.look(at: try #require(photo.cgImage), pieces: [])
+        #expect(seen == .clear || PersonGuard.Verdict.inSimulator && seen == .unchecked)
+        #expect(Tagger.analyze(try #require(photo.pngData()))?.whole.people == seen)
     }
 
     @Test func failuresAreNotAllClear() {
         #expect(PersonGuard.verdict(Signs(pieces: [shirt], complete: false)) == .unchecked)
-        #expect(PersonGuard.verdict(Signs(adult: 0.9, complete: false)) == .person, "What the others saw still counts")
+        #expect(PersonGuard.verdict(Signs(people: 0.9, complete: false)) == .person, "What the others saw still counts")
         typealias V = PersonGuard.Verdict
         #expect(V.clear.canSave(inSimulator: false) && !V.unchecked.canSave(inSimulator: false) && !V.person.canSave(inSimulator: false))
         #expect(V.unchecked.canSave(inSimulator: true) && !V.person.canSave(inSimulator: true))
@@ -87,6 +108,15 @@ import Testing
         #expect(work.add(work.list.map(\.id), to: container.mainContext, store: Store()))
         #expect(try saved() == 1)
         #expect(work.list.count == 1 && work.list[0].refused && work.isOpen, "The refused photo waits for Retake")
+    }
+
+    @Test func uncheckedPhotosWait() throws {
+        let work = Drafts(), allowed = PersonGuard.Verdict.unchecked.canSave()
+        work.open(for: nil)
+        work.list = [draft(.unchecked)]
+        #expect(work.list[0].ready == allowed)
+        #expect(work.add(work.list.map(\.id), to: container.mainContext, store: Store()))
+        #expect(try saved() == (allowed ? 1 : 0), "Only the Simulator lets it in")
     }
 
     @Test func oneAnswerForThePhoto() throws {
