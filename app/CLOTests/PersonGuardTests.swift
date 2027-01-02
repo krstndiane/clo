@@ -35,6 +35,11 @@ import Vision
         #expect(PersonGuard.verdict(Signs(bodies: [(body, 0.56)])) == .person, "No cutout to judge by")
     }
 
+    @Test func headsWithoutAFace() {
+        #expect(PersonGuard.verdict(Signs(headJoints: 3, pieces: [shirt])) == .person, "A small figure on a blanket")
+        #expect(PersonGuard.verdict(Signs(headJoints: 2, pieces: [shirt])) == .clear, "Clothes can show two")
+    }
+
     @Test func clothesAreFine() {
         let outfit = CGRect(x: 0.29, y: 0.03, width: 0.42, height: 0.95)
         #expect(PersonGuard.verdict(Signs(pieces: [shirt])) == .clear)
@@ -57,14 +62,35 @@ import Vision
         #expect(!Splitter.isWorn(["clothing", "jeans"]))
     }
 
+    /// The app's own sample pieces, side by side on a brown floor.
+    private func flatLay(_ names: [String]) throws -> UIImage {
+        let pieces = try names.map { try #require(UIImage(named: $0, in: Bundle(for: Drafts.self), with: nil)) }
+        return UIGraphicsImageRenderer(size: CGSize(width: 900 * pieces.count, height: 1200)).image { c in
+            UIColor.brown.setFill()
+            c.fill(CGRect(x: 0, y: 0, width: 900 * pieces.count, height: 1200))
+            for (n, p) in pieces.enumerated() {
+                let height = 600 * p.size.height / p.size.width
+                p.draw(in: CGRect(x: CGFloat(150 + 900 * n), y: (1200 - height) / 2, width: 600, height: height))
+            }
+        }
+    }
+
+    /// Whatever the check says is what every result carries.
+    @Test(arguments: [PersonGuard.Verdict.clear, .person, .unchecked]) func theAnswerIsKept(_ answer: PersonGuard.Verdict) throws {
+        for names in [["sample-knit"], ["sample-knit", "sample-jeans"]] {
+            let data = try #require(flatLay(names).pngData())
+            let photo = try #require(Tagger.analyze(data) { _, _ in answer })
+            #expect(photo.whole.people == answer)
+            #expect(photo.parts.allSatisfy { $0.people == answer })
+            if !answer.canSave() { #expect(photo.parts.isEmpty, "Nothing to offer") }
+            // Pieces are only found where Vision runs.
+            else if names.count > 1, !PersonGuard.Verdict.inSimulator { #expect(photo.parts.count == 2) }
+        }
+    }
+
     /// Vision may not run in the Simulator. On a phone it has to.
     @Test func photosAreLookedAt() throws {
-        let knit = try #require(UIImage(named: "sample-knit", in: Bundle(for: Drafts.self), with: nil))
-        let photo = UIGraphicsImageRenderer(size: CGSize(width: 900, height: 1200)).image { c in
-            UIColor.brown.setFill()
-            c.fill(CGRect(x: 0, y: 0, width: 900, height: 1200))
-            knit.draw(in: CGRect(x: 150, y: 300, width: 600, height: 597))
-        }
+        let photo = try flatLay(["sample-knit"])
         let seen = PersonGuard.look(at: try #require(photo.cgImage), pieces: [])
         #expect(seen == .clear || PersonGuard.Verdict.inSimulator && seen == .unchecked)
         #expect(Tagger.analyze(try #require(photo.pngData()))?.whole.people == seen)

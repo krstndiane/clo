@@ -19,14 +19,15 @@ enum Tagger {
         var parts: [Result] = []
     }
 
-    nonisolated static func analyze(_ data: Data) -> Photo? {
+    /// - Parameter look: Says whether someone is in the photo. Tests pass their own.
+    nonisolated static func analyze(_ data: Data, look: (CGImage, [Splitter.Piece]) -> PersonGuard.Verdict = PersonGuard.look) -> Photo? {
         // Large enough that one of six pieces still looks sharp on its own.
         guard let src = UIImage(data: data), let photo = downscaled(src, max: 2400), let small = downscaled(src, max: 1200) else { return nil }
         let original = UIImage(cgImage: small).jpegData(compressionQuality: 0.85) ?? data
         // Finds nothing without a Neural Engine (Simulator). The photo is kept as it is.
         let pieces = Splitter.pieces(in: photo)
         // On the full photo, because a cutout can lose the face.
-        let people = PersonGuard.look(at: photo, pieces: pieces)
+        let people = look(photo, pieces)
         // Nothing in it can be saved, so there are no pieces to offer. One row, with Retake or Retry.
         if !people.canSave() { return Photo(whole: Result(original: original, people: people)) }
         let results = pieces.map { p in

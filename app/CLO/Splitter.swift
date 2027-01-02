@@ -176,6 +176,8 @@ nonisolated enum PersonGuard {
         var faces = 0
         /// Whole or cropped bodies, without needing a face.
         var bodies: [(box: CGRect, confidence: Float)] = []
+        /// Nose, eyes and ears on one body, at most. Laid-out clothes can show every joint, but rarely three of these.
+        var headJoints = 0
         var hands = 0
         /// The classifier's surest word for a person, from 0 to 1.
         var people: Float = 0
@@ -189,27 +191,31 @@ nonisolated enum PersonGuard {
 
     static func look(at photo: CGImage, pieces: [Splitter.Piece]) -> Verdict {
         let face = VNDetectFaceRectanglesRequest(), body = VNDetectHumanRectanglesRequest()
-        let hand = VNDetectHumanHandPoseRequest(), label = VNClassifyImageRequest()
+        let pose = VNDetectHumanBodyPoseRequest(), hand = VNDetectHumanHandPoseRequest(), label = VNClassifyImageRequest()
         body.upperBodyOnly = false
         let handler = VNImageRequestHandler(cgImage: photo)
         var signs = Signs(worn: pieces.contains(where: \.worn), pieces: pieces.map(\.box), complete: pieces.allSatisfy(\.read))
         // One at a time, so a request that fails doesn't hide what the others saw.
-        for request in [face, body, hand, label] {
+        for request in [face, body, pose, hand, label] {
             do { try handler.perform([request]) } catch { signs.complete = false }
             if request.results == nil { signs.complete = false }
         }
         func fromTop(_ b: CGRect) -> CGRect { CGRect(x: b.minX, y: 1 - b.maxY, width: b.width, height: b.height) }
         signs.faces = face.results?.count ?? 0
         signs.bodies = (body.results ?? []).map { (fromTop($0.boundingBox), $0.confidence) }
+        for someone in pose.results ?? [] {
+            do { signs.headJoints = max(signs.headJoints, try someone.recognizedPoints(.face).values.count { $0.confidence > 0.3 }) } catch { signs.complete = false }
+        }
         signs.hands = hand.results?.count ?? 0
         signs.people = (label.results ?? []).filter { Splitter.people.contains($0.identifier) }.map(\.confidence).max() ?? 0
         return verdict(signs)
     }
 
-    /// Tuned on AI-generated photos only. Legs or feet with no hands showing can still pass.
+    /// Tuned on AI-generated photos only. Legs or feet with no hands showing can still pass, and so can small figures far from the camera.
+    /// Some flat lays are refused, mainly sideways or upside down ones, and there is no override.
     static func verdict(_ s: Signs) -> Verdict {
         // A face printed on a shirt counts too: it looks the same as a baby wrapped in a blanket.
-        if s.faces > 0 || s.worn || s.people > 0.6 { return .person }
+        if s.faces > 0 || s.headJoints >= 3 || s.worn || s.people > 0.6 { return .person }
         // An outfit laid out like a body can pass for one, at up to 0.67. Skin, or a body that runs off the photo, settles it.
         let runsOff = { (body: CGRect) in s.pieces.isEmpty || s.pieces.contains { $0.intersects(body) && touchesEdge($0) } }
         if s.bodies.contains(where: { $0.confidence > 0.75 || s.hands > 0 || s.people > 0.25 || runsOff($0.box) }) { return .person }
