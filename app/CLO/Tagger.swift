@@ -8,8 +8,8 @@ enum Tagger {
         var category: Category?
         var color: String?
         var closed: Bool?
-        /// Someone is wearing it.
-        var worn = false
+        /// For the whole photo, not only this piece. Blocks saving on a phone until the photo has been checked.
+        var people = PersonGuard.Verdict.unchecked
     }
 
     struct Photo: Sendable {
@@ -25,10 +25,14 @@ enum Tagger {
         let original = UIImage(cgImage: small).jpegData(compressionQuality: 0.85) ?? data
         // Finds nothing without a Neural Engine (Simulator). The photo is kept as it is.
         let pieces = Splitter.pieces(in: photo)
+        // On the full photo, because a cutout can lose the face.
+        let people = PersonGuard.look(at: photo, pieces: pieces)
+        // Nothing in it can be saved, so there are no pieces to offer. One row, with Retake or Retry.
+        if !people.canSave() { return Photo(whole: Result(original: original, people: people)) }
         let results = pieces.map { p in
             let (category, closed) = tags(p.kind)
             return Result(original: crop(photo, to: p.box) ?? original, cutout: png(p.image), category: category,
-                          color: mainColor(p.image), closed: closed, worn: p.worn)
+                          color: mainColor(p.image), closed: closed, people: people)
         }
         if results.count == 1, var only = results.first {
             only.original = original
@@ -38,7 +42,7 @@ enum Tagger {
         let labels = Splitter.labels(of: cutout ?? small)
         let (category, closed) = tags(Splitter.kind(labels: labels, outline: cutout.flatMap(Outline.init)))
         return Photo(whole: Result(original: original, cutout: cutout.flatMap(png), category: category,
-                                   color: mainColor(cutout ?? centre(small)), closed: closed),
+                                   color: mainColor(cutout ?? centre(small)), closed: closed, people: people),
                      parts: results)
     }
 

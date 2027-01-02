@@ -145,6 +145,84 @@ nonisolated enum Splitter {
     }
 }
 
+/// Whether someone is in a photo. One answer covers every piece cut from it. On-device only.
+nonisolated enum PersonGuard {
+    enum Verdict: Sendable {
+        case clear, person
+        /// Vision couldn't look. That is not the same as nobody there.
+        case unchecked
+
+        /// Vision can fail in the Simulator, which has no Neural Engine, so an unchecked photo is let through there. Never on a phone.
+        static let inSimulator: Bool = {
+            #if targetEnvironment(simulator)
+            true
+            #else
+            false
+            #endif
+        }()
+
+        func canSave(inSimulator: Bool = Self.inSimulator) -> Bool { self == .clear || self == .unchecked && inSimulator }
+    }
+
+    /// What Vision saw. Boxes are 0 to 1 from the top left.
+    struct Signs: Sendable {
+        var faces: [CGRect] = []
+        /// Whole or cropped bodies, without needing a face.
+        var bodies: [(box: CGRect, confidence: Float)] = []
+        /// Heads with shoulders. Shirts set this off too, so it only rules out a printed face.
+        var upperBodies = 0
+        var hands = 0
+        /// The classifier's "adult", from 0 to 1. Children score here too, lower.
+        var adult: Float = 0
+        /// A cutout that looks worn by itself.
+        var worn = false
+        /// Every piece cut from the photo.
+        var pieces: [CGRect] = []
+        /// Every request ran.
+        var complete = true
+    }
+
+    static func look(at photo: CGImage, pieces: [Splitter.Piece]) -> Verdict {
+        let face = VNDetectFaceRectanglesRequest(), body = VNDetectHumanRectanglesRequest(), upper = VNDetectHumanRectanglesRequest()
+        let hand = VNDetectHumanHandPoseRequest(), label = VNClassifyImageRequest()
+        body.upperBodyOnly = false
+        upper.upperBodyOnly = true
+        let handler = VNImageRequestHandler(cgImage: photo)
+        var signs = Signs(worn: pieces.contains(where: \.worn), pieces: pieces.map(\.box))
+        // One at a time, so a request that fails doesn't hide what the others saw.
+        for request in [face, body, upper, hand, label] {
+            do { try handler.perform([request]) } catch { signs.complete = false }
+            if request.results == nil { signs.complete = false }
+        }
+        func fromTop(_ b: CGRect) -> CGRect { CGRect(x: b.minX, y: 1 - b.maxY, width: b.width, height: b.height) }
+        signs.faces = (face.results ?? []).map { fromTop($0.boundingBox) }
+        signs.bodies = (body.results ?? []).map { (fromTop($0.boundingBox), $0.confidence) }
+        signs.upperBodies = upper.results?.count ?? 0
+        signs.hands = hand.results?.count ?? 0
+        signs.adult = label.results?.first { $0.identifier == "adult" }?.confidence ?? 0
+        return verdict(signs)
+    }
+
+    /// Tuned on AI-generated photos only. When it can't tell, it says someone is there.
+    static func verdict(_ s: Signs) -> Verdict {
+        let printed = !s.faces.isEmpty && s.bodies.isEmpty && s.upperBodies == 0 && s.hands == 0 && s.faces.allSatisfy { isPrint($0, on: s.pieces) }
+        if !printed, !s.faces.isEmpty || s.worn || s.adult > 0.6 { return .person }
+        // An outfit laid out like a body can pass for one, at up to 0.67. Skin, or a body that runs off the photo, settles it.
+        let runsOff = { (body: CGRect) in s.pieces.isEmpty || s.pieces.contains { $0.intersects(body) && touchesEdge($0) } }
+        if s.bodies.contains(where: { $0.confidence > 0.75 || s.hands > 0 || s.adult > 0.25 || runsOff($0.box) }) { return .person }
+        return s.complete ? .clear : .unchecked
+    }
+
+    /// A small face with cloth on every side of it.
+    private static func isPrint(_ face: CGRect, on pieces: [CGRect]) -> Bool {
+        pieces.contains { p in
+            p.insetBy(dx: p.width * 0.15, dy: p.height * 0.15).contains(face) && face.width * face.height < p.width * p.height * 0.1
+        }
+    }
+
+    private static func touchesEdge(_ b: CGRect) -> Bool { min(b.minX, b.minY, 1 - b.maxX, 1 - b.maxY) < 0.006 }
+}
+
 nonisolated private extension CGRect {
     /// Most of the smaller one is inside this.
     func covers(_ o: CGRect) -> Bool {
